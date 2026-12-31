@@ -172,7 +172,7 @@ internal sealed partial class ScenePaintTarget
             ParentIy = parent.NewIy,
             Foreground = environment.Foreground,
         };
-        entry.SetFlags(_subpixel, environment.HasForeground, environment.ReducesTransparency, _layerDepth + _transformDepth, environment.DisabledDepth);
+        entry.SetFlags(environment.HasForeground, environment.ReducesTransparency, _layerDepth + _transformDepth, environment.DisabledDepth);
         return entry;
     }
 
@@ -322,7 +322,6 @@ internal sealed partial class ScenePaintTarget
             _fx = e.Fx;
             _iy = e.Iy;
             _fy = e.Fy;
-            _subpixel = e.Subpixel;
             _clipDepth = 0;
             _layerDepth = 0;
             _transform = DrawTransform.Identity; // Entries under a shown transform are refused (AddPatchCandidate).
@@ -335,7 +334,7 @@ internal sealed partial class ScenePaintTarget
             else
             {
                 // Pushed as a clip of its own, outside the range: the scratch scene's clips stay one per clip record.
-                var clip = new ClipRect { Bounds = e.Clip };
+                var clip = new ClipRect { Bounds = Scene.OutwardsOf(e.Clip), Shape = e.Clip };
                 _clip = new ClipState { Bounds = e.Clip, Index = scratch.PushClip(clip, clip) };
             }
 

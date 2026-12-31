@@ -61,7 +61,7 @@ internal sealed partial class ScenePaintTarget
         int clipDepth = _clipDepth, layerDepth = _layerDepth, transformDepth = _transformDepth, incomplete = _incomplete;
         DrawTransform transform = _transform;
         float x = _x, y = _y, k = _k, ix = _ix, fx = _fx, iy = _iy, fy = _fy;
-        bool subpixel = _subpixel, patching = _patching;
+        bool patching = _patching;
         int missingGlyphs = _missingGlyphCount;
         float scale = Scale;
 
@@ -73,7 +73,6 @@ internal sealed partial class ScenePaintTarget
         _transformDepth = 0;
         _x = _y = _ix = _fx = _iy = _fy = 0;
         _k = s / Scale;
-        _subpixel = false;
         _patching = false;
         StateChanged();
         try
@@ -102,7 +101,6 @@ internal sealed partial class ScenePaintTarget
             _fx = fx;
             _iy = iy;
             _fy = fy;
-            _subpixel = subpixel;
             _patching = patching;
             Scale = scale;
             StateChanged();

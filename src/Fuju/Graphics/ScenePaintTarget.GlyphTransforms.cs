@@ -48,7 +48,7 @@ internal sealed partial class ScenePaintTarget
         }
 
         float baselineOffset = LocalY((t.OffsetY + t.M22 * glyph.Y) * s);
-        if (DrawsGlyphsAsOutlines && FillGlyphOutline(in glyph, fontSize, scale, _ix + pixel + ((float)subpixel / GlyphAtlas.SubpixelSteps), _iy + Snap(baselineOffset), color))
+        if (DrawsGlyphsAsOutlines && FillGlyphOutline(in glyph, fontSize, scale, pixel + ((float)subpixel / GlyphAtlas.SubpixelSteps), Snap(baselineOffset), color))
             return;
 
         pixel += _ix;
@@ -57,7 +57,7 @@ internal sealed partial class ScenePaintTarget
         if (entry.Width == 0)
         {
             if (entry.IsColor && ColorGlyphSupport.IsSupported)
-                DrawColorGlyph(in glyph, gx + _ix, baseline, fontSize, scale, color, 1);
+                DrawColorGlyph(in glyph, gx, baseline, fontSize, scale, color, 1);
             return;
         }
 
@@ -103,7 +103,7 @@ internal sealed partial class ScenePaintTarget
         float inv = 1 / meshScale;
         float oy = glyph.Y;
         float bx = mesh.Bounds.X, by = mesh.Bounds.Y;
-        float baseX = _ix + LocalX(0), baseY = _iy + LocalY(0);
+        float baseX = LocalX(0), baseY = LocalY(0);
         float minX = float.MaxValue, minY = float.MaxValue, maxX = float.MinValue, maxY = float.MinValue;
         for (int i = 0; i < points.Length; i++)
         {
@@ -118,8 +118,8 @@ internal sealed partial class ScenePaintTarget
             maxY = MathF.Max(maxY, y);
         }
 
-        minX = MathF.Round(minX * 256) / 256;
-        minY = MathF.Round(minY * 256) / 256;
+        minX = Quantize(minX);
+        minY = Quantize(minY);
         for (int i = 0; i < mapped.Length; i++)
             mapped[i] = new Point(mapped[i].X - minX, mapped[i].Y - minY);
         AddPath(new Rect(0, 0, MathF.Max(0, maxX - minX), MathF.Max(0, maxY - minY)), minX, minY, color, mesh.Pieces, mapped);

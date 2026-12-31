@@ -104,22 +104,20 @@ internal struct PaintEntry
 
     public Color Foreground;
 
-    // Bit 0: subpixel; bit 1: a foreground is inherited; bit 2: reduced transparency; bits 3 to 15: the layers open; from bit 16: the disabled ancestors.
+    // Bit 0: a foreground is inherited; bit 1: reduced transparency; bits 2 to 15: the layers open; from bit 16: the disabled ancestors.
     private int _flags;
 
-    public readonly bool Subpixel => (_flags & 1) != 0;
+    public readonly bool HasForeground => (_flags & 1) != 0;
 
-    public readonly bool HasForeground => (_flags & 2) != 0;
+    public readonly bool ReducesTransparency => (_flags & 2) != 0;
 
-    public readonly bool ReducesTransparency => (_flags & 4) != 0;
-
-    public readonly int LayerDepth => (_flags >> 3) & 0x1FFF;
+    public readonly int LayerDepth => (_flags >> 2) & 0x3FFF;
 
     public readonly int DisabledDepth => _flags >>> 16;
 
     /// <summary>Sets the flags; depths beyond what they hold are kept at their largest (still not zero).</summary>
-    public void SetFlags(bool subpixel, bool hasForeground, bool reducesTransparency, int layerDepth, int disabledDepth) =>
-        _flags = (subpixel ? 1 : 0) | (hasForeground ? 2 : 0) | (reducesTransparency ? 4 : 0) | (Math.Min(layerDepth, 0x1FFF) << 3) | (Math.Min(disabledDepth, 0x7FFF) << 16);
+    public void SetFlags(bool hasForeground, bool reducesTransparency, int layerDepth, int disabledDepth) =>
+        _flags = (hasForeground ? 1 : 0) | (reducesTransparency ? 2 : 0) | (Math.Min(layerDepth, 0x3FFF) << 2) | (Math.Min(disabledDepth, 0x7FFF) << 16);
 
     /// <summary>
     /// A fingerprint of the entry and of the theme's number: each pair of fields as 64 bits times an odd number of its own,

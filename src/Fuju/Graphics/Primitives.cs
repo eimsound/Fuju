@@ -890,6 +890,12 @@ public struct LayerOptions
     /// <summary>The clip the composite is drawn with: an index in the scene's clip table, zero for none.</summary>
     public uint Clip;
 
+    /// <summary>
+    /// Whether all the content is drawn under <see cref="Clip"/>, or clips inside it, as a paint context's is. A composite
+    /// without an effect then only keeps to the clip's box: its shape, applied again, would thin the edges it covers in part.
+    /// </summary>
+    internal bool IsContentClipped;
+
     /// <summary>The opacity applied to the whole group, from 0 to 1.</summary>
     public float Opacity;
 

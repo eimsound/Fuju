@@ -17,7 +17,7 @@ internal sealed partial class ScenePaintTarget
 
     /// <summary>
     /// Fills a glyph from its outline, tessellated once for its font, size and device scale and kept, with its origin at a
-    /// device position. Returns false for a glyph the text system gives no outline for (a colour glyph, or any glyph of a
+    /// device position without the origin's whole pixels. Returns false for a glyph the text system gives no outline for (a colour glyph, or any glyph of a
     /// text system without outlines), which the caller draws from the atlas.
     /// </summary>
     private bool FillGlyphOutline(in ShapedGlyph glyph, float fontSize, float scale, float x, float y, Color color)

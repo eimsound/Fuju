@@ -224,12 +224,21 @@ public sealed partial class Scene
                         New = newIndex,
                         OldBounds = was.Bounds,
                         NewBounds = now.Bounds,
-                        Changed = was.Bounds != now.Bounds || was.CornerRadii != now.CornerRadii,
+                        Changed = was.Bounds != now.Bounds || was.Shape != now.Shape || was.CornerRadii != now.CornerRadii,
                     };
+
+                    // The entry it chains to is one of those open around it, by its index here; the one the range was entered
+                    // under is a plain box in the source, whatever it chains to here, which only a full frame can follow.
+                    uint outer = 0;
+                    for (int d = depth - 1; d >= 0 && now.Outer != 0 && outer == 0; d--)
+                        outer = clips[d].New == now.Outer && clips[d].Old != uint.MaxValue ? clips[d].Old : 0;
+                    if ((outer == 0) != (was.Outer == 0) || (outer == 0 && now.Outer != 0))
+                        return Refuse("another chain of clips");
 
                     if (damage is not null)
                     {
                         _clips[oldIndex] = now;
+                        _clips[oldIndex].Outer = outer;
                         MarkPatched(ClipArray, (int)oldIndex);
                         _clipRecords[oi] = source._clipRecords[ni];
                     }

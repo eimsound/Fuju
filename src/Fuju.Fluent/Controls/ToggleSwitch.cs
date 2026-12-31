@@ -249,17 +249,6 @@ internal sealed class ToggleSwitchTrack : Layout, IAnimator
         return running;
     }
 
-    /// <inheritdoc/>
-    protected override void PaintChildren(PaintContext context)
-    {
-        float marginY = (Bounds.Size.Height - _size.Value.Y) * 0.5f * context.Scale;
-        bool fractionalMarginY = MathF.Abs(marginY - MathF.Round(marginY)) > 1e-3f;
-        bool subpixel = _size.IsActive || _slide.IsActive || _dragging || fractionalMarginY;
-        PaintContext.TransformState saved = context.PushAlignedVerticalCenter(Bounds.Size.Height, subpixel);
-        base.PaintChildren(context);
-        context.PopTransform(saved);
-    }
-
     /// <summary>The drag behaviour of the switch's area: the knob follows the pointer; the release decides the value.</summary>
     internal void OnDrag(DragEventArgs e)
     {

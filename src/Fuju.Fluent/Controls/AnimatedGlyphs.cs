@@ -156,15 +156,15 @@ internal abstract class AnimatedGlyphNode : Node, IAnimator
 
     /// <summary>Draws a glyph at rest: the same pixels as <c>UI.Icon(path)</c> of the default size in the node's centre.</summary>
     private protected void DrawStill(PaintContext context, VectorPath path, Color color) =>
-        context.FillPath(path, Origin, GlyphScale, color, snap: true);
+        context.FillPath(path, Origin, GlyphScale, color);
 
     /// <summary>
     /// Fills <see cref="Frame"/>, built of strokes one unit wide with round ends as the glyphs are, from the same
-    /// whole-pixel origin as a glyph at rest (a frame that moves the glyph moves its points instead). Filled outlines,
+    /// origin as a glyph at rest (a frame that moves the glyph moves its points instead). Filled outlines,
     /// so that the controls need no stroker.
     /// </summary>
     private protected void DrawFrame(PaintContext context, Color color) =>
-        context.FillPath(Frame, Origin, GlyphScale, color, snap: true);
+        context.FillPath(Frame, Origin, GlyphScale, color);
 
     /// <summary>
     /// Adds a polyline (x, y pairs) stroked <see cref="Glyphs.LineHalfWidth"/> twice wide with round ends and joins: the

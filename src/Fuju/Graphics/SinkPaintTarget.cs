@@ -89,7 +89,7 @@ internal sealed partial class SinkPaintTarget : PaintTarget
 
     internal override NodeEntry EnterNode(Node node, Point position)
     {
-        var entry = new NodeEntry { Outside = State() };
+        var entry = new NodeEntry { Outside = CurrentTransform() };
         _nodeTransforms = false;
         Translate(position.X, position.Y);
         return entry;
@@ -164,7 +164,7 @@ internal sealed partial class SinkPaintTarget : PaintTarget
     // ---- The origin and transforms ----
 
     /// <summary>The origin now. Nothing is painted at another scale or snapped, so the rest of the state stays as it starts.</summary>
-    private TransformState State() => new(_x, _y, 1, _ix, 0, _iy, 0, false);
+    internal override TransformState CurrentTransform() => new(_x, _y, 1, _ix, 0, _iy, 0);
 
     internal override void Translate(float dx, float dy)
     {
@@ -176,7 +176,7 @@ internal sealed partial class SinkPaintTarget : PaintTarget
 
     internal override TransformState PushTransform(in TransformPair transform)
     {
-        TransformState saved = State();
+        TransformState saved = CurrentTransform();
         if (!TryMap(in transform, out PaintTransform shown))
             return saved;
         _sink.PushTransform(in shown);
@@ -214,8 +214,6 @@ internal sealed partial class SinkPaintTarget : PaintTarget
         if (saved.Pushed)
             _sink.PopTransform();
     }
-
-    internal override TransformState PushAlignedVerticalCenter(float logicalHeight, bool subpixel) => State();
 
     // ---- Drawing ----
 

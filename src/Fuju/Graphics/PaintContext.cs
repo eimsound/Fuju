@@ -15,24 +15,20 @@ namespace Fuju.Graphics;
 /// <remarks>
 /// <para>
 /// In a window a renderer draws, the accumulated translation, the logical-to-device scale and the current clip are
-/// applied, what is painted is snapped to device pixels and appended to the scene in back-to-front order. Pixel snapping:
+/// applied, and what is painted is appended to the scene in back-to-front order. Everything is drawn where its logical
+/// coordinates fall, to a fraction of a device pixel, which the renderer's anti-aliasing shows:
 /// </para>
 /// <list type="bullet">
 /// <item>
-/// Translations accumulate unrounded in logical pixels; rounding happens only when a primitive is
-/// emitted, so it never compounds down the tree. Layout puts every node's position on the device pixel grid
-/// (<see cref="PixelGrid"/>), so a node's origin is a whole device pixel; a translation within float error of a
-/// whole number of device pixels is taken as that number, so that float error never flips a rounding.
+/// Layout puts every node's position and size on the device pixel grid (<see cref="PixelGrid"/>), so a node's own
+/// edges lie between pixels and are sharp. What a node paints inside itself is not rounded: an edge that falls inside
+/// a pixel covers it in part. To have a line sharp at every scale, place it and size it on the grid
+/// (<see cref="PixelGrid"/>).
 /// </item>
 /// <item>
-/// A rectangle's left and right edges, and its top and bottom edges, are each rounded to the nearest
-/// device pixel (halves round up). Two rectangles that share an edge in logical pixels therefore share
-/// it in device pixels, with no gap and no overlap, and a rectangle's device size never depends on
-/// anything but its own edges. Clip rectangles are snapped the same way.
-/// </item>
-/// <item>
-/// Border widths are rounded to whole device pixels, with any non-zero width at least one pixel.
-/// Corner radii are scaled but not rounded.
+/// Rectangles, clips, layers, shadows, images, lines and paths, their sizes, border widths and corner radii are all
+/// scaled and not rounded; a position is held to 1/256 of a device pixel, so that a node moved by whole pixels paints
+/// exactly what it painted before.
 /// </item>
 /// <item>
 /// A glyph's baseline is rounded to the nearest device pixel. Its horizontal origin is split into a
@@ -359,11 +355,11 @@ public sealed class PaintContext
     /// <param name="x">The left end of the line, relative to the painting node.</param>
     /// <param name="y">The top of a straight line, or the centre of a wavy one, relative to the painting node.</param>
     /// <param name="width">The length of the line.</param>
-    /// <param name="thickness">The line's thickness; at least one device pixel.</param>
+    /// <param name="thickness">The line's thickness.</param>
     /// <param name="color">The colour.</param>
     /// <param name="wavy">
     /// Whether the line is wavy. A wavy line swings by its thickness either side of its centre, with a
-    /// period of six times its thickness (both in device pixels, the thickness at least one).
+    /// period of six times its thickness.
     /// </param>
     public void DrawUnderline(float x, float y, float width, float thickness, Color color, bool wavy = false)
     {
@@ -483,7 +479,7 @@ public sealed class PaintContext
     public void FillPath(VectorPath path, Point origin, float scale, Color color)
     {
         ArgumentNullException.ThrowIfNull(path);
-        FillPath(path, origin, scale, color, float.NaN, snap: false);
+        FillPath(path, origin, scale, color, float.NaN);
     }
 
     /// <summary>Strokes a path with one colour, as SVG's <c>stroke</c> does.</summary>
@@ -574,33 +570,18 @@ public sealed class PaintContext
     }
 
     /// <summary>
-    /// Fills what a builder holds, as <see cref="FillPath(PathBuilder, Point, float, Color)"/> does; with
-    /// <paramref name="snap"/>, the origin is rounded to a whole device pixel, as an icon's is, which keeps a shape designed
-    /// on a pixel grid sharp.
-    /// </summary>
-    public void FillPath(PathBuilder path, Point origin, float scale, Color color, bool snap) =>
-        Fill(new PaintPath(path, origin, scale, snap: snap), color);
-
-    /// <summary>
-    /// Fills a path, as <see cref="FillPath(VectorPath, Point, float, Color)"/> does; with <paramref name="snap"/>, the
-    /// origin is rounded to a whole device pixel, as an icon's is.
-    /// </summary>
-    public void FillPath(VectorPath path, Point origin, float scale, Color color, bool snap) =>
-        FillPath(path, origin, scale, color, float.NaN, snap);
-
-    /// <summary>
     /// Fills a path with x first mirrored about the vertical line <paramref name="mirrorAxis"/> (in path units; NaN for not
-    /// mirrored), as <see cref="FillPath(VectorPath, Point, float, Color, bool)"/> fills one: an icon in a right-to-left layout.
+    /// mirrored), as <see cref="FillPath(VectorPath, Point, float, Color)"/> fills one: an icon in a right-to-left layout.
     /// </summary>
-    internal void FillPath(VectorPath path, Point origin, float scale, Color color, float mirrorAxis, bool snap)
+    internal void FillPath(VectorPath path, Point origin, float scale, Color color, float mirrorAxis)
     {
         if (path.ColorData is { } colorPath)
         {
-            colorPath.Draw(this, path, origin, scale, color, mirrorAxis, snap);
+            colorPath.Draw(this, path, origin, scale, color, mirrorAxis);
             return;
         }
 
-        var whole = new PaintPath(path, origin, scale, mirrorAxis, snap: snap);
+        var whole = new PaintPath(path, origin, scale, mirrorAxis);
         if (path.HasLayers)
             FillLayers(path, in whole, color);
         else
@@ -867,15 +848,15 @@ public sealed class PaintContext
     /// <remarks>
     /// Rotation needs a transform in the primitives themselves and is not supported here.
     /// </remarks>
-    public TransformState PushTransform(float translateX, float translateY, float scale, float pivotX, float pivotY, bool subpixel = false)
+    public TransformState PushTransform(float translateX, float translateY, float scale, float pivotX, float pivotY)
     {
-        return _target.PushTransform(TransformPair.Settled(translateX, translateY, scale, new Point(pivotX, pivotY), subpixel));
+        return _target.PushTransform(TransformPair.Settled(translateX, translateY, scale, new Point(pivotX, pivotY)));
     }
 
     /// <summary>
     /// Applies a transform that is painted at one value and shown at another, for a translation or scale that animates:
-    /// what follows is painted (laid out, snapped, rasterised) with <paramref name="translateX"/>,
-    /// <paramref name="translateY"/> and <paramref name="scale"/>, as <see cref="PushTransform(float, float, float, float, float, bool)"/>
+    /// what follows is painted (laid out, rasterised) with <paramref name="translateX"/>,
+    /// <paramref name="translateY"/> and <paramref name="scale"/>, as <see cref="PushTransform(float, float, float, float, float)"/>
     /// does, and drawn by the renderer moved and scaled to the shown values. The scene records it as a transform of the next
     /// node's range, so that what that range painted replays under any shown value without being painted again. The pivot
     /// is in the current node's logical coordinates. Undo with <see cref="PopTransform"/>, after the node's range ends.
@@ -895,8 +876,8 @@ public sealed class PaintContext
     /// </summary>
     /// <remarks>
     /// <para>
-    /// A translation with a positive uniform scale is applied as <see cref="PushTransform(float, float, float, float, float, bool)"/>
-    /// applies it: painted at its value, snapped. Any other map (a rotation, a skew, a mirror, an uneven scale) is a
+    /// A translation with a positive uniform scale is applied as <see cref="PushTransform(float, float, float, float, float)"/>
+    /// applies it: painted at its value. Any other map (a rotation, a skew, a mirror, an uneven scale) is a
     /// transform of the scene's, which the renderer draws through: what follows is painted upright at the scale it is shown
     /// at (twice that under a map that turns rectangles off the axes, so that glyph masks are sampled two to one when they
     /// are drawn turned) and drawn transformed, anti-aliased in the target's pixels. Text under such a map is not
@@ -922,35 +903,13 @@ public sealed class PaintContext
     /// </summary>
     internal static float PaintedScaleOf(in AffineTransform painted) => painted.MaxScale * (painted.IsRectilinear ? 1 : 2);
 
-    /// <summary>Restores the transform saved by <see cref="PushTransform(float, float, float, float, float, bool)"/>.</summary>
+    /// <summary>Restores the transform saved by <see cref="PushTransform(float, float, float, float, float)"/>.</summary>
     public void PopTransform(in TransformState saved)
     {
         _target.PopTransform(in saved);
     }
 
-    /// <summary>Enables or disables subpixel quad emission without integer snapping, returning the previous flag.</summary>
-    public bool PushSubpixel(bool subpixel)
-    {
-        return _target.PushSubpixel(subpixel);
-    }
-
-    /// <summary>Restores the subpixel emission flag returned by <see cref="PushSubpixel"/>.</summary>
-    public void PopSubpixel(bool previous)
-    {
-        _target.PopSubpixel(previous);
-    }
-
-    /// <summary>
-    /// Translates vertically so that <paramref name="logicalHeight"/>'s logical centre aligns with the snapped
-    /// vertical centre of a rectangle of that height snapped to device pixels at the current origin, and optionally enables
-    /// subpixel quad emission. Undo with <see cref="PopTransform"/>.
-    /// </summary>
-    public TransformState PushAlignedVerticalCenter(float logicalHeight, bool subpixel)
-    {
-        return _target.PushAlignedVerticalCenter(logicalHeight, subpixel);
-    }
-
-    /// <summary>The state <see cref="PushTransform(float, float, float, float, float, bool)"/> replaces, which <see cref="PopTransform"/> puts back.</summary>
+    /// <summary>The state <see cref="PushTransform(float, float, float, float, float)"/> replaces, which <see cref="PopTransform"/> puts back.</summary>
     public readonly struct TransformState
     {
         internal readonly float X;
@@ -960,12 +919,11 @@ public sealed class PaintContext
         internal readonly float Fx;
         internal readonly float Iy;
         internal readonly float Fy;
-        internal readonly bool Subpixel;
         internal readonly ClipState Clip;
         internal readonly DrawTransform Transform;
         internal readonly bool Pushed;
 
-        internal TransformState(float x, float y, float k, float ix, float fx, float iy, float fy, bool subpixel)
+        internal TransformState(float x, float y, float k, float ix, float fx, float iy, float fy)
         {
             X = x;
             Y = y;
@@ -974,11 +932,10 @@ public sealed class PaintContext
             Fx = fx;
             Iy = iy;
             Fy = fy;
-            Subpixel = subpixel;
         }
 
-        internal TransformState(float x, float y, float k, float ix, float fx, float iy, float fy, bool subpixel, ClipState clip, DrawTransform transform, bool pushed)
-            : this(x, y, k, ix, fx, iy, fy, subpixel)
+        internal TransformState(float x, float y, float k, float ix, float fx, float iy, float fy, ClipState clip, DrawTransform transform, bool pushed)
+            : this(x, y, k, ix, fx, iy, fy)
         {
             Clip = clip;
             Transform = transform;
@@ -987,7 +944,7 @@ public sealed class PaintContext
 
         /// <summary>This state, putting back as well what a scene transform pushed since replaced.</summary>
         internal TransformState With(ClipState clip, DrawTransform transform) =>
-            new(X, Y, K, Ix, Fx, Iy, Fy, Subpixel, clip, transform, pushed: true);
+            new(X, Y, K, Ix, Fx, Iy, Fy, clip, transform, pushed: true);
     }
 
     /// <summary>
@@ -1013,16 +970,7 @@ public sealed class PaintContext
     /// the caller should skip what it would have clipped.
     /// </returns>
     public bool PushClip(VectorPath path, Point origin = default, float scale = 1) =>
-        PushClip(path, origin, scale, snap: false);
-
-    /// <summary>
-    /// Confines what follows to an arbitrary <see cref="VectorPath"/>, optionally snapping its origin to a whole device pixel.
-    /// </summary>
-    public bool PushClip(VectorPath path, Point origin, float scale, bool snap)
-    {
-        ArgumentNullException.ThrowIfNull(path);
-        return PushClipPath(path, origin, scale, float.NaN, snap);
-    }
+        PushClipPath(path ?? throw new ArgumentNullException(nameof(path)), origin, scale, float.NaN);
 
     /// <summary>
     /// Confines what follows to what a <see cref="PathBuilder"/> holds now, intersected with the current clip, without
@@ -1036,16 +984,7 @@ public sealed class PaintContext
     /// the caller should skip what it would have clipped.
     /// </returns>
     public bool PushClip(PathBuilder path, Point origin = default, float scale = 1) =>
-        PushClip(path, origin, scale, snap: false);
-
-    /// <summary>
-    /// Confines what follows to what a <see cref="PathBuilder"/> holds now, optionally snapping its origin to a whole device pixel.
-    /// </summary>
-    public bool PushClip(PathBuilder path, Point origin, float scale, bool snap)
-    {
-        ArgumentNullException.ThrowIfNull(path);
-        return PushClip(new PaintPath(path, origin, scale, snap: snap));
-    }
+        PushClip(new PaintPath(path ?? throw new ArgumentNullException(nameof(path)), origin, scale));
 
     /// <summary>
     /// Confines what follows to a resolved <see cref="IShape"/> for <paramref name="size"/>, intersected with the current clip.
@@ -1062,28 +1001,28 @@ public sealed class PaintContext
         return PushClipOutline(in outline, builder);
     }
 
-    internal bool PushClipOutline(in ShapeOutline outline, PathBuilder? builder, bool snap = false)
+    internal bool PushClipOutline(in ShapeOutline outline, PathBuilder? builder)
     {
         switch (outline.Kind)
         {
             case ShapeOutlineKind.RoundedRect:
                 return PushClip(outline.Bounds, outline.CornerRadii);
             case ShapeOutlineKind.VectorPath:
-                return outline.Path is { } path && PushClipPath(path, outline.Origin, outline.Scale, outline.MirrorAxis, snap);
+                return outline.Path is { } path && PushClipPath(path, outline.Origin, outline.Scale, outline.MirrorAxis);
             case ShapeOutlineKind.PathBuilder:
-                return builder is not null && PushClip(new PaintPath(builder, outline.Origin, outline.Scale, snap: snap));
+                return builder is not null && PushClip(new PaintPath(builder, outline.Origin, outline.Scale));
             default:
                 return MarkClipVanished();
         }
     }
 
-    private bool PushClipPath(VectorPath path, Point origin, float scale, float mirrorAxis, bool snap)
+    private bool PushClipPath(VectorPath path, Point origin, float scale, float mirrorAxis)
     {
         // A path of several layers or colours clips to the union of those that show.
         bool union = path.HasLayers || path.IsColor;
         if (union && PaintPath.CountLayers(path) == 0)
             return MarkClipVanished();
-        return PushClip(new PaintPath(path, origin, scale, mirrorAxis, snap: snap, union: union));
+        return PushClip(new PaintPath(path, origin, scale, mirrorAxis, union: union));
     }
 
     private bool PushClip(in PaintPath path) => CanDraw(in path) ? _target.PushClip(in path) : MarkClipVanished();

@@ -1226,9 +1226,10 @@ public sealed partial class Scene
         uint maskIndex = options.Mask;
         Rect maskBounds = maskIndex != 0 && maskIndex <= (uint)_layerMaskCount ? _layerMasks[(int)maskIndex - 1].Bounds : default;
         bool hasShape = options.HasShape;
+        bool boxOnly = clip != 0 && options.IsContentClipped && !hasEffect && _clips[clip].NeedsShape;
         if (clip != 0 && _clips[clip].Transform is { IsIdentity: false } transform)
         {
-            ClipRect around = _clips[clip];
+            ClipRect around = boxOnly ? new ClipRect { Bounds = _clips[clip].Bounds } : _clips[clip];
             around.Transform = DrawTransform.Identity;
             clip = AddUnpushedClip(around);
             if (hasShape && !transform.IsRectilinearSimilarity)
@@ -1238,13 +1239,13 @@ public sealed partial class Scene
                 Rect box = transform.Map(shape);
                 clip = AddUnpushedClip(new ClipRect
                 {
-                    Bounds = box.Intersect(around.Bounds),
+                    Bounds = OutwardsOf(box).Intersect(around.Bounds),
                     CornerRadii = shapeRadii,
                     Shape = shape,
                     Frame = transform.Inverse(),
                     Outer = clip,
                 });
-                shape = box;
+                shape = OutwardsOf(box);
                 shapeRadii = default;
                 hasShape = false;
             }
@@ -1265,6 +1266,10 @@ public sealed partial class Scene
                 effectIndex = ScaleLayerEffect(effectIndex, transform.Scale);
                 effect = _layerEffects[(int)effectIndex - 1];
             }
+        }
+        else if (boxOnly)
+        {
+            clip = AddUnpushedClip(new ClipRect { Bounds = _clips[clip].Bounds });
         }
 
         var composite = new LayerComposite

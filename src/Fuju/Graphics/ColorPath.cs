@@ -39,11 +39,11 @@ internal sealed class ColorPath : VectorPath.IColorPath
         return true;
     }
 
-    public void Draw(PaintContext context, VectorPath path, Point origin, float scale, Color color, float mirrorAxis, bool snap)
+    public void Draw(PaintContext context, VectorPath path, Point origin, float scale, Color color, float mirrorAxis)
     {
         if (color.A <= 0 || path.IsEmpty || Shapes.Length == 0 || !(scale > 0) || !float.IsFinite(scale))
             return;
-        context.DrawColorPath(new PaintPath(path, origin, scale, mirrorAxis, snap: snap), this, color.A);
+        context.DrawColorPath(new PaintPath(path, origin, scale, mirrorAxis), this, color.A);
     }
 
     internal void GetShape(VectorPath path, int index, out ReadOnlySpan<byte> verbs, out ReadOnlySpan<float> coordinates)

@@ -294,7 +294,6 @@ public sealed partial class ProgressBarNode : Node, IAnimator
 
         if (!context.PushClip(new Rect(0, 0, w, Bounds.Size.Height), new CornerRadii(radius)))
             return;
-        bool subpixel = _fraction.IsActive || _slideIn.IsActive || (IsIndeterminate && _status == ProgressStatus.Normal);
         if (!IsIndeterminate)
         {
             context.FillQuad(new Rect(0, (Bounds.Size.Height - 1) / 2, w, 1), theme.Get(_track ?? ProgressTokens.Track), default, default, new CornerRadii(0.5f));
@@ -334,9 +333,7 @@ public sealed partial class ProgressBarNode : Node, IAnimator
 
                 float cutLeft = MathF.Max(left, -LaneReach), cutRight = MathF.Min(right, w + LaneReach);
                 float l = left >= -LaneReach ? radius : 0, r = right <= w + LaneReach ? radius : 0;
-                bool previous = context.PushSubpixel(true);
                 context.FillQuad(new Rect(cutLeft, y, cutRight - cutLeft, height), bar, default, default, new CornerRadii(l, r, r, l));
-                context.PopSubpixel(previous);
             }
         }
 
@@ -347,10 +344,7 @@ public sealed partial class ProgressBarNode : Node, IAnimator
             if (length <= 0)
                 return;
             float x = rtl ? w - start - length : start;
-            bool previous = subpixel && context.PushSubpixel(true);
             context.FillQuad(new Rect(x, y, length, height), bar, default, default, new CornerRadii(radius));
-            if (subpixel)
-                context.PopSubpixel(previous);
         }
     }
 

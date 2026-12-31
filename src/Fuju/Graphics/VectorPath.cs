@@ -44,7 +44,7 @@ public sealed partial class VectorPath : IEquatable<VectorPath>
     {
         ulong PaintHash { get; }
         bool PaintEquals(IColorPath other);
-        void Draw(Graphics.PaintContext context, VectorPath path, Point origin, float scale, Color color, float mirrorAxis, bool snap);
+        void Draw(Graphics.PaintContext context, VectorPath path, Point origin, float scale, Color color, float mirrorAxis);
     }
 
     // Commands are OutlineVerb values held as bytes: an array of an enumeration type would keep the base

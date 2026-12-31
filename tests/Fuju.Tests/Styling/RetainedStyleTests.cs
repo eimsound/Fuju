@@ -102,12 +102,12 @@ public sealed partial class RetainedStyleTests
 
         _ = offset.AnimateTo(10.5f, Motion.Milliseconds(64));
         ui.Settle();
-        Assert.AreEqual(11, FindQuad(ui, Green).Bounds.X, "10.5, rounded to the nearest pixel");
+        Assert.AreEqual(10.5f, FindQuad(ui, Green).Bounds.X, "where it falls");
 
         // A whole-pixel move replays the child, moved.
         _ = offset.AnimateTo(20.5f, Motion.Milliseconds(16));
         ui.Settle();
-        Assert.AreEqual(21, FindQuad(ui, Green).Bounds.X);
+        Assert.AreEqual(20.5f, FindQuad(ui, Green).Bounds.X);
         Assert.AreEqual(2, ui.Host.PaintContext!.ReplayedNodes, "the moved node's child, moved by ten pixels, and the other box");
     }
 

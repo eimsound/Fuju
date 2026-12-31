@@ -364,7 +364,7 @@ public sealed class ScrollViewNode : Scroller, IPinchTarget
         PaintContext.TransformState saved;
         if (OverscrollMap is { IsTranslation: true } shifted)
         {
-            saved = context.PushTransform(shifted.OffsetX, shifted.OffsetY, zoom, pos.X, pos.Y, subpixel: zoom != 1f);
+            saved = context.PushTransform(shifted.OffsetX, shifted.OffsetY, zoom, pos.X, pos.Y);
         }
         else
         {

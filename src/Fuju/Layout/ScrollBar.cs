@@ -273,11 +273,7 @@ public sealed partial class ScrollBar : Node, IPointerTracker, ISlottedAnimator
             }
         }
 
-        bool animatingWidth = _width.Active;
-        bool previousSubpixel = animatingWidth && context.PushSubpixel(true);
         Look.PaintThumb(context, theme, bar);
-        if (animatingWidth)
-            context.PopSubpixel(previousSubpixel);
     }
 
     // ---- The indicator's timeline ----

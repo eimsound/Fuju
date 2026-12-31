@@ -36,7 +36,7 @@ internal sealed partial class ScenePaintTarget
     /// sprite as its tint's alpha.
     /// </summary>
     /// <param name="glyph">The glyph.</param>
-    /// <param name="x">The device x position of its origin.</param>
+    /// <param name="x">The device x position of its origin, without the origin's whole pixels.</param>
     /// <param name="baseline">The device baseline, on a whole pixel.</param>
     /// <param name="fontSize">The font size, in logical pixels.</param>
     /// <param name="scale">Device pixels per logical pixel, paint-time scale included.</param>
@@ -57,13 +57,13 @@ internal sealed partial class ScenePaintTarget
         if (exact)
         {
             // Rasterised at the drawn size: placed on the nearest whole pixel and copied texel for texel.
-            float pixel = MathF.Floor(x + 0.5f);
+            float pixel = _ix + Snap(x);
             bounds = new Rect(pixel + entry.Left, baseline + entry.Top, entry.Width, entry.Height);
         }
         else
         {
             float f = scale / rasterScale * stretch;
-            bounds = new Rect(x + entry.Left * f, baseline + entry.Top * f, entry.Width * f, entry.Height * f);
+            bounds = new Rect(_ix + Quantize(x + entry.Left * f), baseline + Quantize(entry.Top * f), entry.Width * f, entry.Height * f);
         }
 
         _scene.Add(new PolySprite

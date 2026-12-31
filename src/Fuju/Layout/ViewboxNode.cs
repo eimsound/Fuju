@@ -268,7 +268,7 @@ public sealed class ViewboxNode : Node
         else
         {
             Point pos = _activeChild.Position;
-            PaintContext.TransformState saved = context.PushTransform(0, 0, _scale, pos.X, pos.Y, subpixel: true);
+            PaintContext.TransformState saved = context.PushTransform(0, 0, _scale, pos.X, pos.Y);
             base.PaintChildren(context);
             context.PopTransform(saved);
         }

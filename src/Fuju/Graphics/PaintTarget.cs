@@ -15,7 +15,7 @@ namespace Fuju.Graphics;
 /// <para>
 /// <b>Who does what.</b> The context and the nodes decide what is painted and in which order: the walk over the tree,
 /// which nodes paint again, what they inherit, and the order of clips, layers and transforms. The target decides how
-/// that reaches its output: where the origin is in its own coordinates, snapping, atlases, tessellation, encoding, and
+/// that reaches its output: where the origin is in its own coordinates, atlases, tessellation, encoding, and
 /// what it keeps from one frame to the next.
 /// </para>
 /// <para>
@@ -169,22 +169,11 @@ internal abstract class PaintTarget
     /// </summary>
     internal abstract TransformState PushTransform(in TransformPair transform);
 
-    /// <summary>Goes back to the state <see cref="PushTransform"/> or <see cref="PushAlignedVerticalCenter"/> saved.</summary>
+    /// <summary>The state now, for <see cref="PopTransform"/> to go back to where nothing is pushed.</summary>
+    internal abstract TransformState CurrentTransform();
+
+    /// <summary>Goes back to the state <see cref="PushTransform"/> or <see cref="CurrentTransform"/> returned.</summary>
     internal abstract void PopTransform(in TransformState saved);
-
-    /// <summary>Turns on drawing quads without snapping them, returning the flag before; a target that never snaps keeps none.</summary>
-    internal virtual bool PushSubpixel(bool subpixel) => false;
-
-    /// <summary>Puts back the flag <see cref="PushSubpixel"/> returned.</summary>
-    internal virtual void PopSubpixel(bool previous)
-    {
-    }
-
-    /// <summary>
-    /// Moves the origin so that the centre of <paramref name="logicalHeight"/> falls where a snapped rectangle of that
-    /// height has its centre; a target that never snaps moves nothing. See <see cref="PaintContext.PushAlignedVerticalCenter"/>.
-    /// </summary>
-    internal abstract TransformState PushAlignedVerticalCenter(float logicalHeight, bool subpixel);
 
     // ---- Drawing ----
 

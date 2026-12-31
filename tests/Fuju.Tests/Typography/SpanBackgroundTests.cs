@@ -13,6 +13,9 @@ namespace Fuju.Tests.Typography;
 [TestClass]
 public sealed class SpanBackgroundTests
 {
+    // The font's ascent and descent at the default size, to the 1/256 of a pixel a place is held to.
+    private const float LineBox = 3533 / 256f;
+
     private const float Advance = 7;
     private static readonly Color Red = new(1, 0, 0, 1);
 
@@ -51,7 +54,7 @@ public sealed class SpanBackgroundTests
         Assert.AreEqual(1, layout.GetRangeRects(2, 4, rects));
         Assert.AreEqual((14f, 22f), (rects[0].X, rects[0].Width), "the selection of the span covers its padding");
 
-        CollectionAssert.AreEqual(new[] { new Rect(14, 0, 22, 14) }, Boxes(ui, text, Red), "one box over the span and its padding");
+        CollectionAssert.AreEqual(new[] { new Rect(14, 0, 22, LineBox) }, Boxes(ui, text, Red), "one box over the span and its padding");
         MonoSprite[] glyphs = ui.Scene.MonoSprites.ToArray().OrderBy(s => s.Bounds.X).ToArray();
         Assert.HasCount(6, glyphs);
         CollectionAssert.AreEqual(new[] { 7f, 11f, 7f, 11f, 7f }, Enumerable.Range(1, 5).Select(i => glyphs[i].Bounds.X - glyphs[i - 1].Bounds.X).ToArray(),
@@ -78,7 +81,7 @@ public sealed class SpanBackgroundTests
         // The first line: "aa bb " (the space after "bb" hangs); the second: "cc dd" and the end padding.
         float Mirror(float x, float width) => rightToLeft ? 56 - x - width : x;
         Rect[] boxes = Boxes(ui, text, Red);
-        CollectionAssert.AreEqual(new[] { new Rect(Mirror(21, 18), 0, 18, 14), new Rect(Mirror(0, 39), 14, 39, 14) }, boxes, Describe(boxes));
+        CollectionAssert.AreEqual(new[] { new Rect(Mirror(21, 18), 0, 18, LineBox), new Rect(Mirror(0, 39), 14, 39, LineBox) }, boxes, Describe(boxes));
         Assert.IsTrue(ui.Scene.Quads.ToArray().Where(q => q.Background == Red).All(q => q.CornerRadii == new CornerRadii(3)), "every piece is rounded");
     }
 

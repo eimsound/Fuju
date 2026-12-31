@@ -9,8 +9,8 @@ namespace Fuju.Graphics;
 
 /// <summary>
 /// The paint target of a window a renderer draws: turns what nodes paint into scene primitives. It applies the
-/// accumulated translation, the logical-to-device scale and the current clip, snaps to device pixels (the rules are on
-/// <see cref="PaintContext"/>) and appends to the <see cref="Scene"/> in back-to-front order.
+/// accumulated translation, the logical-to-device scale and the current clip, places each thing at the fraction of a device
+/// pixel it falls at (the rules are on <see cref="PaintContext"/>) and appends to the <see cref="Scene"/> in back-to-front order.
 /// </summary>
 /// <remarks>
 /// <b>Retained paint.</b> Each node's paint is recorded as a range of the scene's record. A node whose
@@ -77,7 +77,6 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     private float _fx;
     private float _iy;
     private float _fy;
-    private bool _subpixel;
     private Point _position; // Of the node entered last in its parent, with what its style's painted transform moved it.
     private Scene _scene = null!;
     private Scene? _previous;
@@ -134,7 +133,6 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         _x = _y = 0;
         _ix = _fx = _iy = _fy = 0;
         _k = 1;
-        _subpixel = false;
         _clipDepth = 0;
         _layerDepth = 0;
         _transform = DrawTransform.Identity;
@@ -182,18 +180,15 @@ internal sealed partial class ScenePaintTarget : PaintTarget
 
     internal override void FillQuad(Rect bounds, Color background, Color borderColor, Edges borderWidths, CornerRadii cornerRadii)
     {
-        // A quad without a border comes with no widths, which scale and snap to none.
         float s = Scale * _k;
-        Rect quadBounds = _subpixel ? TransformRect(bounds) : SnapRect(bounds);
+        Rect quadBounds = Place(bounds);
         _scene.Add(new Quad
         {
             Clip = _clip.Index,
             Bounds = quadBounds,
             Background = background,
             BorderColor = borderColor,
-            BorderWidths = _subpixel
-                ? new Edges(borderWidths.Left * s, borderWidths.Top * s, borderWidths.Right * s, borderWidths.Bottom * s)
-                : new Edges(SnapWidth(borderWidths.Left * s), SnapWidth(borderWidths.Top * s), SnapWidth(borderWidths.Right * s), SnapWidth(borderWidths.Bottom * s)),
+            BorderWidths = new Edges(borderWidths.Left * s, borderWidths.Top * s, borderWidths.Right * s, borderWidths.Bottom * s),
             CornerRadii = cornerRadii.Scale(s).Clamp(quadBounds.Width, quadBounds.Height),
         });
     }
@@ -242,7 +237,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
                 subpixel = 0;
             }
 
-            if (outlines && FillGlyphOutline(glyph, fontSize, s, _ix + pixel + ((float)subpixel / GlyphAtlas.SubpixelSteps), _iy + Snap(originY + glyph.Y * s), mono))
+            if (outlines && FillGlyphOutline(glyph, fontSize, s, pixel + ((float)subpixel / GlyphAtlas.SubpixelSteps), Snap(originY + glyph.Y * s), mono))
                 continue;
 
             pixel += _ix;
@@ -251,7 +246,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
             if (entry.Width == 0)
             {
                 if (entry.IsColor && run.DrawsColorGlyphs && ColorGlyphSupport.IsSupported)
-                    DrawColorGlyph(glyph, gx + _ix, baseline, fontSize, s, color, opacity);
+                    DrawColorGlyph(glyph, gx, baseline, fontSize, s, color, opacity);
                 continue;
             }
 
@@ -269,13 +264,13 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     internal override void DrawShadow(Rect bounds, CornerRadii cornerRadii, in BoxShadow shadow)
     {
         float s = Scale * _k;
-        Rect box = SnapRect(bounds);
+        Rect box = Place(bounds);
         CornerRadii radii = cornerRadii.Scale(s).Clamp(box.Width, box.Height);
         float spread = shadow.Spread * s;
         if (shadow.Inset)
             spread = -spread;
-        // The shape is offset from the box (on whole pixels) by multiples of 1/256 pixel, which whole pixels can be added to
-        // exactly: a shadow replayed moved by whole pixels is then the very shadow painted there.
+        // The shape is offset from the box by multiples of 1/256 pixel, as the box itself is placed (Place): a shadow replayed
+        // moved by whole pixels is then the very shadow painted there.
         Rect shape = new(
             box.X + Quantize(shadow.OffsetX * s - spread),
             box.Y + Quantize(shadow.OffsetY * s - spread),
@@ -303,35 +298,31 @@ internal sealed partial class ScenePaintTarget : PaintTarget
 
     internal override void DrawUnderline(Rect bounds, Color color, bool wavy)
     {
-        float s = Scale * _k;
-        float left = _ix + Snap(LocalX(bounds.X * s));
-        float right = _ix + Snap(LocalX((bounds.X + bounds.Width) * s));
-        if (right <= left)
+        Rect line = Place(bounds);
+        if (line.Width <= 0)
             return;
-        float t = SnapWidth(bounds.Height * s);
+        float t = bounds.Height * Scale * _k;
         if (!wavy)
         {
-            float top = _iy + Snap(LocalY(bounds.Y * s));
             _scene.Add(new Underline
             {
                 Clip = _clip.Index,
-                Bounds = new Rect(left, top, right - left, t),
+                Bounds = line,
                 Color = color,
                 Thickness = t,
             });
             return;
         }
 
-        // Centred on a pixel centre for an odd thickness, on a pixel edge for an even one, so that the wave's
-        // crests land on whole pixels.
-        float centre = _iy + MathF.Floor(LocalY(bounds.Y * s)) + (t % 2 == 1 ? 0.5f : 0);
+        // The wave swings by its thickness about its centre. Its bounds hold it with a pixel to spare for its anti-aliased
+        // edge, on the grid places are on (Place), so that their centre is the wave's to the bit.
         float amplitude = t;
-        float half = amplitude + t * 0.5f + 1;
+        float half = MathF.Ceiling((amplitude + t * 0.5f + 1) * PlaceSteps) / PlaceSteps;
         _scene.Add(new Underline
         {
             Clip = _clip.Index,
             Wavy = 1,
-            Bounds = new Rect(left, centre - half, right - left, 2 * half),
+            Bounds = new Rect(line.X, line.Y - half, line.Width, 2 * half),
             Color = color,
             Thickness = t,
             Amplitude = amplitude,
@@ -370,14 +361,14 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     private void DrawTexture(TextureId texture, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest,
         ImageOrientation orientation = ImageOrientation.Normal, TextureAlpha alpha = TextureAlpha.Premultiplied)
     {
-        Rect snapped = SnapRect(bounds);
+        Rect placed = Place(bounds);
         _scene.Add(new PolySprite
         {
             Clip = _clip.Index,
             Texture = texture,
-            Bounds = snapped,
+            Bounds = placed,
             Source = source,
-            CornerRadii = cornerRadii.Scale(Scale * _k).Clamp(snapped.Width, snapped.Height),
+            CornerRadii = cornerRadii.Scale(Scale * _k).Clamp(placed.Width, placed.Height),
             Tint = tint,
             Nearest = nearest ? 1u : 0u,
             Orientation = (ImageOrientation)((uint)orientation & 7),
@@ -455,7 +446,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         int stopCount = 0;
         _paints[0] = brush.Blur > 0
             ? new PathPaint { Kind = PathPaintKind.Shadow, Color = brush.Color, A = 0, B = 0, C = sigma }
-            : PaintOf(in brush, s, bounds.X - ox, bounds.Y - oy, imageTexture, imageSource, ref stopCount);
+            : PaintOf(in brush, s, bounds.X - _ix - ox, bounds.Y - _iy - oy, imageTexture, imageSource, ref stopCount);
         // Ours: a painted path's colour multiplies its paints; white at full alpha leaves them as they are.
         _scene.Add(new PathFill { Clip = _clip.Index, Bounds = bounds, Color = new Color(1, 1, 1, 1) },
             triangles.Pieces, triangles.Points, _paints.AsSpan(0, 1), _stops.AsSpan(0, stopCount));
@@ -571,9 +562,8 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     }
 
     /// <summary>
-    /// Adds a path whose triangles cover <paramref name="bounds"/> about a device origin, under the current clip. The
-    /// corner of its bounds is rounded to 1/256 of a pixel, the grid a GPU snaps a triangle's points to: a path moved by
-    /// whole pixels then lands where painting it there would put it, to the bit, as a replayed one is.
+    /// Adds a path whose triangles cover <paramref name="bounds"/> about a device position without the origin's whole pixels
+    /// (<see cref="LocalX"/>), under the current clip.
     /// </summary>
     private void AddPath(Rect bounds, float ox, float oy, Color color, ReadOnlySpan<PathPiece> pieces, ReadOnlySpan<Point> points) =>
         _scene.Add(new PathFill
@@ -584,12 +574,12 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         }, pieces, points);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static Rect PathBounds(Rect bounds, float ox, float oy) =>
-        new(Quantize(ox + bounds.X), Quantize(oy + bounds.Y), bounds.Width, bounds.Height);
+    private Rect PathBounds(Rect bounds, float ox, float oy) =>
+        new(_ix + Quantize(ox + bounds.X), _iy + Quantize(oy + bounds.Y), bounds.Width, bounds.Height);
 
     /// <summary>
-    /// The device scale of a path and the device position of its point (0, 0): mirrored about its
-    /// <see cref="PaintPath.MirrorAxis"/> unless it is NaN, and rounded to a whole pixel with <see cref="PaintPath.Snap"/>.
+    /// The device scale of a path and the device position of its point (0, 0), without the origin's whole pixels
+    /// (<see cref="LocalX"/>): mirrored about its <see cref="PaintPath.MirrorAxis"/> unless it is NaN.
     /// </summary>
     private (float S, float X, float Y) PathOrigin(in PaintPath path)
     {
@@ -598,13 +588,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         float y = LocalY(path.Origin.Y * _k * Scale);
         if (!float.IsNaN(path.MirrorAxis))
             x += 2 * path.MirrorAxis * s;
-        if (path.Snap)
-        {
-            x = Snap(x);
-            y = Snap(y);
-        }
-
-        return (s, x + _ix, y + _iy);
+        return (s, x, y);
     }
 
     /// <summary>The size of the surface painted, in device pixels; empty when unknown (a subtree painted on its own).</summary>
@@ -626,7 +610,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         float m = mirrored ? -s : s;
         // A point (x, y) of the path's pixels relative to the corner of its bounds is the point ((x + cx) / m, (y + cy) / s)
         // of the path.
-        float cx = bounds.X - ox, cy = bounds.Y - oy;
+        float cx = bounds.X - _ix - ox, cy = bounds.Y - _iy - oy;
         int paintCount = 0, stopCount = 0;
         foreach (PathPiece piece in mesh.Pieces)
             paintCount += (int)piece.PaintCount;
@@ -808,14 +792,14 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     private void PushLayer(in PaintLayer layer, ReadOnlySpan<EffectPass> passes, ReadOnlySpan<Vector4> parameters)
     {
         float scale = Scale * _k;
-        var options = new LayerOptions { Clip = _clip.Index, Opacity = layer.Opacity };
+        var options = new LayerOptions { Clip = _clip.Index, IsContentClipped = true, Opacity = layer.Opacity };
         if (!passes.IsEmpty)
             options.Effect = _scene.AddLayerEffect(passes, parameters, scale);
         if (layer.HasBounds)
         {
-            Rect snapped = SnapRect(layer.Bounds);
+            Rect placed = Place(layer.Bounds);
             options.HasShape = true;
-            options.Shape = new ClipRect { Bounds = snapped, CornerRadii = layer.CornerRadii.Scale(scale).Clamp(snapped.Width, snapped.Height) };
+            options.Shape = new ClipRect { Bounds = placed, CornerRadii = layer.CornerRadii.Scale(scale).Clamp(placed.Width, placed.Height) };
         }
 
         _scene.PushLayer(options);
@@ -840,11 +824,11 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     }
 
     /// <summary>The origin and scale now, for a push that opens no transform of the scene's.</summary>
-    private TransformState State() => new(_x, _y, _k, _ix, _fx, _iy, _fy, _subpixel);
+    internal override TransformState CurrentTransform() => new(_x, _y, _k, _ix, _fx, _iy, _fy);
 
     internal override NodeEntry EnterNode(Node node, Point position)
     {
-        var entry = new NodeEntry { Outside = State(), Epoch = _epoch };
+        var entry = new NodeEntry { Outside = CurrentTransform(), Epoch = _epoch };
         NoteEntry(node, ref node.PaintRecordRef, position);
         _position = position;
         Translate(position.X, position.Y);
@@ -912,21 +896,19 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         float pivotX = transform.Pivot.X, pivotY = transform.Pivot.Y;
         if (transform.IsSettled)
         {
-            TransformState settled = State();
+            TransformState settled = CurrentTransform();
             Translate(translateX + pivotX * (1 - scale), translateY + pivotY * (1 - scale));
             _k *= scale;
-            _subpixel = _subpixel || transform.Subpixel || MathF.Abs(scale - 1f) > 1e-5f;
             StateChanged();
             return settled;
         }
 
         // Where the node's origin is and how large a logical pixel is before the transform, in the coordinates painted in.
         float s = Scale * _k;
-        var saved = new TransformState(_x, _y, _k, _ix, _fx, _iy, _fy, _subpixel, _clip, _transform, pushed: false);
+        var saved = new TransformState(_x, _y, _k, _ix, _fx, _iy, _fy, _clip, _transform, pushed: false);
         var record = new TransformRecord { Ix = _ix, Fx = _fx, Iy = _iy, Fy = _fy };
         Translate(translateX + pivotX * (1 - scale), translateY + pivotY * (1 - scale));
         _k *= scale;
-        _subpixel = _subpixel || MathF.Abs(scale - 1f) > 1e-5f;
 
         // From what is painted to what is shown, in the coordinates around: x = O + s·(t + p + k·(q − p)) for a node point q,
         // painted with (t, k) and shown with (t', k'); so shown = O + f·(painted − O) + s·(t' + p) − f·s·(t + p), f = k'/k.
@@ -947,7 +929,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     /// <summary>Maps of which at least one is not a translation with a positive uniform scale: painted upright, drawn through the map shown.</summary>
     private TransformState PushMap(in AffineTransform painted, in AffineTransform shown)
     {
-        TransformState saved = State();
+        TransformState saved = CurrentTransform();
         if (!shown.IsInvertible || !painted.IsInvertible)
             return saved;
 
@@ -958,14 +940,13 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         if (!(sigma > 0) || !float.IsFinite(sigma))
             return saved;
         float s = Scale * _k;
-        saved = new TransformState(_x, _y, _k, _ix, _fx, _iy, _fy, _subpixel, _clip, _transform, pushed: false);
+        saved = new TransformState(_x, _y, _k, _ix, _fx, _iy, _fy, _clip, _transform, pushed: false);
         var record = new TransformRecord
         {
             M11 = shown.M11 / sigma, M12 = shown.M12 / sigma, M21 = shown.M21 / sigma, M22 = shown.M22 / sigma,
             Ix = _ix, Fx = _fx, Iy = _iy, Fy = _fy, ShiftX = s * shown.OffsetX, ShiftY = s * shown.OffsetY,
         };
         _k *= sigma;
-        _subpixel = true;
         if (!record.Relative.IsIdentity)
         {
             PushSceneTransform(record);
@@ -1024,7 +1005,6 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         _fx = saved.Fx;
         _iy = saved.Iy;
         _fy = saved.Fy;
-        _subpixel = saved.Subpixel;
         if (saved.Pushed)
         {
             _clip = saved.Clip;
@@ -1036,44 +1016,10 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         StateChanged();
     }
 
-    internal override bool PushSubpixel(bool subpixel)
-    {
-        bool previous = _subpixel;
-        _subpixel = _subpixel || subpixel;
-        StateChanged();
-        return previous;
-    }
-
-    internal override void PopSubpixel(bool previous)
-    {
-        _subpixel = previous;
-        StateChanged();
-    }
-
-    internal override TransformState PushAlignedVerticalCenter(float logicalHeight, bool subpixel)
-    {
-        TransformState saved = State();
-        float s = Scale * _k;
-        float rawTop = _fy;
-        float rawBottom = _fy + (logicalHeight * s);
-        float snappedCenter = (Snap(rawTop) + Snap(rawBottom)) * 0.5f;
-        float rawCenter = (rawTop + rawBottom) * 0.5f;
-        float deltaDeviceY = snappedCenter - rawCenter;
-        if (deltaDeviceY != 0f)
-        {
-            _y += deltaDeviceY / Scale;
-            Advance(deltaDeviceY, ref _iy, ref _fy);
-        }
-
-        _subpixel = _subpixel || subpixel;
-        StateChanged();
-        return saved;
-    }
-
     internal override bool PushClip(Rect bounds, CornerRadii cornerRadii)
     {
-        Rect snapped = SnapRect(bounds);
-        Rect device = snapped.Intersect(_clip.Bounds);
+        Rect placed = Place(bounds);
+        Rect device = placed.Intersect(_clip.Bounds);
         if (device.IsEmpty)
         {
             NoteClipVanished();
@@ -1081,8 +1027,8 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         }
 
         // A clip inside a rounded one keeps its own corners and those of the clip around it (ClipEntry).
-        CornerRadii radii = cornerRadii.Scale(Scale * _k).Clamp(snapped.Width, snapped.Height);
-        PushDeviceClip(new ClipRect { Bounds = snapped, CornerRadii = radii }, device);
+        CornerRadii radii = cornerRadii.Scale(Scale * _k).Clamp(placed.Width, placed.Height);
+        PushDeviceClip(new ClipRect { Bounds = placed, CornerRadii = radii }, device);
         return true;
     }
 
@@ -1118,9 +1064,8 @@ internal sealed partial class ScenePaintTarget : PaintTarget
             return false;
         }
 
-        var maskBounds = new Rect(Quantize(ox + meshBounds.X), Quantize(oy + meshBounds.Y), meshBounds.Width, meshBounds.Height);
-        float left = MathF.Floor(maskBounds.X), top = MathF.Floor(maskBounds.Y);
-        var maskCover = new Rect(left, top, MathF.Ceiling(maskBounds.Right) - left, MathF.Ceiling(maskBounds.Bottom) - top);
+        Rect maskBounds = PathBounds(meshBounds, ox, oy);
+        Rect maskCover = Scene.OutwardsOf(maskBounds); // The mask confines what is inside; the clip is only its pixels.
         Rect visible = maskCover.Intersect(_clip.Bounds);
         if (visible.IsEmpty)
         {
@@ -1129,7 +1074,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         }
 
         uint mask = _scene.AddLayerMask(maskBounds, pieces, points);
-        _scene.PushLayer(new LayerOptions { Clip = _clip.Index, Opacity = 1, Mask = mask });
+        _scene.PushLayer(new LayerOptions { Clip = _clip.Index, IsContentClipped = true, Opacity = 1, Mask = mask });
         _layerDepth++;
         PushDeviceClip(new ClipRect { Bounds = maskCover }, visible, hasLayer: true);
         return true;
@@ -1173,7 +1118,8 @@ internal sealed partial class ScenePaintTarget : PaintTarget
 
     /// <summary>
     /// The clip entry for a clip pushed in the coordinates painted in: <paramref name="visible"/> (the clip cut by the box
-    /// of the clip around it) with the clip's radii, under the current transform.
+    /// of the clip around it) with the clip's radii, under the current transform. Its box is on whole pixels, outwards; an
+    /// edge inside a pixel is the shape's, which covers its pixels in part.
     /// </summary>
     /// <remarks>
     /// Where the transform keeps rectangles axis-aligned (and corners round, for a rounded clip) the clip is a rectangle of
@@ -1201,7 +1147,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
             }
             else
             {
-                entry.Bounds = box.Intersect(around.Bounds);
+                entry.Bounds = Scene.OutwardsOf(box).Intersect(around.Bounds);
                 entry.Shape = box;
                 entry.Outer = _clip.Index;
             }
@@ -1213,7 +1159,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         if (hasLayer)
         {
             // A box only for culling, under a mask that confines what is drawn: the clip around it, cut by the box.
-            around.Bounds = _transform.Map(visible).Intersect(around.Bounds);
+            around.Bounds = Scene.OutwardsOf(_transform.Map(visible)).Intersect(around.Bounds);
             around.Transform = _transform;
             return around;
         }
@@ -1227,7 +1173,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
             bool cut = rounded && shape != uncut.Bounds;
             return new ClipRect
             {
-                Bounds = _transform.Map(shape).Intersect(around.Bounds),
+                Bounds = Scene.OutwardsOf(_transform.Map(shape)).Intersect(around.Bounds),
                 CornerRadii = radii,
                 Transform = _transform,
                 Shape = cut ? uncut.Bounds : shape,
@@ -1238,7 +1184,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
 
         return new ClipRect
         {
-            Bounds = _transform.Map(visible).Intersect(around.Bounds),
+            Bounds = Scene.OutwardsOf(_transform.Map(visible)).Intersect(around.Bounds),
             CornerRadii = radii,
             Transform = _transform,
             Shape = visible,
@@ -1248,17 +1194,20 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     }
 
     /// <summary>
-    /// An entry of the target's axes (<paramref name="entry"/>, whose box is the clip cut by the box around it) inside
-    /// another of them: rounded, it keeps its own shape (<paramref name="shape"/>) where the box around cut it, so that its
-    /// radii stay at its own corners; and it chains to the entry around it where its box reaches one of that entry's
-    /// rounded corners, which the box alone would square off. Elsewhere the entry around adds nothing the box does not,
-    /// and the chain goes on from that entry's own outer.
+    /// An entry of the target's axes (<paramref name="entry"/>, whose bounds come as the clip cut by the box around it) inside
+    /// another of them. A plain one's shape is what is left of the clip; a rounded one keeps its own
+    /// (<paramref name="shape"/>) where the box around cut it, so that its radii stay at its own corners. It chains to the
+    /// entry around it where it reaches one of that entry's rounded corners, which the box alone would square off, or where
+    /// that entry cuts it inside a pixel and its own shape does not say so. Elsewhere the entry around adds nothing, and the
+    /// chain goes on from that entry's own outer.
     /// </summary>
     private ClipRect Nested(ClipRect entry, Rect shape, in ClipRect around)
     {
-        if (HasRadii(entry.CornerRadii) && entry.Bounds != shape)
-            entry.Shape = shape;
-        entry.Outer = ReachesRoundedCorner(entry.Bounds, around) ? _clip.Index : around.Outer;
+        Rect visible = entry.Bounds;
+        bool cut = HasRadii(entry.CornerRadii) && visible != shape;
+        entry.Bounds = Scene.OutwardsOf(visible);
+        entry.Shape = cut ? shape : visible;
+        entry.Outer = ReachesRoundedCorner(visible, around) || (cut && entry.Bounds != visible) ? _clip.Index : around.Outer;
         return entry;
     }
 
@@ -1646,29 +1595,34 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         }
     }
 
-    private Rect TransformRect(Rect bounds)
+    /// <summary>
+    /// Where a rectangle of the node's coordinates lies in the target, each edge to 1/256 of a pixel (<see cref="Quantize"/>):
+    /// nothing is rounded to a device pixel.
+    /// </summary>
+    private Rect Place(in Rect bounds)
     {
         float s = Scale * _k;
-        return new Rect(_ix + LocalX(bounds.X * s), _iy + LocalY(bounds.Y * s), bounds.Width * s, bounds.Height * s);
-    }
-
-    private Rect SnapRect(Rect bounds)
-    {
-        float s = Scale * _k;
-        float left = _ix + Snap(LocalX(bounds.X * s));
-        float top = _iy + Snap(LocalY(bounds.Y * s));
-        float right = _ix + Snap(LocalX((bounds.X + bounds.Width) * s));
-        float bottom = _iy + Snap(LocalY((bounds.Y + bounds.Height) * s));
+        float left = _ix + Quantize(LocalX(bounds.X * s));
+        float top = _iy + Quantize(LocalY(bounds.Y * s));
+        float right = _ix + Quantize(LocalX((bounds.X + bounds.Width) * s));
+        float bottom = _iy + Quantize(LocalY((bounds.Y + bounds.Height) * s));
         return new Rect(left, top, right - left, bottom - top);
     }
 
+    /// <summary>To the nearest whole pixel: a line of text's baseline, which glyph masks are rasterised on.</summary>
     private static float Snap(float value) => MathF.Floor(value + 0.5f);
 
-    /// <summary>Rounds to a multiple of 1/256, which adding whole numbers below 32,768 to keeps exact.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static float Quantize(float value) => MathF.Round(value * 256) / 256;
+    // The steps a pixel is divided into for what is placed in it.
+    private const float PlaceSteps = 256;
 
-    private static float SnapWidth(float value) => value <= 0 ? 0 : MathF.Max(1, Snap(value));
+    /// <summary>
+    /// Rounds to a multiple of 1/256 of a pixel, the grid a GPU snaps a triangle's points to. Whole pixels are added to such
+    /// a number exactly (up to <see cref="Scene.ExactMoveLimit"/>), so that a range replayed moved by whole pixels is what
+    /// painting it there gives, to the bit; and an edge that layout put on a pixel is on it, whatever float error the way
+    /// there left.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static float Quantize(float value) => MathF.Round(value * PlaceSteps) / PlaceSteps;
 }
 
 /// <summary>A clip of a scene window as painting holds it: its box in the coordinates painted in, and its entry in the scene's clip table.</summary>

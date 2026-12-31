@@ -117,7 +117,7 @@ public sealed partial class Scene
 
     /// <summary>
     /// The largest magnitude of a device coordinate that a range can be moved by whole pixels at and give exactly what
-    /// painting it there gives: a shadow's offset from its box is a multiple of 1/256 pixel (PaintContext.DrawShadow), which
+    /// painting it there gives: every place is a multiple of 1/256 pixel (ScenePaintTarget.Quantize), which
     /// a float holds beside a whole number exactly only below 2^16.
     /// </summary>
     internal const float ExactMoveLimit = 65_536;
@@ -142,7 +142,8 @@ public sealed partial class Scene
         return x < ExactMoveLimit && y < ExactMoveLimit;
     }
 
-    private static Rect OutwardsOf(in Rect r) => Outwards(r.X, r.Y, r.Right, r.Bottom);
+    /// <summary>The whole pixels a rectangle touches.</summary>
+    internal static Rect OutwardsOf(in Rect r) => Outwards(r.X, r.Y, r.Right, r.Bottom);
 
     private static Rect Outwards(float minX, float minY, float maxX, float maxY)
     {
