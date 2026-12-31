@@ -53,7 +53,6 @@ public sealed class PaintContext
     private PathBuilder? _brushRect;
     private BorderDasher? _borderDasher;
     private PathBuilder? _borderPath;
-    private ShapedGlyph[]? _oneGlyph;
     private bool _reducesTransparency;
 
     /// <summary>Creates a context that paints into <paramref name="target"/>, which serves this context alone.</summary>
@@ -311,7 +310,28 @@ public sealed class PaintContext
             return;
         Color first = brush.Stops[0].Color;
         first = first.WithAlpha(first.A * brush.Opacity);
-        _target.DrawGlyphs(glyphs, baselineOrigin, fontSize, in brush, first);
+        if (_target.TryDrawGradientGlyphs(new PaintGlyphRun(glyphs, default, 0, baselineOrigin, fontSize, float.NaN, first, 1,
+            isRightToLeft: false, drawsColorGlyphs: true, brush: in brush, hasBrush: true)))
+        {
+            return;
+        }
+
+        // The run's ink lies within a generous box about its glyphs: a tall mark above the line or a descender below it.
+        float minX = float.MaxValue, maxX = float.MinValue;
+        foreach (ref readonly ShapedGlyph glyph in glyphs)
+        {
+            minX = MathF.Min(minX, glyph.X);
+            maxX = MathF.Max(maxX, glyph.X);
+        }
+
+        var bounds = new Rect(baselineOrigin.X + minX - fontSize - 1, baselineOrigin.Y - fontSize * 1.5f - 1,
+            maxX - minX + fontSize * 2 + 2, fontSize * 2.25f + 2);
+        PushLayer(bounds, default(CornerRadii), 1);
+        DrawGlyphs(glyphs, baselineOrigin, fontSize, Color.White);
+        PushLayer(bounds, LayerOperator.SourceIn);
+        FillRect(bounds, in brush);
+        PopLayer();
+        PopLayer();
     }
 
     /// <summary>Draws positioned glyphs, with or without the colour glyphs among them.</summary>
@@ -340,9 +360,10 @@ public sealed class PaintContext
         ReadOnlySpan<char> text, int textStart, float advance, bool isRightToLeft, FontFeatures? features = null, in TextStroke stroke = default)
     {
         bool stroked = stroke.IsVisible && stroke.Color.A > 0;
-        if ((color.A <= 0 && !stroked) || opacity <= 0)
+        if (glyphs.IsEmpty || (color.A <= 0 && !stroked) || opacity <= 0)
             return;
-        _target.DrawGlyphs(glyphs, baselineOrigin, fontSize, color, colorGlyphs, opacity, text, textStart, advance, isRightToLeft, features, in stroke, stroked);
+        _target.DrawGlyphs(new PaintGlyphRun(glyphs, text, textStart, baselineOrigin, fontSize, advance, color, opacity, isRightToLeft, colorGlyphs,
+            features, stroked ? stroke : default));
     }
 
     /// <summary>Draws the shadow of a rounded box, as CSS <c>box-shadow</c> does.</summary>
@@ -374,7 +395,7 @@ public sealed class PaintContext
     {
         if (color.A <= 0 || width <= 0)
             return;
-        _target.DrawUnderline(x, y, width, thickness, color, wavy);
+        _target.DrawUnderline(new Rect(x, y, width, thickness), color, wavy);
     }
 
     /// <summary>Draws a bitmap scaled to a rectangle.</summary>
@@ -1192,21 +1213,13 @@ public sealed class PaintContext
     {
         if (transforms.Length < glyphs.Length)
             throw new ArgumentException("There must be a transform for every glyph.", nameof(transforms));
-        if (glyphs.IsEmpty || color.A <= 0)
+        if (glyphs.IsEmpty || color.A <= 0 || _target.TryDrawGlyphs(glyphs, transforms, fontSize, color))
             return;
-        _target.DrawGlyphs(glyphs, transforms, fontSize, color);
-    }
-
-    /// <summary>One glyph drawn between a push and a pop of its own transform, as a colour glyph or a sink needs.</summary>
-    internal void DrawGlyphUnderOwnTransform(in ShapedGlyph glyph, AffineTransform t, float fontSize, Color color)
-    {
-        _oneGlyph ??= new ShapedGlyph[1];
-        _oneGlyph[0] = new ShapedGlyph { Font = glyph.Font, Glyph = glyph.Glyph, Cluster = glyph.Cluster };
-        var own = new AffineTransform(t.M11, t.M12, t.M21, t.M22,
-            t.OffsetX + t.M21 * glyph.Y, t.OffsetY + t.M22 * glyph.Y);
-        TransformState saved = PushTransform(own);
-        DrawGlyphs(_oneGlyph, default, fontSize, color, colorGlyphs: true);
-        PopTransform(saved);
+        for (int i = 0; i < glyphs.Length; i++)
+        {
+            if (transforms[i].IsFinite)
+                _target.DrawGlyph(in glyphs[i], in transforms[i], fontSize, color);
+        }
     }
 
     // ---- Text strokes across runs ----

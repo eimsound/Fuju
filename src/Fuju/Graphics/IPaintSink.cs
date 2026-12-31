@@ -212,8 +212,8 @@ public readonly ref struct PaintGlyphRun
         bool isRightToLeft,
         bool drawsColorGlyphs,
         FontFeatures? features = null,
-        TextStroke stroke = default,
-        PaintBrush brush = default,
+        in TextStroke stroke = default,
+        in PaintBrush brush = default,
         bool hasBrush = false)
     {
         Brush = brush;
@@ -242,7 +242,7 @@ public readonly ref struct PaintGlyphRun
     public int TextStart { get; }
 
     /// <summary>The baseline origin relative to the enclosing node, in logical pixels.</summary>
-    public Point BaselineOrigin { get; }
+    public Point BaselineOrigin { get; internal init; }
 
     /// <summary>The font size in logical pixels.</summary>
     public float FontSize { get; }

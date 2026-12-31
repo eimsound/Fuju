@@ -223,48 +223,19 @@ internal sealed partial class SinkPaintTarget : PaintTarget
     internal override void DrawShadow(Rect bounds, CornerRadii cornerRadii, in BoxShadow shadow) =>
         _sink.DrawShadow(bounds.Offset(_ix, _iy), cornerRadii, in shadow);
 
-    internal override void DrawUnderline(float x, float y, float width, float thickness, Color color, bool wavy) =>
-        _sink.DrawUnderline(new Rect(x + _ix, y + _iy, width, thickness), color, wavy);
+    internal override void DrawUnderline(Rect bounds, Color color, bool wavy) =>
+        _sink.DrawUnderline(bounds.Offset(_ix, _iy), color, wavy);
 
-    internal override void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize, Color color, bool colorGlyphs, float opacity,
-        ReadOnlySpan<char> text, int textStart, float advance, bool isRightToLeft, FontFeatures? features, in TextStroke stroke, bool stroked)
+    internal override void DrawGlyphs(in PaintGlyphRun run)
     {
-        if (glyphs.IsEmpty)
-            return;
-        var run = new PaintGlyphRun(
-            glyphs,
-            text,
-            textStart,
-            new Point(baselineOrigin.X + _ix, baselineOrigin.Y + _iy),
-            fontSize,
-            advance,
-            color,
-            opacity,
-            isRightToLeft,
-            colorGlyphs,
-            features,
-            stroked ? stroke : default);
-        _sink.DrawGlyphs(in run);
+        PaintGlyphRun placed = run with { BaselineOrigin = new Point(run.BaselineOrigin.X + _ix, run.BaselineOrigin.Y + _iy) };
+        _sink.DrawGlyphs(in placed);
     }
 
-    internal override void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize, in PaintBrush brush, Color first)
+    internal override bool TryDrawGradientGlyphs(in PaintGlyphRun run)
     {
-        var run = new PaintGlyphRun(glyphs, default, 0, new Point(baselineOrigin.X + _ix, baselineOrigin.Y + _iy), fontSize,
-            float.NaN, first, 1, isRightToLeft: false, drawsColorGlyphs: true, brush: brush, hasBrush: true);
-        _sink.DrawGlyphs(in run);
-    }
-
-    /// <summary>One glyph run per glyph, between a push and a pop of that glyph's transform.</summary>
-    internal override void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, ReadOnlySpan<AffineTransform> transforms, float fontSize, Color color)
-    {
-        PaintContext context = Context;
-        for (int i = 0; i < glyphs.Length; i++)
-        {
-            AffineTransform t = transforms[i];
-            if (!float.IsFinite(t.M11 + t.M12 + t.M21 + t.M22 + t.OffsetX + t.OffsetY))
-                continue;
-            context.DrawGlyphUnderOwnTransform(in glyphs[i], t, fontSize, color);
-        }
+        DrawGlyphs(in run);
+        return true;
     }
 
     internal override void DrawImage(Bitmap bitmap, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest)

@@ -98,6 +98,9 @@ public readonly struct AffineTransform : IEquatable<AffineTransform>
     /// <summary>The determinant of the linear part: the factor areas are scaled by, negative for a map that mirrors.</summary>
     public float Determinant => (M11 * M22) - (M12 * M21);
 
+    /// <summary>Whether every element is finite (and small enough that their sum is).</summary>
+    internal bool IsFinite => float.IsFinite(M11 + M12 + M21 + M22 + OffsetX + OffsetY);
+
     /// <summary>Whether the map can be undone: its determinant is neither zero nor too small to divide by, and it is finite.</summary>
     public bool IsInvertible
     {

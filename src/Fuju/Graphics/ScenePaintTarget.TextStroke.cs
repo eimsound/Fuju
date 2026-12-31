@@ -13,11 +13,11 @@ internal sealed partial class ScenePaintTarget
     /// where <see cref="FillGlyphs"/> puts its mask: its origin on the same quarter of a device pixel across and the
     /// same whole pixel down, so that the stroke and the fill meet exactly. Glyphs without an outline are left out.
     /// </summary>
-    private void StrokeGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize, in TextStroke stroke, float opacity)
+    private void StrokeGlyphs(in PaintGlyphRun run)
     {
         _glyphOutlines?.Clear();
-        AddGlyphOutlines(glyphs, baselineOrigin, fontSize);
-        StrokeGlyphOutlines(stroke, opacity);
+        AddGlyphOutlines(run.Glyphs, run.BaselineOrigin, run.FontSize);
+        StrokeGlyphOutlines(run.Stroke, run.Opacity);
     }
 
     internal override void AddGlyphOutlines(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize)
@@ -48,11 +48,14 @@ internal sealed partial class ScenePaintTarget
         Color color = stroke.Color;
         if (opacity < 1)
             color = color.WithAlpha(color.A * opacity);
-        // A blurred stroke is the brush's soft silhouette of the stroke, with nothing sharp over it.
-        if (path.Commands.Length > 0 && stroke.Blur > 0)
-            Context.DrawPath(path, default, 1, PaintBrush.Solid(color).Stroked(stroke.Width, stroke.Join).Blurred(stroke.Blur));
-        else if (path.Commands.Length > 0)
-            Context.StrokePath(path, default, 1, color, stroke.Width, stroke.Join, StrokeCap.Butt);
+        if (!path.Commands.IsEmpty && stroke.IsVisible && color.A > 0)
+        {
+            // A blurred stroke is the brush's soft silhouette of the stroke, with nothing sharp over it.
+            EnsureStroker();
+            PaintBrush brush = PaintBrush.SolidStroke(color, stroke.Width, stroke.Join, StrokeCap.Butt, miterLimit: 4, dash: null, nonScaling: false);
+            DrawPath(new PaintPath(path, default, 1, stroked: true), stroke.Blur > 0 ? brush.Blurred(stroke.Blur) : brush);
+        }
+
         path.Clear();
     }
 }

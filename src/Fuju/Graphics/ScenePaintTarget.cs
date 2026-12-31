@@ -188,48 +188,25 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         });
     }
 
-    internal override void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize, in PaintBrush brush, Color first)
+    /// <summary>Without layer operators, which would lay the gradient over the glyphs, they are drawn in the run's colour.</summary>
+    internal override bool TryDrawGradientGlyphs(in PaintGlyphRun run)
     {
-        PaintContext context = Context;
-        if (!Supports(LayerOperators.Shader))
-        {
-            context.DrawGlyphs(glyphs, baselineOrigin, fontSize, first);
-            return;
-        }
-
-        // The run's ink lies within a generous box about its glyphs: a tall mark above the line or a descender below it.
-        float minX = float.MaxValue, maxX = float.MinValue;
-        foreach (ref readonly ShapedGlyph glyph in glyphs)
-        {
-            minX = MathF.Min(minX, glyph.X);
-            maxX = MathF.Max(maxX, glyph.X);
-        }
-
-        var bounds = new Rect(baselineOrigin.X + minX - fontSize - 1, baselineOrigin.Y - fontSize * 1.5f - 1,
-            maxX - minX + fontSize * 2 + 2, fontSize * 2.25f + 2);
-        context.PushLayer(bounds, default(CornerRadii), 1);
-        context.DrawGlyphs(glyphs, baselineOrigin, fontSize, Color.White);
-        context.PushLayer(bounds, LayerOperator.SourceIn);
-        context.FillRect(bounds, in brush);
-        context.PopLayer();
-        context.PopLayer();
+        if (Supports(LayerOperators.Shader))
+            return false;
+        if (run.Color.A > 0)
+            DrawGlyphs(in run);
+        return true;
     }
 
-    internal override void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize, Color color, bool colorGlyphs, float opacity,
-        ReadOnlySpan<char> text, int textStart, float advance, bool isRightToLeft, FontFeatures? features, in TextStroke stroke, bool stroked)
+    internal override void DrawGlyphs(in PaintGlyphRun run)
     {
-        if (stroked)
-        {
-            if (!stroke.OverFill)
-                StrokeGlyphs(glyphs, baselineOrigin, fontSize, stroke, opacity);
-            if (color.A > 0)
-                FillGlyphs(glyphs, baselineOrigin, fontSize, color, colorGlyphs, opacity);
-            if (stroke.OverFill)
-                StrokeGlyphs(glyphs, baselineOrigin, fontSize, stroke, opacity);
-            return;
-        }
-
-        FillGlyphs(glyphs, baselineOrigin, fontSize, color, colorGlyphs, opacity);
+        bool stroked = run.Stroke.IsVisible;
+        if (stroked && !run.Stroke.OverFill)
+            StrokeGlyphs(in run);
+        if (run.Color.A > 0)
+            FillGlyphs(run.Glyphs, run.BaselineOrigin, run.FontSize, run.Color, run.DrawsColorGlyphs, run.Opacity);
+        if (stroked && run.Stroke.OverFill)
+            StrokeGlyphs(in run);
     }
 
     /// <summary>Draws glyphs from the atlas.</summary>
@@ -312,17 +289,17 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         static float Spread(float radius, float spread) => radius > 0 ? MathF.Max(0, radius + spread) : 0;
     }
 
-    internal override void DrawUnderline(float x, float y, float width, float thickness, Color color, bool wavy)
+    internal override void DrawUnderline(Rect bounds, Color color, bool wavy)
     {
         float s = Scale * _k;
-        float left = _ix + Snap(LocalX(x * s));
-        float right = _ix + Snap(LocalX((x + width) * s));
+        float left = _ix + Snap(LocalX(bounds.X * s));
+        float right = _ix + Snap(LocalX((bounds.X + bounds.Width) * s));
         if (right <= left)
             return;
-        float t = SnapWidth(thickness * s);
+        float t = SnapWidth(bounds.Height * s);
         if (!wavy)
         {
-            float top = _iy + Snap(LocalY(y * s));
+            float top = _iy + Snap(LocalY(bounds.Y * s));
             _scene.Add(new Underline
             {
                 Clip = _clip.Index,
@@ -335,7 +312,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
 
         // Centred on a pixel centre for an odd thickness, on a pixel edge for an even one, so that the wave's
         // crests land on whole pixels.
-        float centre = _iy + MathF.Floor(LocalY(y * s)) + (t % 2 == 1 ? 0.5f : 0);
+        float centre = _iy + MathF.Floor(LocalY(bounds.Y * s)) + (t % 2 == 1 ? 0.5f : 0);
         float amplitude = t;
         float half = amplitude + t * 0.5f + 1;
         _scene.Add(new Underline

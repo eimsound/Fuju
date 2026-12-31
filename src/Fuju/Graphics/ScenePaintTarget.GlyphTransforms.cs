@@ -12,13 +12,13 @@ internal sealed partial class ScenePaintTarget
     /// other is filled from its outline, its cached triangles moved by the transform; one without an outline is drawn under
     /// its own pushed transform.
     /// </summary>
-    internal override void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, ReadOnlySpan<AffineTransform> transforms, float fontSize, Color color)
+    internal override bool TryDrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, ReadOnlySpan<AffineTransform> transforms, float fontSize, Color color)
     {
         float s = Scale * _k;
         for (int i = 0; i < glyphs.Length; i++)
         {
             AffineTransform t = transforms[i];
-            if (!float.IsFinite(t.M11 + t.M12 + t.M21 + t.M22 + t.OffsetX + t.OffsetY))
+            if (!t.IsFinite)
                 continue;
             ref readonly ShapedGlyph glyph = ref glyphs[i];
             if (t.M12 == 0 && t.M21 == 0 && t.M11 > 0 && t.M11 == t.M22)
@@ -27,10 +27,11 @@ internal sealed partial class ScenePaintTarget
                 continue;
             }
 
-            if (FillMappedGlyphOutline(in glyph, t, fontSize, s, color))
-                continue;
-            Context.DrawGlyphUnderOwnTransform(in glyph, t, fontSize, color);
+            if (!FillMappedGlyphOutline(in glyph, t, fontSize, s, color))
+                DrawGlyph(in glyph, in t, fontSize, color);
         }
+
+        return true;
     }
 
     /// <summary>A glyph under a uniform scale and a translation: from the atlas, or its outline under a turned node.</summary>

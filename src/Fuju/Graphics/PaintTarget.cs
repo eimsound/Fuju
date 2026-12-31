@@ -200,24 +200,38 @@ internal abstract class PaintTarget
     /// <summary>Draws the shadow of a rounded box.</summary>
     internal abstract void DrawShadow(Rect bounds, CornerRadii cornerRadii, in BoxShadow shadow);
 
-    /// <summary>Draws a straight or wavy line.</summary>
-    internal abstract void DrawUnderline(float x, float y, float width, float thickness, Color color, bool wavy);
+    /// <summary>Draws a straight line that fills <paramref name="bounds"/>, or a wavy one of its height centred on its top.</summary>
+    internal abstract void DrawUnderline(Rect bounds, Color color, bool wavy);
 
     /// <summary>
-    /// Draws a run of glyphs in a colour, with the characters they stand for when the caller has them, and a stroke along
-    /// their outlines when <paramref name="stroked"/>.
+    /// Draws a run of glyphs, of which there is at least one, in its colour, with a stroke along their outlines if the run has
+    /// one, whose colour then shows. The colour may be transparent for a run with a stroke, which is then all there is to see.
     /// </summary>
-    internal abstract void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize, Color color, bool colorGlyphs, float opacity,
-        ReadOnlySpan<char> text, int textStart, float advance, bool isRightToLeft, FontFeatures? features, in TextStroke stroke, bool stroked);
+    internal abstract void DrawGlyphs(in PaintGlyphRun run);
 
     /// <summary>
-    /// Draws glyphs filled with a gradient; <paramref name="first"/> is the colour of its first stop at the brush's
-    /// opacity, which a target that cannot paint the gradient draws the glyphs in.
+    /// Draws a run filled with its gradient (<see cref="PaintGlyphRun.HasBrush"/>), or, where the target can paint none, in its
+    /// colour. Not taken, it is a layer of the glyphs with the gradient laid where they are.
     /// </summary>
-    internal abstract void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize, in PaintBrush brush, Color first);
+    internal virtual bool TryDrawGradientGlyphs(in PaintGlyphRun run) => false;
 
-    /// <summary>Draws glyphs that each have a transform of their own, of which there is one for every glyph.</summary>
-    internal abstract void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, ReadOnlySpan<AffineTransform> transforms, float fontSize, Color color);
+    /// <summary>
+    /// Draws glyphs that each have a transform of their own, of which there is one for every glyph. Not taken, it is
+    /// <see cref="DrawGlyph"/> for each whose transform is finite.
+    /// </summary>
+    internal virtual bool TryDrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, ReadOnlySpan<AffineTransform> transforms, float fontSize, Color color) => false;
+
+    /// <summary>Draws one glyph between a push and a pop of a transform of its own; its horizontal position is the transform's to give.</summary>
+    internal void DrawGlyph(in ShapedGlyph glyph, in AffineTransform t, float fontSize, Color color)
+    {
+        var upright = new ShapedGlyph { Font = glyph.Font, Glyph = glyph.Glyph, Cluster = glyph.Cluster };
+        var own = new AffineTransform(t.M11, t.M12, t.M21, t.M22,
+            t.OffsetX + t.M21 * glyph.Y, t.OffsetY + t.M22 * glyph.Y);
+        TransformState saved = PushTransform(TransformPair.Of(own, own));
+        DrawGlyphs(new PaintGlyphRun(new ReadOnlySpan<ShapedGlyph>(in upright), default, 0, default, fontSize, float.NaN, color, 1,
+            isRightToLeft: false, drawsColorGlyphs: true));
+        PopTransform(in saved);
+    }
 
     /// <summary>Adds the outlines of a run's glyphs to the path <see cref="StrokeGlyphOutlines"/> strokes (see <see cref="StrokesGlyphsAcrossRuns"/>).</summary>
     internal virtual void AddGlyphOutlines(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize)
