@@ -586,6 +586,7 @@ internal sealed unsafe partial class X11Display : DisplayBackend
 
     private void OnScaleSourceChanged()
     {
+        _doubleClickTime = -1; // The settings changed: read again at the next press.
         float scale = ReadScale();
         if (scale == Scale)
             return;

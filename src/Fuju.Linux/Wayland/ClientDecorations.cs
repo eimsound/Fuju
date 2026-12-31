@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using Fuju.Linux.Interop;
+using Fuju.Linux.Platform;
 using Fuju.Linux.Wayland.Interop;
 using Fuju.Linux.Wayland.Protocols;
 using Fuju.Platform;
@@ -200,7 +201,7 @@ internal sealed unsafe class ClientDecorations : WaylandListener, IDisposable
                 {
                     // Two presses within the double-click time toggle maximisation; one starts a move.
                     uint now = (uint)Environment.TickCount;
-                    if (now - _lastTitlePress <= WaylandSeat.DoubleClickTime)
+                    if (now - _lastTitlePress <= (uint)(_window.Platform.DesktopDoubleClickTime ?? LinuxDoubleClick.DefaultTime))
                     {
                         _lastTitlePress = 0;
                         ToggleMaximized(toplevel);

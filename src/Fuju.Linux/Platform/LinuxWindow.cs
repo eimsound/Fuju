@@ -355,7 +355,9 @@ internal abstract partial class LinuxWindow : IPlatformWindow, ITextSource
             AfterFrame(presented: (WindowRenderer?.Presents ?? 0) != presents);
     }
 
-    /// <summary>Reports a pointer event.</summary>
+    /// <summary>The desktop's double-click time in milliseconds, or null where it reports none.</summary>
+    protected virtual int? ReportedDoubleClickTime => Platform.DesktopDoubleClickTime;
+
     /// <summary>A finger on the window's content, from the display server (X11's touch events, Wayland's <c>wl_touch</c>).</summary>
     public void OnTouch(PointerEventKind kind, Point position, uint id, KeyModifiers modifiers)
     {
@@ -365,7 +367,12 @@ internal abstract partial class LinuxWindow : IPlatformWindow, ITextSource
         switch (kind)
         {
             case PointerEventKind.Down:
-                clickCount = _taps.Press(now, position, PointerType.Touch, PointerButton.Primary);
+                clickCount = _taps.Press(now, position, PointerType.Touch, PointerButton.Primary, new TapLimits
+                {
+                    // As GTK's click gesture and Qt's taps, which go by the desktop's double-click time for a finger too.
+                    DoubleTapTimeout = TimeSpan.FromTicks((ReportedDoubleClickTime ?? 0) * TimeSpan.TicksPerMillisecond),
+                    TouchSlop = Platform.DesktopDragThreshold ?? 0,
+                });
                 break;
             case PointerEventKind.Move:
                 _taps.Move(position);
@@ -387,6 +394,7 @@ internal abstract partial class LinuxWindow : IPlatformWindow, ITextSource
         });
     }
 
+    /// <summary>Reports a pointer event.</summary>
     protected void ReportPointer(in PointerEvent pointerEvent)
     {
         if (_closed || Platform.HasPendingError)

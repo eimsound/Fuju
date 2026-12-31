@@ -186,6 +186,9 @@ public sealed partial class LinuxPlatform : IPlatform, IDisposable
     /// <summary>The desktop's drag threshold through the settings portal, or null where it reports none (Wayland's source of it).</summary>
     internal float? DesktopDragThreshold => AppearanceSource.DragThreshold;
 
+    /// <summary>The desktop's double-click time in milliseconds through the settings portal, or null where it reports none.</summary>
+    internal int? DesktopDoubleClickTime => AppearanceSource.DoubleClickTime;
+
     /// <summary>Whether <see cref="Run"/> is executing.</summary>
     internal bool IsRunning => _running;
 

@@ -326,7 +326,8 @@ internal sealed class ContextRequests : ContextRouting
         public void MoveHold(Point position)
         {
             float dx = position.X - _holdStart.X, dy = position.Y - _holdStart.Y;
-            if ((dx * dx) + (dy * dy) > HoldSlop * HoldSlop)
+            float slop = MathF.Max(HoldSlop, host.SystemAppearance.TouchSlop); // Still where the system says it has not moved.
+            if ((dx * dx) + (dy * dy) > slop * slop)
                 CancelHold();
         }
 

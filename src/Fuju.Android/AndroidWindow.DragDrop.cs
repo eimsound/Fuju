@@ -1,6 +1,7 @@
 using Android.Content;
 using Android.Graphics;
 using Android.Views;
+using Fuju.Input;
 using Fuju.Platform;
 using AndroidUri = Android.Net.Uri;
 using FujuPoint = Fuju.Point;
@@ -39,6 +40,19 @@ internal sealed partial class AndroidWindow : IPlatformDragDrop
     /// <inheritdoc/>
     /// <remarks>The system's touch slop (<c>ViewConfiguration.getScaledTouchSlop</c>), in logical pixels.</remarks>
     public float DragThreshold => (ViewConfiguration.Get(_view?.Context ?? global::Android.App.Application.Context)?.ScaledTouchSlop ?? 8 * _scale) / _scale;
+
+    /// <summary>The device's and the user's limits of a tap and a double tap.</summary>
+    private TapLimits TapSettings()
+    {
+        ViewConfiguration? touch = ViewConfiguration.Get(_view?.Context ?? global::Android.App.Application.Context);
+        return new TapLimits
+        {
+            DoubleTapTimeout = TimeSpan.FromMilliseconds(ViewConfiguration.DoubleTapTimeout),
+            TapTimeout = TimeSpan.FromMilliseconds(ViewConfiguration.LongPressTimeout),
+            TouchSlop = (touch?.ScaledTouchSlop ?? 0) / _scale,
+            DoubleTapSlop = (touch?.ScaledDoubleTapSlop ?? 0) / _scale,
+        };
+    }
 
     /// <inheritdoc/>
     public void EnableDrop(IDropEvents events)

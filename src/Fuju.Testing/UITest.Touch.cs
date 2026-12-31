@@ -119,7 +119,7 @@ public sealed partial class UITest
 
     // Source: the core's pinch slop, AOSP ScaleGestureDetector's mSpanSlop (twice the 8 dp touch slop), split between the
     // two fingers, and half a pixel more.
-    private const float PinchStartReach = 8.5f;
+    private float PinchStartReach => (Platform.Appearance.TouchSlop > 0 ? Platform.Appearance.TouchSlop : 8) + 0.5f;
 
     // Source: SystemAppearance.LongPressMilliseconds, and the core's 500 ms where the platform reports none.
     private TimeSpan LongPressTime =>

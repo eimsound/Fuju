@@ -1232,7 +1232,7 @@ internal sealed class TableHeaderCell : TableCell
             _movable = cell.Table.CanMove(cell.ColumnUntracked);
             _threshold = pointerEvent.PointerType == PointerType.Mouse && cell.Host?.Window is IPlatformDragDrop platform
                 ? platform.DragThreshold
-                : TouchScroll.TouchSlop;
+                : TouchScroll.SlopOf(cell);
         }
 
         public void PointerMoved(Point position)

@@ -34,9 +34,6 @@ namespace Fuju.Linux.X11;
 /// </remarks>
 internal sealed unsafe partial class X11Window : LinuxWindow
 {
-    private const uint DoubleClickTime = 400;
-    private const float DoubleClickDistance = 5;
-
     private readonly X11Display _display;
     private readonly nint _connection;
     private readonly bool _showInactive;
@@ -359,8 +356,8 @@ internal sealed unsafe partial class X11Window : LinuxWindow
         if (pressed)
         {
             bool repeated = which == _lastPressButton && time - _lastPressTime <= DoubleClickTime &&
-                MathF.Abs(position.X - _lastPressPosition.X) <= DoubleClickDistance &&
-                MathF.Abs(position.Y - _lastPressPosition.Y) <= DoubleClickDistance;
+                MathF.Abs(position.X - _lastPressPosition.X) <= _display.DoubleClickDistance &&
+                MathF.Abs(position.Y - _lastPressPosition.Y) <= _display.DoubleClickDistance;
             _clickCount = repeated ? _clickCount + 1 : 1;
             _lastPressTime = time;
             _lastPressButton = which;
@@ -378,7 +375,13 @@ internal sealed unsafe partial class X11Window : LinuxWindow
 
     public void OnScroll(in ScrollEvent scrollEvent) => ReportScroll(scrollEvent);
 
+    private uint DoubleClickTime => (uint)(ReportedDoubleClickTime ?? LinuxDoubleClick.DefaultTime);
+
     // ---- LinuxWindow ----
+
+    /// <inheritdoc/>
+    /// <remarks>XSETTINGS' <c>Net/DoubleClickTime</c>, else what the desktop's portal says.</remarks>
+    protected override int? ReportedDoubleClickTime => _display.DoubleClickTime ?? base.ReportedDoubleClickTime;
 
     protected override XkbKeyboard? ComposeKeyboard => _display.FocusedWindow == this ? _display.Keyboard : null;
 

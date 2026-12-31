@@ -68,6 +68,7 @@ internal sealed partial class DesktopAppearance
             {
                 CaretBlinkMilliseconds = !_gnomeCursorBlink ? 0 : _gnomeCursorBlinkTime > 0 ? _gnomeCursorBlinkTime / 2 : null,
                 ScrollBars = ScrollBars,
+                TouchSlop = DragThreshold ?? 0, // GTK and Qt Quick pan by touch after it too.
                 TextScale = TextScale,
                 InterfaceFontFamily = InterfaceFontFamily,
             };

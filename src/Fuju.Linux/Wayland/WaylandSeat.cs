@@ -1,4 +1,5 @@
 using Fuju.Input;
+using Fuju.Linux.Platform;
 using Fuju.Linux.Wayland.Interop;
 using Fuju.Linux.Wayland.Protocols;
 using Fuju.Platform;
@@ -17,9 +18,9 @@ namespace Fuju.Linux.Wayland;
 /// <c>axis_stop</c> ending the gesture. Wayland compositors add no momentum: a scroller animates flings itself.
 /// </para>
 /// <para>
-/// <b>Click counts.</b> Wayland has no system double-click setting; presses of the same button within
-/// <see cref="DoubleClickTime"/> and <see cref="DoubleClickDistance"/> of the previous one count up, the values GTK uses
-/// by default.
+/// <b>Click counts.</b> Presses of the same button within the desktop's double-click time
+/// (<see cref="LinuxPlatform.DesktopDoubleClickTime"/>, from the settings portal: Wayland itself has none) and within
+/// <see cref="LinuxDoubleClick.DefaultDistance"/> of the previous one count up.
 /// </para>
 /// <para>
 /// <b>Touch.</b> Each touch point is a pointer of <see cref="PointerType.Touch"/> with the identifier the compositor
@@ -30,12 +31,6 @@ internal sealed unsafe partial class WaylandSeat : WaylandListener, IDisposable
 {
     /// <summary>Logical pixels per wheel notch: three lines of 16 pixels.</summary>
     internal const float PixelsPerNotch = 48;
-
-    /// <summary>Longest gap between presses of a multiple click, in milliseconds (GTK's default).</summary>
-    internal const uint DoubleClickTime = 400;
-
-    /// <summary>Largest distance between presses of a multiple click, in logical pixels (GTK's default).</summary>
-    internal const float DoubleClickDistance = 5;
 
     private const uint BtnLeft = 0x110;
     private const uint BtnRight = 0x111;
@@ -588,9 +583,9 @@ internal sealed unsafe partial class WaylandSeat : WaylandListener, IDisposable
         int bit = 1 << (int)which;
         if (pressed)
         {
-            bool repeated = which == _lastPressButton && time - _lastPressTime <= DoubleClickTime &&
-                MathF.Abs(_pointerPosition.X - _lastPressPosition.X) <= DoubleClickDistance &&
-                MathF.Abs(_pointerPosition.Y - _lastPressPosition.Y) <= DoubleClickDistance;
+            bool repeated = which == _lastPressButton && time - _lastPressTime <= (uint)(window.Platform.DesktopDoubleClickTime ?? LinuxDoubleClick.DefaultTime) &&
+                MathF.Abs(_pointerPosition.X - _lastPressPosition.X) <= LinuxDoubleClick.DefaultDistance &&
+                MathF.Abs(_pointerPosition.Y - _lastPressPosition.Y) <= LinuxDoubleClick.DefaultDistance;
             _clickCount = repeated ? _clickCount + 1 : 1;
             _lastPressTime = time;
             _lastPressButton = which;

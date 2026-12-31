@@ -311,4 +311,15 @@ public sealed class X11DragDropTests
         s.Peer.Send(s.Platform, "xsettings Net/DndDragThreshold 20");
         s.Pump(() => s.DragDrop.DragThreshold == 20f, "the new threshold was not read: " + s.DragDrop.DragThreshold);
     }
+
+    [TestMethod]
+    public void TheDoubleClickTimeFollowsXSettings()
+    {
+        using Session s = new(peer => peer.Send(null, "xsettings Net/DoubleClickTime 700"));
+        var display = (X11Display)s.Platform.Connection;
+        Assert.AreEqual(700, display.DoubleClickTime);
+        Assert.AreEqual(5, display.DoubleClickDistance, "GTK's default, which the manager does not set");
+        s.Peer.Send(s.Platform, "xsettings Net/DoubleClickTime 250");
+        s.Pump(() => display.DoubleClickTime == 250, "the new time was not read: " + display.DoubleClickTime);
+    }
 }

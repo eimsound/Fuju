@@ -177,6 +177,11 @@ public sealed class AppearanceTests
         Assert.IsTrue(platform.Pump(() => calls > 4, 5000));
         Assert.IsTrue(platform.Locale.Use24HourClock);
 
+        portal.Change("org.gnome.desktop.peripherals.mouse", "double-click", 650);
+        Assert.IsTrue(platform.Pump(() => platform.DesktopDoubleClickTime == 650, 5000));
+        portal.Change("org.kde.kdeglobals.KDE", "DoubleClickInterval", "300");
+        Assert.IsTrue(platform.Pump(() => platform.DesktopDoubleClickTime == 300, 5000), "a KDE session can have GNOME's defaults too");
+
         platform.ObserveAppearance(null);
         portal.Change("org.freedesktop.appearance", "color-scheme", 0u);
         platform.Pump(() => !platform.Appearance.IsDark, 5000);

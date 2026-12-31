@@ -169,7 +169,7 @@ internal sealed class DragBehaviour(
     /// at least the distance after which a scroll view around would pan, so that both decide on the same movement.
     /// </summary>
     private float StartDistance => (axis is not null || _heldOnly) && TouchScroll.Pans(_pointerType)
-        ? MathF.Max(Threshold, TouchScroll.TouchSlop) : Threshold;
+        ? MathF.Max(Threshold, TouchScroll.SlopOf(node)) : Threshold;
 
     // Without an axis, a drag that a finger can start claims every touch drag over it; with one, only those along it. A
     // drag for held fingers claims a finger once it has been held. A pen's tip pans as a finger does, and a drag that
@@ -222,7 +222,7 @@ internal sealed class DragBehaviour(
         if (IsAlongAxis(moved))
             return true;
         float along = axis == Orientation.Horizontal ? moved.X : moved.Y;
-        return MathF.Abs(along) >= MathF.Max(Threshold, TouchScroll.TouchSlop) && IsInDirection(along);
+        return MathF.Abs(along) >= MathF.Max(Threshold, TouchScroll.SlopOf(node)) && IsInDirection(along);
     }
 
     private long Now => node.Host?.InputNow ?? 0;

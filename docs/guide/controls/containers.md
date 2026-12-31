@@ -103,7 +103,9 @@ A scroll view's zoom (`ZoomMode`) is set apart from it.
 
 A finger or pen pans the innermost scrolling container that can move along the drag's axis. Which one is settled as the
 drag starts, and that container keeps the drag and its fling to the end: at its edge it bounces, stretches or stops, as
-the system has it, and the page around it keeps still. A drag that starts at a list's edge is the page's.
+the system has it, and the page around it keeps still. A drag that starts at a list's edge is the page's. A touch
+becomes a pan once it has moved as far as the system says a tap may (`ViewConfiguration`'s touch slop on Android, the
+desktop's drag threshold on Linux), 8 pixels where the system does not say; `SystemAppearance.TouchSlop` is that distance.
 
 `.ChainPan()` on a container passes the rest on to the one around it instead. If a list has 20 pixels left to
 scroll and the finger moves 50, the surrounding page scrolls the other 30 in the same move. Reversing

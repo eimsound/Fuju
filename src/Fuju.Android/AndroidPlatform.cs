@@ -572,10 +572,15 @@ public sealed partial class AndroidPlatform : IPlatform, IPlatformLocale, IPlatf
             ? Math.Clamp(fontScale, 0.5f, 4f)
             : 0f;
 
+        float density = context.Resources?.DisplayMetrics?.Density ?? 0;
+        global::Android.Views.ViewConfiguration? touch = density > 0 ? global::Android.Views.ViewConfiguration.Get(context) : null;
+
         return new SystemAppearance(isDark, IsHighContrast: false, ReducesMotion: reducesMotion, AccentColor: accent)
         {
             TextScale = textScale,
             LongPressMilliseconds = global::Android.Views.ViewConfiguration.LongPressTimeout, // The user's touch and hold delay.
+            TouchSlop = touch is null ? 0 : touch.ScaledTouchSlop / density,
+            MinimumFlingVelocity = touch is null ? 0 : touch.ScaledMinimumFlingVelocity / density,
             ShowsTypedPasswordCharacters = showsPasswords,
         };
     }

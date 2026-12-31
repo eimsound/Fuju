@@ -801,7 +801,7 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
         switch (kind)
         {
             case PointerEventKind.Down:
-                clickCount = _clickCounter.Press(time, position, pointerType, button);
+                clickCount = _clickCounter.Press(time, position, pointerType, button, TapSettings());
                 break;
             case PointerEventKind.Move:
                 _clickCounter.Move(position);

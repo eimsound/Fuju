@@ -177,7 +177,7 @@ internal sealed class PinchRecognizer : PinchRouting
     /// ScaleGestureDetector, <c>mSpanSlop</c>, twice the touch slop; UIKit's pinch begins "when the user moves the two
     /// fingers enough to create a pinch gesture", without saying how far.
     /// </summary>
-    internal const float SpanSlop = 2 * TouchScroll.TouchSlop;
+    private static float SpanSlopOf(Node target) => 2 * TouchScroll.SlopOf(target);
 
     public static void Install() => Installed ??= new PinchRecognizer();
 
@@ -366,10 +366,11 @@ internal sealed class PinchRecognizer : PinchRouting
                 // turn's distance along the circle measured as the spread's is), or the same way, the point between them
                 // by a pan's slop, as Compose's detectTransformGestures and Flutter's ScaleGestureRecognizer start on
                 // the centroid's movement too: two fingers pan what they zoom.
-                bool spreads = MathF.Abs(spread - _startSpread) > SpanSlop;
-                bool turns = _startSpread * MathF.Abs(_rotation) > SpanSlop;
+                float slop = SpanSlopOf(_target);
+                bool spreads = MathF.Abs(spread - _startSpread) > slop;
+                bool turns = _startSpread * MathF.Abs(_rotation) > slop;
                 Point centre = Centre(_first, _second);
-                bool pans = Distance(_startCentre, centre) > TouchScroll.TouchSlop;
+                bool pans = Distance(_startCentre, centre) > TouchScroll.SlopOf(_target);
                 if ((!spreads && !turns && !pans) || spread <= 0)
                     return true;
                 _started = true; // The scale and the turn count from here, as UIKit's and Android's do.

@@ -36,6 +36,31 @@ internal static unsafe class Win32Settings
         return User32.SystemParametersInfoW(User32.SPI_GETMESSAGEDURATION, 0, &seconds, 0) != 0 ? TimeSpan.FromSeconds((double)seconds) : TimeSpan.Zero;
     }
 
+    /// <summary>
+    /// The longest pause of a finger's double tap: the touch setting of the control panel's Pen and Touch, a position from
+    /// 0 to 100 on a slider; zero where the user has not moved it. Source: WPF, StylusLogic.ReadSystemConfig and
+    /// FitToCplCurve: 300 ms in the middle, 70% and 130% of it at the ends. The system documents no call for it, and
+    /// <c>GetDoubleClickTime</c> is the mouse's.
+    /// </summary>
+    internal static TimeSpan TouchDoubleTapTime()
+    {
+        if (!Advapi32.TryReadDword(Advapi32.HKEY_CURRENT_USER, @"Software\Microsoft\Wisp\Touch", "TouchModeN_DtapTime", out uint position))
+            return TimeSpan.Zero;
+        return TimeSpan.FromMilliseconds(300 * (0.7 + (0.6 * Math.Min(position, 100u) / 100)));
+    }
+
+    /// <summary>
+    /// The time in milliseconds and the distance in pixels of a pen's double tap, from the same place; zero for what the
+    /// user has not set, where the mouse's apply. Source: WPF, StylusLogic.ReadSystemConfig.
+    /// </summary>
+    internal static (uint Time, uint Distance) PenDoubleTap()
+    {
+        const string Key = @"Software\Microsoft\Wisp\Pen\SysEventParameters";
+        uint time = Advapi32.TryReadDword(Advapi32.HKEY_CURRENT_USER, Key, "DlbTime", out uint t) ? t : 0;
+        uint distance = Advapi32.TryReadDword(Advapi32.HKEY_CURRENT_USER, Key, "DlbDist", out uint d) ? d : 0;
+        return (Math.Min(time, 10000), Math.Min(distance, 1000));
+    }
+
     /// <summary>The caret's half period as WinUI's <c>CTextBoxHelpers::GetCaretBlinkingPeriod</c> computes it; 0 for no blinking.</summary>
     private static int CaretBlink()
     {

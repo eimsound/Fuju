@@ -226,8 +226,11 @@ public abstract partial class Scroller
             StartTouchFling(-left.X, -left.Y);
     }
 
-    private static bool Flings(Point velocity) =>
-        (velocity.X * velocity.X) + (velocity.Y * velocity.Y) >= TouchScroll.MinFlingVelocity * TouchScroll.MinFlingVelocity;
+    private bool Flings(Point velocity)
+    {
+        float least = Host is { } host ? host.SystemAppearance.MinimumFlingVelocityOrDefault : TouchScroll.DefaultMinFlingVelocity;
+        return (velocity.X * velocity.X) + (velocity.Y * velocity.Y) >= least * least;
+    }
 
     private bool AdvancePan(NestedPan pan, TimeSpan now, bool reduceMotion)
     {

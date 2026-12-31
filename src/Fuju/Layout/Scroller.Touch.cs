@@ -22,10 +22,14 @@ internal abstract class TouchScrollRouting
 /// <summary>The one implementation of <see cref="TouchScrollRouting"/>.</summary>
 internal sealed class TouchScroll : TouchScrollRouting
 {
-    internal const float TouchSlop = 8f; // Source: AOSP ViewConfiguration, config_viewConfigurationTouchSlop (8 dp).
-    internal const float MinFlingVelocity = 50f; // Source: ViewConfiguration, config_viewMinFlingVelocity (50 dp/s).
+    // Where the system reports none (SystemAppearance.TouchSlop, MinimumFlingVelocity).
+    internal const float DefaultSlop = 8f; // Source: AOSP ViewConfiguration, config_viewConfigurationTouchSlop (8 dp).
+    internal const float DefaultMinFlingVelocity = 50f; // Source: ViewConfiguration, config_viewMinFlingVelocity (50 dp/s).
 
     public static void Install() => Installed ??= new TouchScroll();
+
+    /// <summary>How far a finger or a pen moves over a node before it pans or drags: the system's touch slop.</summary>
+    internal static float SlopOf(Node node) => node.Host is { } host ? host.SystemAppearance.TouchSlopOrDefault : DefaultSlop;
 
     /// <summary>
     /// Whether a kind of pointer pans what it drags: a finger, and a pen's tip. Source: Windows, ScrollViewer: "Starting
@@ -225,7 +229,8 @@ internal sealed class TouchScroll : TouchScrollRouting
             {
                 float totalDx = _start.X - position.X;
                 float totalDy = _start.Y - position.Y;
-                if ((totalDx * totalDx) + (totalDy * totalDy) < TouchSlop * TouchSlop)
+                float slop = host.SystemAppearance.TouchSlopOrDefault;
+                if ((totalDx * totalDx) + (totalDy * totalDy) < slop * slop)
                 {
                     _velocity.Add(nowTicks, position);
                     return false;

@@ -74,4 +74,20 @@ public sealed class InputMappingTests
         Assert.AreEqual(1, taps.Press(Ms(2050), new Point(141, 30), PointerType.Pen, primary), "after a press that dragged");
         Assert.AreEqual(0, taps.Release(Ms(2100), touch, primary), "a release of another device");
     }
+
+    [TestMethod]
+    public void TapsAreCountedByTheSystemsLimitsWhereItHasThem()
+    {
+        var taps = new TapCounter();
+        var limits = new TapLimits { DoubleTapTimeout = TimeSpan.FromMilliseconds(500), TouchSlop = 20, DoubleTapSlop = 30 };
+        int Press(int ms, float x) => taps.Press(TimeSpan.FromMilliseconds(ms), new Point(x, 0), PointerType.Touch, PointerButton.Primary, limits);
+        void Release(int ms) => taps.Release(TimeSpan.FromMilliseconds(ms), PointerType.Touch, PointerButton.Primary);
+
+        Press(1000, 0);
+        taps.Move(new Point(15, 0));
+        Release(1050);
+        Assert.AreEqual(2, Press(1500, 10), "450 ms after a tap that moved by 15");
+        Release(1550);
+        Assert.AreEqual(1, Press(1700, 50), "40 from the last one");
+    }
 }

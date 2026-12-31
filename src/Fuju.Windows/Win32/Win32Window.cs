@@ -563,7 +563,8 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
 
     /// <summary>
     /// The click count of a press: one more than the last press's if it was of the same button and pointer type,
-    /// within the double-click time and inside the double-click rectangle around the first press of the series.
+    /// within the double-click time and inside the double-click rectangle around the first press of the series, the pen's
+    /// own where the user set them.
     /// </summary>
     /// <param name="button">The button.</param>
     /// <param name="type">The pointer type.</param>
@@ -574,9 +575,20 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
         uint dpi = User32.GetDpiForWindow(_window);
         int width = User32.GetSystemMetricsForDpi(User32.SM_CXDOUBLECLK, dpi);
         int height = User32.GetSystemMetricsForDpi(User32.SM_CYDOUBLECLK, dpi);
+        int reachX = width / 2, reachY = height / 2;
+        uint longest = User32.GetDoubleClickTime();
+        if (type == PointerType.Pen)
+        {
+            (uint penTime, uint penDistance) = Win32Settings.PenDoubleTap();
+            if (penTime > 0)
+                longest = penTime;
+            if (penDistance > 0)
+                reachX = reachY = (int)(penDistance * dpi / 96);
+        }
+
         bool series = _clickCount > 0 && button == _clickButton && type == _clickType &&
-                      (uint)(time - _clickTime) <= User32.GetDoubleClickTime() &&
-                      Math.Abs(point.X - _clickPoint.X) <= width / 2 && Math.Abs(point.Y - _clickPoint.Y) <= height / 2;
+                      (uint)(time - _clickTime) <= longest &&
+                      Math.Abs(point.X - _clickPoint.X) <= reachX && Math.Abs(point.Y - _clickPoint.Y) <= reachY;
         if (series)
         {
             _clickCount++;
@@ -619,7 +631,8 @@ internal sealed unsafe partial class Win32Window : IPlatformWindow
                 // A finger's taps are counted as on every other system without a count of its own: the mouse's
                 // double-click rectangle is a few pixels, narrower than a fingertip lands twice.
                 int count = type == PointerType.Touch
-                    ? _taps.Press(TimeSpan.FromTicks(time * TimeSpan.TicksPerMillisecond), position, type, button)
+                    ? _taps.Press(TimeSpan.FromTicks(time * TimeSpan.TicksPerMillisecond), position, type, button,
+                        new TapLimits { DoubleTapTimeout = Win32Settings.TouchDoubleTapTime() })
                     : CountClick(button, type, client, time);
                 if (slot < 0 && _pointerCount < MaxPointers)
                 {

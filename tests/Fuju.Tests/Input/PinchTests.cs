@@ -86,7 +86,7 @@ public sealed class PinchTests
         }
 
         ui.RunUntilIdle();
-        Assert.AreEqual(150, scroll.ScrollOffset.Y, 2 * Fuju.TouchScroll.TouchSlop, "the content goes with the fingers, less the slop");
+        Assert.AreEqual(150, scroll.ScrollOffset.Y, 2 * Fuju.TouchScroll.DefaultSlop, "the content goes with the fingers, less the slop");
         Assert.AreEqual(1f, scroll.ZoomFactor, 0.001f);
     }
 

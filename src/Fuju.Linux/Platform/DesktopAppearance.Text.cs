@@ -34,6 +34,8 @@ internal sealed partial class DesktopAppearance
     private float _kdePoints;
     private int _gnomeDragThreshold; // org.gnome.desktop.peripherals.mouse drag-threshold, 0 until read
     private int _kdeDragThreshold;   // org.kde.kdeglobals.KDE StartDragDist, 0 until read
+    private int _gnomeDoubleClick;   // org.gnome.desktop.peripherals.mouse double-click, in ms, 0 until read
+    private int _kdeDoubleClick;     // org.kde.kdeglobals.KDE DoubleClickInterval, in ms, 0 until read
 
     /// <summary>Whether the window scale already includes GNOME's text scaling factor (X11, through <c>Xft/DPI</c>).</summary>
     public bool ScaleIncludesTextScaling { get; set; }
@@ -70,6 +72,20 @@ internal sealed partial class DesktopAppearance
     }
 
     /// <summary>
+    /// The desktop's double-click time in milliseconds (KDE's <c>DoubleClickInterval</c>, else GNOME's mouse
+    /// <c>double-click</c>), or null when it reports none. Starts reading the portal.
+    /// </summary>
+    public int? DoubleClickTime
+    {
+        get
+        {
+            Start();
+            int time = _kdeDoubleClick > 0 ? _kdeDoubleClick : _gnomeDoubleClick;
+            return time > 0 ? time : null;
+        }
+    }
+
+    /// <summary>
     /// Applies a text or input setting whose variant the reader is at; returns whether it was one, and in
     /// <paramref name="followed"/> whether it is reported as a change of the appearance.
     /// </summary>
@@ -89,15 +105,24 @@ internal sealed partial class DesktopAppearance
                 return true;
             case (GnomeMouseNamespace, "drag-threshold", "i"):
                 _gnomeDragThreshold = reader.Int32();
-                followed = false; // Read when a drag starts: nothing to report.
+                return true;
+            case (GnomeMouseNamespace, "double-click", "i"):
+                _gnomeDoubleClick = reader.Int32();
+                followed = false; // Read at each press: nothing to report.
                 return true;
             case (KdeNamespace, "StartDragDist", "i"):
                 _kdeDragThreshold = reader.Int32();
-                followed = false;
                 return true;
             case (KdeNamespace, "StartDragDist", "s"):
                 // xdg-desktop-portal-kde may serve kdeglobals entries as the strings KConfig stores.
                 _kdeDragThreshold = Number(reader.String()) is float d ? (int)d : 0;
+                return true;
+            case (KdeNamespace, "DoubleClickInterval", "i"):
+                _kdeDoubleClick = reader.Int32();
+                followed = false;
+                return true;
+            case (KdeNamespace, "DoubleClickInterval", "s"):
+                _kdeDoubleClick = Number(reader.String()) is float ms ? (int)ms : 0;
                 followed = false;
                 return true;
             case (KdeNamespace, "AnimationDurationFactor", "s"):

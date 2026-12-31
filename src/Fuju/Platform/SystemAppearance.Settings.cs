@@ -47,6 +47,28 @@ public readonly partial struct SystemAppearance
     internal int LongPressOrDefault => LongPressMilliseconds > 0 ? LongPressMilliseconds : 500;
 
     /// <summary>
+    /// How far, in logical pixels, a finger or a pen moves before it pans, drags or pinches instead of tapping. Zero when
+    /// the platform does not report it, and then 8 applies, Android's default. Android: the touch slop
+    /// (<c>ViewConfiguration.getScaledTouchSlop</c>), which the device's maker sets. Linux: the desktop's drag threshold
+    /// (KDE's <c>StartDragDist</c>, GNOME's <c>drag-threshold</c>), after which GTK's scrolled windows and Qt Quick's
+    /// flickables pan too. Windows, iOS and the web tell applications none.
+    /// </summary>
+    public float TouchSlop { get; init; }
+
+    /// <summary><see cref="TouchSlop"/>, or 8 when unreported.</summary>
+    internal float TouchSlopOrDefault => TouchSlop > 0 ? TouchSlop : TouchScroll.DefaultSlop;
+
+    /// <summary>
+    /// The least speed, in logical pixels per second, at which a finger, a pen or a trackpad gesture that lifts leaves the
+    /// content gliding on. Zero when the platform does not report it, and then 50 applies, Android's default. Android:
+    /// <c>ViewConfiguration.getScaledMinimumFlingVelocity</c>. No other system tells applications one.
+    /// </summary>
+    public float MinimumFlingVelocity { get; init; }
+
+    /// <summary><see cref="MinimumFlingVelocity"/>, or 50 when unreported.</summary>
+    internal float MinimumFlingVelocityOrDefault => MinimumFlingVelocity > 0 ? MinimumFlingVelocity : TouchScroll.DefaultMinFlingVelocity;
+
+    /// <summary>
     /// Whether the system shows each character typed into a password field for a moment before masking it, which a
     /// password box with <see cref="PasswordMasking.System"/> follows. Android: the user's "Show passwords" setting
     /// (<c>Settings.System.TEXT_SHOW_PASSWORD</c>). iOS: always, as its secure text fields do. Windows, macOS, Linux and
@@ -57,7 +79,8 @@ public readonly partial struct SystemAppearance
     private bool SettingsEqual(in SystemAppearance other) =>
         HoverTimeMilliseconds == other.HoverTimeMilliseconds && MenuShowDelayMilliseconds == other.MenuShowDelayMilliseconds &&
         CaretBlinkMilliseconds == other.CaretBlinkMilliseconds && LongPressMilliseconds == other.LongPressMilliseconds &&
+        TouchSlop.Equals(other.TouchSlop) && MinimumFlingVelocity.Equals(other.MinimumFlingVelocity) &&
         ShowsTypedPasswordCharacters == other.ShowsTypedPasswordCharacters;
 
-    private int SettingsHash() => HashCode.Combine(HoverTimeMilliseconds, MenuShowDelayMilliseconds, CaretBlinkMilliseconds, LongPressMilliseconds, ShowsTypedPasswordCharacters);
+    private int SettingsHash() => HashCode.Combine(HoverTimeMilliseconds, MenuShowDelayMilliseconds, CaretBlinkMilliseconds, LongPressMilliseconds, TouchSlop, MinimumFlingVelocity, ShowsTypedPasswordCharacters);
 }

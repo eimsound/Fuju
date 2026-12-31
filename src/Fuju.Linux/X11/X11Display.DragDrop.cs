@@ -1,3 +1,4 @@
+using Fuju.Linux.Platform;
 using Fuju.Linux.X11.Interop;
 
 namespace Fuju.Linux.X11;
@@ -32,6 +33,41 @@ internal sealed unsafe partial class X11Display
 
     /// <summary>The number of the default screen (for <c>_NET_WM_CM_S&lt;n&gt;</c>).</summary>
     internal int ScreenNumber => _screenNumber;
+
+    private int _doubleClickTime = -1;     // Net/DoubleClickTime: -1 to be read, 0 for none.
+    private int _doubleClickDistance = -1; // Net/DoubleClickDistance
+
+    /// <summary>XSETTINGS' <c>Net/DoubleClickTime</c>, in milliseconds, or null when no settings manager publishes one.</summary>
+    internal int? DoubleClickTime
+    {
+        get
+        {
+            ReadDoubleClick();
+            return _doubleClickTime > 0 ? _doubleClickTime : null;
+        }
+    }
+
+    /// <summary>XSETTINGS' <c>Net/DoubleClickDistance</c>, taken as logical pixels as GTK takes it, else GTK's default.</summary>
+    internal int DoubleClickDistance
+    {
+        get
+        {
+            ReadDoubleClick();
+            return _doubleClickDistance > 0 ? _doubleClickDistance : LinuxDoubleClick.DefaultDistance;
+        }
+    }
+
+    private void ReadDoubleClick()
+    {
+        if (_doubleClickTime >= 0)
+            return;
+        _doubleClickTime = _doubleClickDistance = 0;
+        uint owner = SelectionOwner(Atoms.XSettingsSelection);
+        if (owner == 0 || ReadProperty(owner, Atoms.XSettingsSettings, Atoms.XSettingsSettings, out _) is not { } settings)
+            return;
+        _doubleClickTime = Math.Max(0, XSettingsInteger(settings, "Net/DoubleClickTime"u8) ?? 0);
+        _doubleClickDistance = Math.Max(0, XSettingsInteger(settings, "Net/DoubleClickDistance"u8) ?? 0);
+    }
 
     /// <summary>An integer setting of an XSETTINGS blob (<c>Net/DndDragThreshold</c>, ...), or null when it has none.</summary>
     internal static int? XSettingsInteger(ReadOnlySpan<byte> data, ReadOnlySpan<byte> key)

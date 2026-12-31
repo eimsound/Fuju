@@ -496,7 +496,10 @@ your own gets the same mouse, keyboard, focus and accessibility handling:
 
 `.OnDoubleClick(action)` runs on the second press of a series the system counts as a double click, so the user's
 own double-click speed applies (`NSEvent.doubleClickInterval` on macOS, `GetDoubleClickTime` on Windows; on Linux
-GTK's default, 400 ms, since neither Wayland nor X11 publishes one). Each press is still a click, as in WinUI, so a
+KDE's `DoubleClickInterval` or GNOME's `double-click` through the settings portal, and on X11 XSETTINGS'
+`Net/DoubleClickTime` and `Net/DoubleClickDistance` first; 400 ms and 5 pixels, GTK's defaults, where the desktop reports
+none). A finger's double tap goes by the system's own setting where it has one (`ViewConfiguration` on Android, the touch
+setting of Pen and Touch on Windows, the double-click time on Linux), else by Android's default, 300 ms. Each press is still a click, as in WinUI, so a
 row that selects on click and opens on double click needs both. A double click has no keyboard equivalent; give the
 same action a key as well:
 

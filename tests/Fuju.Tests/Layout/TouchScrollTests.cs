@@ -19,6 +19,29 @@ public sealed class TouchScrollTests
         window.Pointer(new PointerEvent(PointerEventKind.Up, new Point(x, y), PointerButton.Primary) { PointerType = PointerType.Touch, PointerId = id });
 
     [TestMethod]
+    public void ATouchPansAfterTheSystemsSlopAndGlidesFromItsLeastSpeed()
+    {
+        int clicks = 0;
+        ScrollViewNode scroll = null!;
+        using var ui = Harness.Open(() => scroll = ScrollView(Stack().Height(1000).Clickable(() => clicks++)), width: 200, height: 200);
+        ui.Platform.Appearance = ui.Platform.Appearance with { TouchSlop = 20, MinimumFlingVelocity = 1e6f };
+        ui.Settle();
+
+        TouchDown(ui.Window, 50, 150);
+        TouchMove(ui.Window, 50, 135);
+        TouchUp(ui.Window, 50, 135);
+        Assert.AreEqual(0, scroll.ScrollOffset.Y);
+        Assert.AreEqual(1, clicks, "15 is still a tap.");
+
+        TouchDown(ui.Window, 50, 150);
+        TouchMove(ui.Window, 50, 100);
+        TouchUp(ui.Window, 50, 100);
+        ui.Settle();
+        Assert.AreEqual(50, scroll.ScrollOffset.Y, "no glide below the least speed");
+        Assert.AreEqual(1, clicks);
+    }
+
+    [TestMethod]
     public void TouchTapClicksWithoutLeavingHoverState()
     {
         int clicks = 0;

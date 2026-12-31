@@ -1104,7 +1104,7 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
                     // the speed they left at, as it does after a finger's drag on a touch screen.
                     host.LatchedScroller = null;
                     Point velocity = e.Velocity;
-                    if ((velocity.X * velocity.X) + (velocity.Y * velocity.Y) >= TouchScroll.MinFlingVelocity * TouchScroll.MinFlingVelocity)
+                    if (Flings(velocity))
                         StartTouchFling(velocity.X, velocity.Y);
                 }
 
