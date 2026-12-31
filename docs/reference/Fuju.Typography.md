@@ -16,6 +16,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`FontVariations`](#fontvariations) | A set of axis settings for variable fonts, at most one per axis: what CSS's `font-variation-settings` says. Immutable; compared by content. |
 | [`GlyphBitmap`](#glyphbitmap) | A rasterised glyph: an 8-bit coverage mask and where it sits relative to the glyph origin; or, for a colour glyph, `GlyphBitmap.ColorGlyph`, the word that the glyph is drawn by `ITextSystem.RasterizeColorGlyph` instead. |
 | [`GlyphBuffer`](#glyphbuffer) | A growable list of shaped glyphs that `ITextSystem.ShapeRun` appends to. The core owns it and reuses it, so shaping into it allocates nothing once it has grown to the size of the text. |
+| [`GlyphCorrection`](#glyphcorrection) | What a renderer does to the coverage of a glyph's mask before it blends the glyph's colour, so that text of every colour has the weight the platform's own text stack gives it: a contrast enhancement and an alpha correction that depend on the colour the glyph is drawn in. |
 | [`ITextSystem`](#itextsystem) | Font matching, shaping and glyph rasterisation. Each platform supplies its own implementation on its native text stack, or on the bundled one where the platform has none. |
 | [`InheritedFont`](#inheritedfont) | The font a node's text inherits, resolved: what a text node at its place would be drawn in, from the node's own modifiers, its ancestors' (`.FontFamily(...)`, `.FontSize(...)`, `.TextStyle(...)`, `.FontFeatures(...)` and the others) and the theme's default text style. A node that lays out text of its own (an editor written on `Typography.TextLayout`) takes it from `Node.ResolveInheritedFont`. |
 | [`LayoutLine`](#layoutline) | One line of a laid-out paragraph (`ParagraphLayout.Lines`): the characters it shows and its metrics. Indices are relative to the paragraph; x is relative to the line's left end (`TextLayout.LineLeft`), y to the paragraph's top. |
@@ -398,21 +399,43 @@ A growable list of shaped glyphs that `ITextSystem.ShapeRun` appends to. The cor
 - `void Reserve(int additional)`: Makes room for a number of further glyphs, so that adding them does not grow the buffer one step at a time.
 
 
+## GlyphCorrection
+
+`readonly struct GlyphCorrection`
+
+What a renderer does to the coverage of a glyph's mask before it blends the glyph's colour, so that text of every colour has the weight the platform's own text stack gives it: a contrast enhancement and an alpha correction that depend on the colour the glyph is drawn in.
+
+**Properties**
+
+- `Vector4 GammaRatios { get; }`: The four coefficients of the alpha correction for the text gamma; zeros for none.
+- `float Contrast { get; }`: The grayscale enhanced contrast, applied in full to dark text and not at all to light text; 0 for none.
+
+**Methods**
+
+- `float Apply(float coverage, Color foreground)`: The coverage to blend for a mask's coverage in a colour, as the renderers' shaders compute it.
+- `static GlyphCorrection Create(float gamma, float contrast)`: The correction for a text gamma and an enhanced contrast.
+
+
 ## ITextSystem
 
 `interface ITextSystem`
 
 Font matching, shaping and glyph rasterisation. Each platform supplies its own implementation on its native text stack, or on the bundled one where the platform has none.
 
+**Properties**
+
+- `GlyphCorrection GlyphCorrection { get; }`: What the renderer does to a mask's coverage for the colour the glyph is drawn in; by default nothing. It does not change while the text system lives, and is part of every scene the core paints (`Scene.GlyphCorrection`).
+
 **Methods**
 
 - `ColorGlyphBitmap RasterizeColorGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY, Color foreground)`: Rasterises a colour glyph, one for which `ITextSystem.RasterizeGlyph` returned `GlyphBitmap.ColorGlyph`, to premultiplied colour pixels in its own colours: as the platform's own text stack draws it.
 - `FontId ResolveFont(in FontDescriptor descriptor)`: Finds the face that best matches a description. Never fails; falls back to the system font.
 - `FontMetrics GetFontMetrics(FontId font, float size)`: The metrics of a face at a size, in logical pixels.
-- `GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY)`: Rasterises one glyph to a coverage mask.
+- `GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY, int tone)`: Rasterises one glyph to a coverage mask.
 - `Task<ColorGlyphBitmap>? RasterizeColorGlyphAsync(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY, Color foreground)`: Rasterises a colour glyph on another thread, with the pixels of `ITextSystem.RasterizeColorGlyph`; for a system that takes so long over one that a screenful would hold up a frame.
 - `bool AppendGlyphOutline(FontId font, ushort glyph, float size, PathBuilder path, in Matrix3x2 transform)`: Appends a glyph's outline to a path: the shape `ITextSystem.RasterizeGlyph` fills, as contours, for stroking it or using the text as a shape.
 - `bool HasFamily(string family)`: Whether the text system has a family by a name, ignoring case: one the application added with `ITextSystem.AddFont` (by any of its names) or one installed, as `ITextSystem.ResolveFont` would find it.
+- `int GetGlyphTone(Color foreground)`: Which of its masks of a glyph the platform draws in a colour: 0 for every colour by default. A text system whose platform changes a glyph's shape with the colour, as Core Graphics' font smoothing does, numbers those shapes; the core asks for the tone of each colour it draws text in, and `ITextSystem.RasterizeGlyph` for the masks of the tones used.
 - `void AddFont(ReadOnlySpan<byte> data)`: Makes the faces of an application's font available to `ITextSystem.ResolveFont`, for this process only: an OpenType or TrueType file (`.otf`, `.ttf`) or a collection (`.ttc`, `.otc`), whole, in memory.
 - `void ShapeRun(ReadOnlySpan<char> text, in ShapingRun run, GlyphBuffer output)`: Shapes one run of text: one requested font and size, one bidirectional level.
 

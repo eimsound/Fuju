@@ -1762,6 +1762,7 @@ What patched frames wrote in the arrays a renderer reads, so that it copies only
 
 **Properties**
 
+- `GlyphCorrection GlyphCorrection { get; set; }`: What a renderer does to the coverage each of `Scene.MonoSprites` samples before it blends it, for the sprite's colour: the text system's (`ITextSystem.GlyphCorrection`). `default`, a new scene's, does nothing.
 - `ReadOnlySpan<Batch> Batches { get; }`: The batches to draw, grouped by layer and in order within each. Valid once `Scene.Finish` has run.
 - `ReadOnlySpan<ClipRect> Clips { get; }`: The clip table. Entry zero is the unbounded clip.
 - `ReadOnlySpan<GradientStop> PathStops { get; }`: The stops of the gradients of `Scene.PathPaints` (`PathPaint.StopStart`).
