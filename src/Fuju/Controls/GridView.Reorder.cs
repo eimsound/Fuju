@@ -1,3 +1,4 @@
+using Fuju.Accessibility;
 using Fuju.Input;
 using Fuju.Platform;
 
@@ -95,7 +96,16 @@ public sealed partial class GridViewNode<T, TKey>
             dropped.CopyFrom(_hover);
             SetItems(dropped);
             _grid.Drag.Reordered = true;
-            Reorder(dropped);
+            Commit(dropped);
+        }
+
+        /// <summary>Has the application move the items, and says where the one the user moved went if it did.</summary>
+        private void Commit(ListViewReorderEventArgs<T> args)
+        {
+            TKey key = _grid._key(args.Item);
+            _grid._tiles.TryGetValue(key, out GridViewTile? before);
+            if (ItemDrag.Reorder(Reorder, args, item => _grid._indexByKey.GetValueOrDefault(_grid._key(item), -1)) && _grid._indexByKey.TryGetValue(key, out int at))
+                MoveAnnouncement.Announce(_grid, null, _grid._tiles.GetValueOrDefault(key) ?? before, at, _grid._items.Count);
         }
 
         /// <summary>Moves an item, and those selected with it, by one place.</summary>
@@ -107,7 +117,7 @@ public sealed partial class GridViewNode<T, TKey>
                     i => CanDrag is null || CanDrag(_grid._items[i])) ||
                 (CanDrop is { } can && !can(args)))
                 return false;
-            Reorder(args);
+            Commit(args);
             return true;
         }
 

@@ -128,15 +128,26 @@ internal static class ItemDrag
         return true;
     }
 
-    /// <summary>
-    /// Called when the keyboard has moved an item to another place, with the item's 1-based position there and the number of
-    /// items it is one of: the one place to tell assistive technologies so. Nothing is announced.
-    /// </summary>
-    /// <param name="control">The node that has the keys of the items.</param>
-    /// <param name="position">The item's position.</param>
-    /// <param name="count">The number of items.</param>
-    public static void MovedByKeyboard(Node control, int position, int count)
+    /// <summary>Has the application put items in another order, and applies what it set.</summary>
+    /// <param name="reorder">The application's handler.</param>
+    /// <param name="args">What was asked of it.</param>
+    /// <param name="indexOf">The index of an item now, or -1.</param>
+    /// <returns>Whether any of the items is at another index than before: the application may leave them where they are.</returns>
+    public static bool Reorder<T>(Action<ListViewReorderEventArgs<T>> reorder, ListViewReorderEventArgs<T> args, Func<T, int> indexOf)
     {
+        IReadOnlyList<T> items = args.Items;
+        var before = new int[items.Count];
+        for (int i = 0; i < before.Length; i++)
+            before[i] = indexOf(items[i]);
+        reorder(args);
+        Reactive.Flush();
+        for (int i = 0; i < before.Length; i++)
+        {
+            if (indexOf(items[i]) != before[i])
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>Fills in every item a reorder moves, and where they go once they are all taken out.</summary>

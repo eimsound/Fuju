@@ -505,7 +505,8 @@ right-to-left layout.
 | letters | | the next item whose text starts with what was typed within a second | the next item whose text starts with what was typed within a second |
 
 The tree's `Left` and `Right` are WinUI's; `*` and type-ahead come from the WAI-ARIA tree pattern, since WinUI's tree
-has neither. Typing follows WinUI's combo box everywhere: characters add up, a repeated one too, so `m` twice looks for
+has neither. Once an item is at its new place, moved with the keyboard or dragged, a screen reader hears where it went.
+Typing follows WinUI's combo box everywhere: characters add up, a repeated one too, so `m` twice looks for
 "mm"; leading spaces of a text do not count, and `Space` goes on with a text being typed. Screen readers see a grid with row and column counts and a tree with each item's level and position.
 
 ### Selection and the keyboard for rows of your own

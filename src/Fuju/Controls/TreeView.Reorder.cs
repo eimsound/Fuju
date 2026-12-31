@@ -1,3 +1,4 @@
+using Fuju.Accessibility;
 using Fuju.Animation;
 using Fuju.Graphics;
 using Fuju.Input;
@@ -396,7 +397,56 @@ internal sealed class TreeReorderController<T, TKey> : IAnimator
         dropArgs.CopyFrom(_hoverArgs);
         SetItems(dropArgs);
         _list.Drag.Reordered = true;
-        _reorder(dropArgs);
+        Commit(dropArgs);
+    }
+
+    /// <summary>Has the application move the items, and says where among its siblings the one the user moved went if it did.</summary>
+    private void Commit(TreeViewReorderEventArgs<T> args)
+    {
+        IReadOnlyList<T> items = args.Items;
+        var before = new (int Index, int Count, TKey? Parent)[items.Count];
+        for (int i = 0; i < before.Length; i++)
+            before[i] = PlaceOf(items[i], args);
+        Node? node = _list.IndexOf(_list.KeyOf(args.Item)) is >= 0 and int source ? _list.MaterializedNode(source) : null;
+        _reorder(args);
+        Reactive.Flush();
+        bool moved = false;
+        for (int i = 0; i < before.Length && !moved; i++)
+        {
+            (int index, _, TKey? parent) = PlaceOf(items[i], args);
+            moved = index != before[i].Index || !EqualityComparer<TKey?>.Default.Equals(parent, before[i].Parent);
+        }
+
+        if (!moved || PlaceOf(args.Item, args) is not (>= 0 and int at, var count, _))
+            return;
+        if (_list.IndexOf(_list.KeyOf(args.Item)) is >= 0 and int row)
+            node = _list.MaterializedNode(row) ?? node;
+        MoveAnnouncement.Announce(_control, null, node, at, count);
+    }
+
+    /// <summary>
+    /// Where an item is among its siblings, how many those are, and its parent's key: from its row, or, when it has gone
+    /// into an item that is collapsed, from that item's children. The index is -1 if it is in neither.
+    /// </summary>
+    private (int Index, int Count, TKey? Parent) PlaceOf(T item, TreeViewReorderEventArgs<T> args)
+    {
+        TKey key = _list.KeyOf(item);
+        if (_list.IndexOf(key) is >= 0 and int row)
+        {
+            int depth = _list[row].Depth, parent = _list.ParentIndexOf(row), count = 0;
+            for (int i = parent + 1; i < _list.Count && _list[i].Depth >= depth; i++)
+            {
+                if (_list[i].Depth == depth && !_list[i].IsPlaceholder)
+                    count++;
+            }
+
+            return (SiblingIndex(row, depth, parent), count, parent >= 0 ? _list.KeyAt(parent) : default);
+        }
+
+        if (!args.HasTargetParent || _list.ChildrenOf(args.TargetParent!) is not { } children)
+            return (-1, 0, default);
+        int index = children.FindIndex(child => EqualityComparer<TKey>.Default.Equals(_list.KeyOf(child), key));
+        return (index, children.Count, _list.KeyOf(args.TargetParent!));
     }
 
     /// <summary>Moves an item by one place among its siblings, collapsing it first.</summary>
@@ -423,7 +473,7 @@ internal sealed class TreeReorderController<T, TKey> : IAnimator
             return false;
         if (Reactive.Untracked(() => _list.IsExpanded(entry.Item)))
             _list.SetExpanded(entry.Item, false);
-        _reorder(args);
+        Commit(args);
         return true;
     }
 

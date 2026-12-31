@@ -1,3 +1,4 @@
+using Fuju.Accessibility;
 using Fuju.Animation;
 using Fuju.Graphics;
 using Fuju.Input;
@@ -396,7 +397,17 @@ internal sealed class ListReorderController<T, TKey>
         dropArgs.CopyFrom(_hoverArgs);
         SetItems(dropArgs);
         _list.Drag.Reordered = true;
-        _reorder(dropArgs);
+        Commit(dropArgs);
+    }
+
+    /// <summary>Has the application move the items, and says where the one the user moved went if it did.</summary>
+    private void Commit(ListViewReorderEventArgs<T> args)
+    {
+        Node? before = _list.MaterializedNode(args.SourceIndex);
+        if (!ItemDrag.Reorder(_reorder, args, item => _list.IndexOf(_list.KeyOf(item))) || _list.IndexOf(_list.KeyOf(args.Item)) is not (>= 0 and int at))
+            return;
+        (int index, int count) = _list.HeadersAreItems ? (at, _list.Count) : (at - _list.HeadersBefore(at), _list.Count - _list.HeadersBefore(_list.Count));
+        MoveAnnouncement.Announce(_control, null, _list.MaterializedNode(at) ?? before, index, count);
     }
 
     /// <summary>Moves an item, and those selected with it, by one place.</summary>
@@ -408,7 +419,7 @@ internal sealed class ListReorderController<T, TKey>
             (back && args.Position == ListViewDropPosition.Before && _list.IndexOf(_list.KeyOf(args.Target)) == 0 && Headers(0)) || // Nothing goes above the first group.
             (_canDrop is not null && !_canDrop(args)))
             return false;
-        _reorder(args);
+        Commit(args);
         return true;
     }
 

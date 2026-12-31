@@ -136,6 +136,7 @@ public sealed class TreeViewReorderTests
             ui.Window.EndDrag(ui.Window.DropAt(RowPoint(tree, "Documents", 0.1f), drag.AllowedEffects));
             Assert.AreEqual("Music", moved?.Item.Name);
             Assert.AreEqual(("Music", DragEffects.None), ended, "it is still in the tree");
+            Assert.IsEmpty(ui.Window.Accessibility!.Announcements, "the application left it where it was");
         }
     }
 
@@ -503,6 +504,15 @@ public sealed class TreeViewReorderTests
             Finish(ui);
             Assert.AreEqual("Music .Mixes .Albums Documents Pictures", Rows(tree));
             Assert.AreEqual("Mixes", tree.CurrentItem.Key);
+
+            var (drag, data, start) = StartRowDrag(ui, RowOf(tree, "Albums"));
+            ui.Window.DragEnter(data, start, drag.AllowedEffects);
+            ui.Window.EndDrag(ui.Window.DropAt(RowPoint(tree, "Documents", 0.5f), drag.AllowedEffects));
+            Finish(ui);
+            Assert.AreEqual("Music .Mixes Documents Pictures", Rows(tree), "into a collapsed item");
+            Assert.AreEqual(
+                "Documents, Moved to position 2 of 3|Mixes, Moved to position 1 of 2|Albums, Moved to position 3 of 3",
+                string.Join('|', ui.Window.Accessibility!.Announcements.Select(a => a.Message)));
         }
     }
 }

@@ -226,6 +226,12 @@ public sealed class HierarchyListNode<T, TKey> : ListNode
         return ReadExpanded(item);
     }
 
+    /// <summary>An item's children as they are now, or <see langword="null"/> if they are not known; not tracked.</summary>
+    internal List<T>? ChildrenOf(T item) => Reactive.Untracked(() =>
+        _children is { } read
+            ? read(item) is { } children ? new List<T>(children) : null
+            : _states.TryGetValue(_key(item), out ItemState? state) ? state.Children : null);
+
     /// <summary>Whether an item can have children: it has some, or the <c>hasChildren</c> function says so before they are loaded.</summary>
     public bool CanExpand(T item)
     {

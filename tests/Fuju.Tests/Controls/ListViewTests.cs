@@ -761,6 +761,7 @@ public sealed class ListViewTests
             ui.Window.Press(NamedKey.ArrowDown, AltShift);
             Finish(ui);
             Assert.AreEqual("0 3 1 2 4", First(5));
+            Assert.AreEqual("Item 2, Moved to position 4 of 20", ui.Window.Accessibility!.Announcements.Single().Message);
             ui.Window.Press(NamedKey.ArrowUp, AltShift);
             ui.Window.Press(NamedKey.ArrowUp, AltShift);
             ui.Window.Press(NamedKey.ArrowUp, AltShift);
@@ -776,9 +777,11 @@ public sealed class ListViewTests
 
             list.MoveCurrent("Item 9");
             string before = First(20);
+            int announced = ui.Window.Accessibility!.Announcements.Count;
             ui.Window.Press(NamedKey.ArrowDown, AltShift);
             Finish(ui);
             Assert.AreEqual(before, First(20), "it cannot be moved");
+            Assert.HasCount(announced, ui.Window.Accessibility!.Announcements);
         }
     }
 }

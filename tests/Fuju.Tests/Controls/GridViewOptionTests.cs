@@ -600,6 +600,7 @@ public sealed class GridViewOptionTests
             ui.Window.Press(NamedKey.ArrowRight, AltShift);
             Finish(ui);
             Assert.AreEqual("1 2 3 0 4", Order(), "refused");
+            Assert.AreEqual("2 3 4", string.Join(' ', ui.Window.Accessibility!.Announcements.Select(a => a.Message.Split("P0, Moved to position ")[1][..1])));
             Assert.AreEqual(0, grid.CurrentItem.Key);
             Assert.IsTrue(Tile(ui, "P0").IsFocused);
 

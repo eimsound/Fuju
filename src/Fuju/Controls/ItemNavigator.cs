@@ -124,7 +124,7 @@ public abstract class ItemSource<TKey>
 
     /// <summary>
     /// Asks the application to move an item one place among the others: the arrow's way along the items, up and left being
-    /// back.
+    /// back. What the application sets is applied on return.
     /// </summary>
     /// <param name="index">The item's index.</param>
     /// <param name="move">The arrow.</param>
@@ -649,16 +649,8 @@ public sealed class ItemNavigator<TKey>
 
         e.Handled = true;
         TKey key = _current;
-        if (!source.Reorder(index, move))
-            return;
-        Reactive.Flush(); // The items as the application has put them, to scroll to the one moved.
-        if (source.IndexOf(key) is not (>= 0 and int at))
-            return;
-        source.Reveal(at);
-        if (at == index)
-            return;
-        (int position, int count) = source.PositionInSet(at);
-        ItemDrag.MovedByKeyboard(_owner!, position, count);
+        if (source.Reorder(index, move) && source.IndexOf(key) is >= 0 and int at)
+            source.Reveal(at);
     }
 
     private bool OnCharacter(int index, Key key, KeyModifiers modifiers, bool shift, bool control)
