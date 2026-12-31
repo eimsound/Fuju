@@ -178,7 +178,7 @@ public sealed class SliderNode : Layout
         for (double scaled = step > 0 ? step : 0.01; decimals < 6 && Math.Abs(scaled - Math.Round(scaled)) > 1e-9; scaled *= 10)
             decimals++;
         UiLocale locale = IsMounted ? UiLocale.At(this) : UiLocale.Current;
-        return locale.Dates.LocalizeDigits(Math.Round(value, decimals).ToString(locale.Numbers));
+        return locale.FormatNumber(Math.Round(value, decimals));
     }
 
     /// <summary>

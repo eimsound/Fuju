@@ -1,5 +1,4 @@
 using Fuju.Controls;
-using System.Globalization;
 using Fuju.Accessibility;
 using Fuju.Styling;
 using Fuju.Theming;
@@ -133,6 +132,7 @@ public sealed partial class InfoBadgeNode : Layout
             .Background(InfoBadgeStyles.Background(severity))
             .Foreground(InfoBadgeStyles.Foreground(severity));
         IsVisible = value >= 0;
+        FollowLocale();
     }
 
     internal InfoBadgeNode(Func<int> value, InfoBadgeSeverity severity)
@@ -147,7 +147,11 @@ public sealed partial class InfoBadgeNode : Layout
             .Background(InfoBadgeStyles.Background(severity))
             .Foreground(InfoBadgeStyles.Foreground(severity));
         Binding<int>.Start(this, value, static (n, v) => ((InfoBadgeNode)n).OnValueChanged(v));
+        FollowLocale();
     }
+
+    private void FollowLocale() =>
+        Binding<UiLocale>.Start(this, static () => UiLocale.Current, static (n, _) => ((InfoBadgeNode)n).OnValueChanged(((InfoBadgeNode)n)._shown));
 
     internal InfoBadgeNode(IconSlot icon, InfoBadgeSeverity severity)
     {
@@ -232,8 +236,13 @@ public sealed partial class InfoBadgeNode : Layout
         InvalidateSemantics();
     }
 
-    private string FormatValue(int value) =>
-        value < 0 ? string.Empty : value > _maximum ? string.Create(CultureInfo.InvariantCulture, $"{_maximum}+") : value.ToString(CultureInfo.InvariantCulture);
+    private string FormatValue(int value)
+    {
+        if (value < 0)
+            return string.Empty;
+        UiLocale locale = IsMounted ? UiLocale.At(this) : UiLocale.Current;
+        return value > _maximum ? locale.FormatNumber(_maximum) + "+" : locale.FormatNumber(value);
+    }
 
     /// <inheritdoc/>
     protected override Size Arrange(LayoutChildren children, Constraints constraints)

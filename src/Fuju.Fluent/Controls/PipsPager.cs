@@ -1,5 +1,4 @@
 using Fuju.Controls;
-using System.Globalization;
 using System.Runtime.InteropServices;
 using Fuju.Accessibility;
 using Fuju.Animation;
@@ -798,7 +797,7 @@ public sealed partial class PipsPagerNode : Layout
                         int count = _owner.NumberOfPages;
                         if (page >= 0 && count != 0)
                         {
-                            s.Name((page + 1).ToString(CultureInfo.InvariantCulture))
+                            s.Name(UiLocale.Current.FormatNumber(page + 1))
                                 .PositionInSet(page + 1, count);
                         }
                     });

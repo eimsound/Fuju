@@ -620,7 +620,7 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
             return formatter.Format(value);
         string? format = string.IsNullOrEmpty(NumberFormat) ? null : NumberFormat;
         UiLocale locale = Locale;
-        return locale.Dates.LocalizeDigits(value.ToString(format, locale.Numbers));
+        return locale.FormatNumber(value, format);
     }
 
     private bool TryParseText(string text, out double value)
@@ -642,14 +642,38 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
                 return false;
         }
 
-        ReadOnlySpan<char> span = ToInvariant(trimmed, Reactive.Untracked(() => Locale.Numbers));
+        // A percentage reads back as it is written: 46% is 0.46. A number without the sign is the value itself.
+        bool percent = Reactive.Untracked(() => NumberFormat) is ['P' or 'p', ..] && WithoutPercentSign(ref trimmed);
+        NumberFormatInfo numbers = Reactive.Untracked(() => Locale.Numbers);
+        ReadOnlySpan<char> span = ToInvariant(trimmed, numbers);
         if (_expressions.Peek())
         {
-            var parser = new ExpressionParser(span);
-            return parser.TryEvaluate(out value);
+            var parser = new ExpressionParser(span, numbers.NumberGroupSizes);
+            if (!parser.TryEvaluate(out value))
+                return false;
+        }
+        else if (!TryParseNumber(span, numbers.NumberGroupSizes, out value))
+        {
+            return false;
         }
 
-        return TryParseNumber(span, out value);
+        if (percent)
+        {
+            // Moves the decimal point, so that 1.1% is the 0.011 a user would type: 1.1 / 100 is not.
+            string written = value.ToString(CultureInfo.InvariantCulture);
+            value = written.Contains('E') ? value / 100 : double.Parse(written + "E-2", CultureInfo.InvariantCulture);
+        }
+
+        return true;
+    }
+
+    private static bool WithoutPercentSign(ref string text)
+    {
+        int at = text.AsSpan().IndexOfAny('%', '\u066a');
+        if (at < 0)
+            return false;
+        text = text.Remove(at, 1).Trim().Trim('\u200e', '\u200f', '\u061c').Trim();
+        return true;
     }
 
     // Writes text in the region's digits and separators with '.' for the decimal point and ',' between groups. A '.'
@@ -690,18 +714,21 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
         return result.ToString();
     }
 
-    private static bool TryParseNumber(ReadOnlySpan<char> number, out double value)
+    private static bool TryParseNumber(ReadOnlySpan<char> number, int[] groupSizes, out double value)
     {
         value = 0;
-        return HasWholeGroups(number)
+        return (HasWholeGroups(number, groupSizes) || HasWholeGroups(number, s_thousands))
             && double.TryParse(number, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out value)
             && double.IsFinite(value);
     }
 
-    // Whether every comma in the integer part separates groups of digits as NumberFormat's "N" writes them: a first
-    // group of one to three digits, then groups of three. NumberStyles.AllowThousands drops a comma anywhere there, which
-    // would read "1,5" as 15.
-    private static bool HasWholeGroups(ReadOnlySpan<char> number)
+    // Thousands are read everywhere, beside the region's own groups (12,34,567).
+    private static readonly int[] s_thousands = [3];
+
+    // Whether every comma in the integer part separates groups of digits as NumberFormat's "N" writes them: the last
+    // group has the first of the sizes, each one before it the next, the last size again for all the rest, and the first
+    // group has at most its size. NumberStyles.AllowThousands drops a comma anywhere there, which would read "1,5" as 15.
+    private static bool HasWholeGroups(ReadOnlySpan<char> number, int[] sizes)
     {
         if (number.Length > 0 && number[0] is '+' or '-')
             number = number.Slice(1);
@@ -711,23 +738,22 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
         if (!number.Contains(','))
             return true;
 
-        int run = 0;
-        bool first = true;
-        foreach (char ch in number)
+        int run = 0, group = 0;
+        for (int i = number.Length - 1; i >= 0; i--)
         {
-            if (ch != ',')
+            if (number[i] != ',')
             {
                 run++;
                 continue;
             }
 
-            if (first ? run is < 1 or > 3 : run != 3)
+            if (run != sizes[group])
                 return false;
-            first = false;
+            group = Math.Min(group + 1, sizes.Length - 1);
             run = 0;
         }
 
-        return run == 3;
+        return run >= 1 && run <= sizes[group];
     }
 
     private static double AddStepping(double value, double delta)
@@ -776,10 +802,11 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
         }
     }
 
-    private ref struct ExpressionParser(ReadOnlySpan<char> text)
+    private ref struct ExpressionParser(ReadOnlySpan<char> text, int[] groupSizes)
     {
         private const int MaxDepth = 64;
         private readonly ReadOnlySpan<char> _text = text;
+        private readonly int[] _groupSizes = groupSizes;
         private int _pos = 0;
 
         public bool TryEvaluate(out double value)
@@ -928,7 +955,7 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
                 }
             }
 
-            return NumberBoxNode.TryParseNumber(_text.Slice(start, _pos - start), out value);
+            return NumberBoxNode.TryParseNumber(_text.Slice(start, _pos - start), _groupSizes, out value);
         }
 
         private void SkipWhitespace()
