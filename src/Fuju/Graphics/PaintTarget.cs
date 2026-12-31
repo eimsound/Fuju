@@ -256,10 +256,16 @@ internal abstract class PaintTarget
     }
 
     /// <summary>
-    /// Fills or strokes a path of one layer with a brush that shows. A solid brush is its colour at its opacity, its stroke and
-    /// its blur, with nothing else set.
+    /// Fills or strokes a path of one layer in one colour that shows: a solid brush of that colour and perhaps a stroke, with
+    /// nothing else set.
     /// </summary>
     internal abstract void DrawPath(in PaintPath path, in PaintBrush brush);
+
+    /// <summary>
+    /// Fills or strokes what a builder holds with any other brush: a gradient, a picture, or a solid one with a blur. A command
+    /// of its own, so that an application that paints with colours alone does not carry the rest.
+    /// </summary>
+    internal abstract void DrawPaintedPath(in PaintPath path, in PaintBrush brush);
 
     /// <summary>
     /// Fills a path of several layers (<see cref="PaintPath.Source"/>), each at its own alpha, with a solid brush. Not taken, it

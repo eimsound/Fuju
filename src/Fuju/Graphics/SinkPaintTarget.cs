@@ -252,10 +252,15 @@ internal sealed partial class SinkPaintTarget : PaintTarget
 
     internal override void DrawPath(in PaintPath path, in PaintBrush brush)
     {
-        if (brush.Bitmap is { } bitmap)
-            NoteDrawn(bitmap);
         PaintPath placed = Placed(in path);
         _sink.DrawPath(in placed, in brush);
+    }
+
+    internal override void DrawPaintedPath(in PaintPath path, in PaintBrush brush)
+    {
+        if (brush.Bitmap is { } bitmap)
+            NoteDrawn(bitmap);
+        DrawPath(in path, in brush);
     }
 
     /// <summary>A path where it is in the node being painted.</summary>

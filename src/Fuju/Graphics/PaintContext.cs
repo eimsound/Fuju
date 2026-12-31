@@ -652,10 +652,10 @@ public sealed class PaintContext
             _target.DrawPath(in path, PaintBrush.SolidFill(color));
     }
 
-    /// <summary>Strokes a path with a brush whose stroke has a width; an application that never comes here links no stroker.</summary>
+    /// <summary>Strokes a path with a solid brush whose stroke has a width; an application that never comes here links no stroker.</summary>
     private void Stroke(in PaintPath path, in PaintBrush brush)
     {
-        if (brush.Kind == PaintBrushKind.Solid && brush.Color.A <= 0 || !CanDraw(in path))
+        if (brush.Color.A <= 0 || !CanDraw(in path))
             return;
         _target.EnsureStroker();
         _target.DrawPath(in path, in brush);
@@ -677,31 +677,28 @@ public sealed class PaintContext
         if (brush.IsStroke && !(brush.StrokeWidth > 0))
             return;
         var painted = new PaintPath(path, origin, scale, stroked: brush.IsStroke);
-        if (brush.Kind != PaintBrushKind.Solid)
+        bool solid = brush.Kind == PaintBrushKind.Solid;
+        Color color = solid ? brush.Color.WithAlpha(brush.Color.A * brush.Opacity) : default;
+        if (solid && !(brush.Blur > 0))
         {
-            if (!(brush.Opacity > 0))
-                return;
             if (brush.IsStroke)
-                Stroke(in painted, in brush);
-            else if (CanDraw(in painted))
-                _target.DrawPath(in painted, in brush);
+                Stroke(in painted, SolidStroke(in brush, color));
+            else
+                Fill(in painted, color);
             return;
         }
 
-        Color color = brush.Color.WithAlpha(brush.Color.A * brush.Opacity);
+        if (!((solid ? color.A : brush.Opacity) > 0) || !CanDraw(in painted))
+            return;
         if (brush.IsStroke)
-        {
-            PaintBrush stroke = PaintBrush.SolidStroke(color, brush.StrokeWidth, brush.StrokeJoin, brush.StrokeCap, brush.MiterLimit, brush.Dash, brush.IsNonScaling);
-            Stroke(in painted, brush.Blur > 0 ? stroke.Blurred(brush.Blur) : stroke);
-        }
-        else if (!(brush.Blur > 0))
-        {
-            Fill(in painted, color);
-        }
-        else if (color.A > 0 && CanDraw(in painted))
-        {
-            _target.DrawPath(in painted, PaintBrush.SolidFill(color).Blurred(brush.Blur));
-        }
+            _target.EnsureStroker();
+        if (solid)
+            _target.DrawPaintedPath(in painted, (brush.IsStroke ? SolidStroke(in brush, color) : PaintBrush.SolidFill(color)).Blurred(brush.Blur));
+        else
+            _target.DrawPaintedPath(in painted, in brush);
+
+        static PaintBrush SolidStroke(in PaintBrush brush, Color color) => PaintBrush.SolidStroke(color, brush.StrokeWidth, brush.StrokeJoin,
+            brush.StrokeCap, brush.MiterLimit, brush.Dash, brush.IsNonScaling);
     }
 
     /// <summary>
@@ -720,7 +717,13 @@ public sealed class PaintContext
                 continue;
             PaintPath part = path.Part(verbs, coordinates, shape.FillRule);
             foreach (VectorPaint paint in shape.Paints)
-                _target.DrawPath(in part, paint.ToBrush(alpha));
+            {
+                PaintBrush brush = paint.ToBrush(alpha);
+                if (brush.Kind == PaintBrushKind.Solid)
+                    _target.DrawPath(in part, in brush);
+                else
+                    _target.DrawPaintedPath(in part, in brush);
+            }
         }
     }
 

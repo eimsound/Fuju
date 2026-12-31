@@ -403,43 +403,46 @@ internal sealed partial class ScenePaintTarget : PaintTarget
 
     internal override void DrawPath(in PaintPath path, in PaintBrush brush)
     {
-        // A bitmap's place in the atlas: found (and uploaded, and kept for this frame) before anything is built.
-        TextureId imageTexture = brush.Texture;
-        Rect imageSource = brush.ImageSource;
-        if (brush.Bitmap is { } patternBitmap && !TryGetSlot(patternBitmap, ref imageSource, out imageTexture))
-            return;
-
-        StrokeStyle stroke = brush.IsStroke
-            ? new StrokeStyle(brush.StrokeWidth, brush.StrokeJoin, brush.StrokeCap, brush.MiterLimit, brush.Dash, brush.IsNonScaling)
-            : default;
         PathOrigin(in path, out float s, out float ox, out float oy);
-        bool plain = brush.Kind == PaintBrushKind.Solid && !(brush.Blur > 0);
-        if (plain && path.Source is { } source)
+        bool mirrored = !float.IsNaN(path.MirrorAxis);
+        StrokeStyle stroke = StrokeOf(in brush);
+        Color color = brush.Color.WithAlpha(brush.Color.A * brush.Opacity);
+        if (path.Source is { } source)
         {
-            PathMesh mesh = MeshOf(source, s, !float.IsNaN(path.MirrorAxis), stroke);
+            PathMesh mesh = MeshOf(source, s, mirrored, stroke);
             if (!mesh.Points.IsEmpty)
-                AddPath(mesh.Bounds, ox, oy, ColorOf(in brush), mesh.Pieces, mesh.Points);
+                AddPath(mesh.Bounds, ox, oy, color, mesh.Pieces, mesh.Points);
             return;
         }
 
         PathTriangulator triangles = _triangulator ??= new PathTriangulator();
         triangles.Reset();
-        Outline(triangles, path.Commands, path.Coordinates, s, !float.IsNaN(path.MirrorAxis), stroke);
-        bool evenOdd = path.FillRule == FillRule.EvenOdd;
-        if (plain)
-        {
-            Rect extent = path.Extent;
-            triangles.EndPiece(evenOdd, 1);
-            triangles.Finish(extent.IsEmpty ? default : new Rect(extent.X * s, extent.Y * s, extent.Width * s, extent.Height * s));
-            if (!triangles.Points.IsEmpty)
-                AddPath(triangles.Bounds, ox, oy, ColorOf(in brush), triangles.Pieces, triangles.Points);
-            return;
-        }
+        Outline(triangles, path.Commands, path.Coordinates, s, mirrored, stroke);
+        triangles.EndPiece(path.FillRule == FillRule.EvenOdd, 1);
+        Rect extent = path.Extent;
+        triangles.Finish(extent.IsEmpty ? default : new Rect(extent.X * s, extent.Y * s, extent.Width * s, extent.Height * s));
+        if (!triangles.Points.IsEmpty)
+            AddPath(triangles.Bounds, ox, oy, color, triangles.Pieces, triangles.Points);
+    }
 
-        // A blurred silhouette, a gradient or a picture: one piece with one paint. The bounds hold a blur, which reaches three
-        // sigma beyond the silhouette.
-        float sigma = brush.Blur * s;
-        triangles.EndPiece(new PathPiece(0, evenOdd, 1u), 0);
+    private static StrokeStyle StrokeOf(in PaintBrush brush) => brush.IsStroke
+        ? new StrokeStyle(brush.StrokeWidth, brush.StrokeJoin, brush.StrokeCap, brush.MiterLimit, brush.Dash, brush.IsNonScaling)
+        : default;
+
+    internal override void DrawPaintedPath(in PaintPath path, in PaintBrush brush)
+    {
+        // A bitmap's place in the atlas: found (and uploaded, and kept for this frame) before anything is built.
+        TextureId imageTexture = brush.Texture;
+        Rect imageSource = brush.ImageSource;
+        if (brush.Bitmap is { } bitmap && !TryGetSlot(bitmap, ref imageSource, out imageTexture))
+            return;
+
+        PathOrigin(in path, out float s, out float ox, out float oy);
+        PathTriangulator triangles = _triangulator ??= new PathTriangulator();
+        triangles.Reset();
+        Outline(triangles, path.Commands, path.Coordinates, s, !float.IsNaN(path.MirrorAxis), StrokeOf(in brush));
+        triangles.EndPiece(new PathPiece(0, path.FillRule == FillRule.EvenOdd, 1u), 0);
+        float sigma = brush.Blur * s; // The bounds hold the blur, which reaches three sigma beyond the silhouette.
         triangles.Finish(default, brush.Blur > 0 ? 3 * sigma + 1 : 0);
         if (triangles.Points.IsEmpty)
             return;
@@ -448,7 +451,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
             _paints = new PathPaint[4];
         int stopCount = 0;
         _paints[0] = brush.Blur > 0
-            ? new PathPaint { Kind = PathPaintKind.Shadow, Color = ColorOf(in brush), A = 0, B = 0, C = sigma }
+            ? new PathPaint { Kind = PathPaintKind.Shadow, Color = brush.Color, A = 0, B = 0, C = sigma }
             : PaintOf(in brush, s, bounds.X - ox, bounds.Y - oy, imageTexture, imageSource, ref stopCount);
         // Ours: a painted path's colour multiplies its paints; white at full alpha leaves them as they are.
         _scene.Add(new PathFill { Clip = _clip.Index, Bounds = bounds, Color = new Color(1, 1, 1, 1) },
@@ -461,8 +464,6 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         DrawPath(in path, in brush);
         return true;
     }
-
-    private static Color ColorOf(in PaintBrush brush) => brush.Color.WithAlpha(brush.Color.A * brush.Opacity);
 
     /// <summary>A gradient or picture brush as the scene takes it; see <see cref="Gradient"/> and <see cref="ImagePaint"/>.</summary>
     private PathPaint PaintOf(in PaintBrush brush, float s, float cx, float cy, TextureId texture, Rect source, ref int stopCount)
