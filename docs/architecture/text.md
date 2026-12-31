@@ -73,7 +73,7 @@ UI thread.
   `subpixelX = X - floor(X)` and puts the mask's left edge at `floor(X) + Left`. There is no vertical subpixel
   position: the baseline plus the glyph's `Y` is rounded to a whole device pixel `B`, and the mask's top edge goes at
   `B + Top`. The glyph atlas quantises `subpixelX` to quarter pixels (`GlyphAtlas.SubpixelSteps`), and
-  `PaintContext.DrawGlyphs` applies the rule to the quantised position, carrying a fourth quarter into the next
+  `ScenePaintTarget.DrawGlyphs` applies the rule to the quantised position, carrying a fourth quarter into the next
   pixel (see [graphics.md](graphics.md) for the atlas).
 - **Paragraph direction** reaches the text system only through each run's level: the core resolves it per
   paragraph (see "Paragraph layout"). `CoreTextSystem.ShapeLine` and `DirectWriteTextSystem.ShapeLine`, which shape a
@@ -367,7 +367,7 @@ The conclusions:
   every renderer and sink draws it.
 - **Text under a turn is filled from outlines.** Under a scale and a translation the atlas rasterises each glyph at the
   size it is drawn at, so nothing is resampled. Under any other transform (a turn, a skew, a mirror, uneven scales:
-  `PaintContext.DrawsGlyphsAsOutlines`, the scene transform of the current clip entry not being a scale and a
+  `ScenePaintTarget.DrawsGlyphsAsOutlines`, the scene transform of the current clip entry not being a scale and a
   translation) a glyph painted upright would be resampled, so `FillGlyphs` fills each mono glyph from its outline
   instead: `AppendGlyphOutline` at the run's size, tessellated once and kept in a `GlyphMeshCache` by font, glyph,
   size and device scale (4096 entries, emptied when full; a glyph without an outline is kept as a miss), then added as
@@ -375,7 +375,7 @@ The conclusions:
   at any angle. A glyph the text system gives no outline for (a colour glyph, or any glyph of a text system without
   outlines) keeps its sprite. Paint sinks get the run and the transform as before; a text stroke already follows
   outlines. A steady frame of turned text allocates nothing.
-- **Glyphs with a transform each.** `PaintContext.DrawGlyphs(glyphs, transforms, fontSize, color)` (`PaintContext.GlyphTransforms.cs`)
+- **Glyphs with a transform each.** `PaintContext.DrawGlyphs(glyphs, transforms, fontSize, color)` (`ScenePaintTarget.GlyphTransforms.cs`)
   draws glyph `i` through `transforms[i]`, which carries the glyph's own space (origin at the pen position on the baseline, y down)
   into the node's units; a glyph's `X` is ignored and its `Y` is applied before the transform. A glyph whose transform is a
   uniform scale and a translation takes the atlas sprite at the scale it ends up at (or the outline, under a turned node).
@@ -394,7 +394,7 @@ The conclusions:
   `text-shadow` with no offset. It never lays out again, and it is not inherited: like a span's decorations it belongs to the text it is set
   on, and a container's would reach every control's label. A span's own replaces the node's (`TextSpan.Stroke`).
 - **Pay for use.** Text without a stroke runs none of it: `PaintContext.DrawGlyphs` strokes only a run whose stroke is
-  visible, through `StrokeGlyphs` (`PaintContext.TextStroke.cs`), which builds the run's outlines into one reused
+  visible, through `StrokeGlyphs` (`ScenePaintTarget.TextStroke.cs`), which builds the run's outlines into one reused
   `PathBuilder` and strokes it with the path primitives, under the atlas's masks or over them. Each glyph's outline is
   placed where the mask is drawn (its origin on the same quarter pixel across, its baseline on the same whole pixel),
   so the stroke meets the fill. Strokes are rebuilt when the text is painted again, not every frame: a retained node
@@ -941,7 +941,7 @@ application loaded has them). The path, from shaping to the screen:
 - **Detection.** `RasterizeGlyph` answers `GlyphBitmap.ColorGlyph` for a glyph with a colour representation. The
   glyph atlas keeps that fact per face, glyph and size (`GlyphAtlas`, an entry without a mask), so neither a frame
   nor a scale animation asks the text system again.
-- **Drawing.** `PaintContext.DrawGlyphs` takes one branch for such a glyph (`PaintContext.ColorGlyphs.cs`): the
+- **Drawing.** `ScenePaintTarget.DrawGlyphs` takes one branch for such a glyph (`ScenePaintTarget.ColorGlyphs.cs`): the
   pixels come from the window's colour glyph cache and are drawn as a `PolySprite`, in the run's order with its other
   glyphs, so batching and z-order are those of text. The selected-text pass of the editor (`TextPainter`) skips
   colour glyphs, so they are not composited twice; `SelectionLayerNode` draws them above its opaque highlight.
@@ -949,7 +949,7 @@ application loaded has them). The path, from shaping to the screen:
   because Core Text and Direct2D draw them so and Fluent's translucent text colours would
   otherwise wash every emoji out. Only the alpha is dropped: the colour still reaches the parts of a COLR glyph in the
   foreground colour, and a fully transparent colour draws nothing. The node's opacity, which goes through a layer,
-  fades emoji with the text, and so does a [text effect](#text-effects)'s, which reaches the sprite as its tint's alpha. Reversing the decision is one line (`Tint` in `PaintContext.ColorGlyphs.cs`).
+  fades emoji with the text, and so does a [text effect](#text-effects)'s, which reaches the sprite as its tint's alpha. Reversing the decision is one line (`Tint` in `ScenePaintTarget.ColorGlyphs.cs`).
 - **The cache** (`ColorGlyphAtlas.cs`, owned by `GlyphAtlas.Colors` and created on the first colour glyph, so a
   window without emoji has none): an `Rgba8Premultiplied` `AtlasAllocator` of its own, with pages of 1024 texels and
   a budget of 8 MiB (`DefaultBudgetBytes`); a glyph too large for a page gets a texture of its own. The key is face,
@@ -971,7 +971,7 @@ application loaded has them). The path, from shaping to the screen:
   at once, so that an emoji just typed is there without a blink, and asks for at most eight others at a time
   (`ColorGlyphAtlas.MaxRequests`). A glyph that is not there yet is drawn from the nearest other size the cache has, or
   its place stays empty; layout has its advance already, so nothing moves when it comes. When one is done, the nodes that lack
-  some paint again (`PaintContext.RepaintMissingGlyphs`) and ask for what they still lack, so what was scrolled past
+  some paint again (`ScenePaintTarget.RepaintMissingGlyphs`) and ask for what they still lack, so what was scrolled past
   costs nothing. A recording made without a glyph is made again. A picture painted once (a drag image) waits for all.
 - **Renderer reset.** The cache keeps no pixels; everything is rasterised again from the text system. On
   `IWindowEvents.OnRendererReset`, `GlyphAtlas.ResetContents` calls `ColorGlyphAtlas.ResetContents`, which evicts every
