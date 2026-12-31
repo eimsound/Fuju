@@ -20,6 +20,44 @@ public sealed class NumberBoxTests
     }
 
     [TestMethod]
+    public void CompactButtonsStayOpenUnderThePointerAndCloseWhenItGoesOrTheyDo()
+    {
+        NumberBoxNode box = null!;
+        Node other = null!;
+        using var ui = Harness.Open(() => Column(
+            box = NumberBox(static () => 12, static _ => { }, spinButtonPlacement: NumberBoxSpinButtonPlacement.Compact),
+            other = Button("Other", static () => { })), 400, 300);
+        box.Field.Focus();
+        ui.Settle();
+        TestWindow popup = MoveOverButtons();
+        other.Focus();
+        ui.Settle();
+        Assert.IsTrue(box.Popup!.IsOpen, "the pointer is over the buttons");
+        popup.Leave();
+        ui.Settle();
+        Assert.IsFalse(box.Popup.IsOpen);
+
+        box.Field.Focus();
+        ui.Settle();
+        MoveOverButtons();
+        box.SpinButtonPlacement = NumberBoxSpinButtonPlacement.Hidden;
+        ui.Settle();
+        box.SpinButtonPlacement = NumberBoxSpinButtonPlacement.Compact;
+        other.Focus();
+        ui.Settle();
+        Assert.IsFalse(box.Popup.IsOpen, "the pointer left with the buttons it was over");
+
+        TestWindow MoveOverButtons()
+        {
+            WindowHost host = ui.Host.OpenPopupHosts.Single();
+            TestWindow window = ui.Platform.Windows[^1];
+            window.Move(UITest.CenterOf(Find<IconNode>(host.Root!)));
+            Assert.IsTrue(host.Root!.IsHovered);
+            return window;
+        }
+    }
+
+    [TestMethod]
     public void ACommaReadsOnlyAsAGroupSeparator()
     {
         var plain = new Signal<double>(0);

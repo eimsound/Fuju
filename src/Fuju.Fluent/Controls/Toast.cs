@@ -483,9 +483,7 @@ internal sealed partial class ToastStack : Layout, IAnimator
             shown.Scope = new Scope(_host.RootScope);
             ToastNode toast = shown.Scope.Run(shown.Build);
             toast.StackItem = shown;
-            var probe = new HoverProbe(shown);
-            toast.AttachFragment(probe);
-            probe.InteractionStateFrom(toast);
+            toast.OnHoverChanged(over => OnHover(shown, over));
             toast.SemanticBehaviour = shown;
             if (shown.Direction != LayoutDirection.Inherit)
                 toast.Direction(shown.Direction);
@@ -761,25 +759,6 @@ internal sealed partial class ToastStack : Layout, IAnimator
         public override void OnFrameStart(TimeSpan timestamp) => stack.SyncFocusWithinAll();
 
         public override void OnFocusChanged(bool focused) => stack.OnWindowFocusChanged(focused);
-    }
-
-    /// <summary>Follows a toast's hover state.</summary>
-    private sealed class HoverProbe : Node
-    {
-        private readonly Item _item;
-
-        public HoverProbe(Item item)
-        {
-            _item = item;
-            MarkAsFragment();
-        }
-
-        /// <inheritdoc/>
-        protected override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding) => default;
-
-        /// <inheritdoc/>
-        protected override void OnStateSourceChanged() =>
-            _item.Stack.OnHover(_item, Parent?.GetInteraction() is { IsHovered: true });
     }
 
     /// <summary>One toast.</summary>

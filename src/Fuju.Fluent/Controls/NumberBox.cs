@@ -443,11 +443,11 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
         ColumnLayout column = UI.Column(up, down)
             .Gap(NumberBoxStyles.SpinButtonGap)
             .Padding(NumberBoxStyles.CompactPopupPadding);
-        StackLayout root = UI.Stack(column).Style(look.Surface);
-        var probe = new CompactHoverProbe(this, root);
-        root.AttachFragment(probe);
-        probe.InteractionStateFrom(root);
-        return root;
+        return UI.Stack(column).Style(look.Surface).OnHoverChanged(over =>
+        {
+            _compactHovered = over;
+            UpdateCompactOpen();
+        });
     }
 
     private void OnBoundValueChanged(Shown shown)
@@ -773,36 +773,6 @@ public sealed partial class NumberBoxNode : Layout, ISemanticBehaviour
                 return true;
             default:
                 return false;
-        }
-    }
-
-    private sealed class CompactHoverProbe : Node
-    {
-        private readonly NumberBoxNode _owner;
-        private readonly Node _popupRoot;
-
-        public CompactHoverProbe(NumberBoxNode owner, Node popupRoot)
-        {
-            _owner = owner;
-            _popupRoot = popupRoot;
-            MarkAsFragment();
-        }
-
-        /// <inheritdoc/>
-        protected override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding) => default;
-
-        /// <inheritdoc/>
-        protected override void OnStateSourceChanged()
-        {
-            _owner._compactHovered = _popupRoot.IsHovered;
-            _owner.UpdateCompactOpen();
-        }
-
-        /// <inheritdoc/>
-        protected override void OnUnmount()
-        {
-            _owner._compactHovered = false;
-            _owner.UpdateCompactOpen();
         }
     }
 

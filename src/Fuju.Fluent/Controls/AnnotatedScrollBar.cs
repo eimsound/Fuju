@@ -454,11 +454,13 @@ public sealed class AnnotatedScrollBarNode : Layout, ISemanticBehaviour
             .Focusable(true)
             .OnScroll(OnWheel)
             .OnPointerMoved(OnPointerHover)
+            .OnHoverChanged(over =>
+            {
+                if (!over)
+                    EndHover(); // The preview goes with the pointer.
+            })
             .OnControlKeyDown(OnKey);
         SemanticBehaviour = this;
-        var probe = new HoverProbe(this);
-        probe.InteractionStateFrom(this);
-        AddChild(probe);
 
         Effect.Start(SyncLabels);
         Binding<float>.Start(this, scrollOffset, static (n, v) => ((AnnotatedScrollBarNode)n).OnOffsetChanged(v));
@@ -676,12 +678,6 @@ public sealed class AnnotatedScrollBarNode : Layout, ISemanticBehaviour
         InvalidateLayout();
     }
 
-    private void OnHoverStateChanged()
-    {
-        if (GetInteraction() is not { IsHovered: true })
-            EndHover();
-    }
-
     private void ComputeThumbGeometry(float height, float offset, out float thumbY, out float thumbLength)
     {
         float max = MathF.Max(0f, _cachedMaxOffset);
@@ -890,22 +886,6 @@ public sealed class AnnotatedScrollBarNode : Layout, ISemanticBehaviour
             default:
                 return false;
         }
-    }
-
-    // Told when the bar's hover state changes: the preview goes with the pointer.
-    private sealed class HoverProbe : Node
-    {
-        private readonly AnnotatedScrollBarNode _owner;
-
-        public HoverProbe(AnnotatedScrollBarNode owner)
-        {
-            _owner = owner;
-            MarkAsFragment();
-        }
-
-        protected override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding) => default;
-
-        protected override void OnStateSourceChanged() => _owner.OnHoverStateChanged();
     }
 
     private readonly struct SortEntry(AnnotatedScrollBarLabel label, int index) : IComparable<SortEntry>
