@@ -610,4 +610,21 @@ public sealed class GridViewOptionTests
             Assert.AreEqual("1 2 0 3 4", Order(), "right is back in right-to-left layout");
         }
     }
+
+    [TestMethod]
+    public void TabEntersAtTheSelectedTileAndLeavesFromAnyOther()
+    {
+        List<Photo> photos = Photos(4);
+        using Harness ui = Harness.Open(() => Column(
+            Button("Before", () => { }),
+            GridView(() => photos, p => p.Id, p => Text(p.Name), 100, 60, 10).Selects(() => 2, _ => { }).Grow(),
+            Button("After", () => { })).AlignItems(Align.Stretch), 320, 260);
+        string Focused() => Find<TextNode>(ui.Host.FocusedNode!).Content;
+        ui.Window.Press(NamedKey.Tab);
+        ui.Window.Press(NamedKey.Tab);
+        Assert.AreEqual("P2", Focused());
+        Tile(ui, "P0").Focus();
+        ui.Window.Press(NamedKey.Tab);
+        Assert.AreEqual("After", Focused(), "the grid is one stop");
+    }
 }

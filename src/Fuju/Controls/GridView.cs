@@ -201,7 +201,7 @@ public sealed partial class GridViewNode<T, TKey> : Layout
     private readonly List<GridViewTile> _mountedOrderBuffer = [];
     private readonly List<Node> _childrenBuffer = [];
 
-    private readonly Signal<bool> _focusInside = new(false);
+    private readonly FocusGroup _tabStop;
 
     private int _columnCount = 1;
     private int _sourceVersion;
@@ -242,6 +242,7 @@ public sealed partial class GridViewNode<T, TKey> : Layout
             _navigator.Selection.Bind(selectedKeys, setSelectedKeys);
 
         _ownerScope = Scope.Current;
+        _tabStop = new FocusGroup { Entry = TabEntry };
 
         _surface = new GridSurface(this);
         _scroll = UI.ScrollView(_surface, ScrollAxes.Vertical)
@@ -973,45 +974,37 @@ public sealed partial class GridViewNode<T, TKey> : Layout
         return new GridViewTile(this, item, itemKey, index, _template);
     }
 
-    private bool IsTabEntry(GridViewTile tile)
+    /// <summary>The tile <c>Tab</c> enters the grid at: the current one, else the first selected one in view, else the first in view.</summary>
+    private GridViewTile? TabEntry()
     {
-        if (Get(ref _sourceVersion) < 0 || _items.Count == 0)
-            return false;
-
-        int entryIndex = ResolveTabEntryIndex();
-        return tile.Index == entryIndex;
-    }
-
-    private int ResolveTabEntryIndex()
-    {
-        if (CurrentIndex is >= 0 and int current && CanEnter(_keys[current]))
-            return current;
+        if (_items.Count == 0)
+            return null;
+        if (CurrentIndex is >= 0 and int current && Enterable(current) is { } entry)
+            return entry;
 
         int firstVisible = Math.Clamp(_firstVisible, 0, _items.Count - 1);
         int lastVisible = Math.Clamp(_lastVisible, firstVisible, _items.Count - 1);
-
         for (int i = firstVisible; i <= lastVisible; i++)
         {
-            if (_navigator.Selection.Contains(_keys[i]) && CanEnter(_keys[i]))
-                return i;
+            if (_navigator.Selection.Contains(_keys[i]) && Enterable(i) is { } selected)
+                return selected;
         }
 
-        if (CanEnter(_keys[firstVisible]))
-            return firstVisible;
-
-        int fallback = int.MaxValue;
+        GridViewTile? first = Enterable(firstVisible);
+        if (first is not null)
+            return first;
         foreach (GridViewTile tile in _tiles.Values)
         {
-            if (tile.IndexUntracked < fallback && tile.IsEnabled)
-                fallback = tile.IndexUntracked;
+            if (tile.IsEnabled && (first is null || tile.IndexUntracked < first.IndexUntracked))
+                first = tile;
         }
 
-        return fallback == int.MaxValue ? 0 : fallback;
+        return first;
     }
 
     private int CurrentIndex => _navigator.CurrentUntracked is (true, var key) && _indexByKey.TryGetValue(key, out int index) ? index : -1;
 
-    private bool CanEnter(TKey key) => _tiles.TryGetValue(key, out GridViewTile? tile) && tile.IsEnabled;
+    private GridViewTile? Enterable(int index) => _tiles.TryGetValue(_keys[index], out GridViewTile? tile) && tile.IsEnabled ? tile : null;
 
     private void OnTileFocusChanged(GridViewTile tile, bool focused)
     {
@@ -1021,16 +1014,13 @@ public sealed partial class GridViewNode<T, TKey> : Layout
         }
 
         tile.TellContent(focused);
-        _focusInside.Value = focused || IsFocusInsideTiles();
     }
 
     private bool IsFocusInsideTiles()
     {
-        if (Host?.FocusedNode is not { } focused)
-            return false;
-        foreach (GridViewTile tile in _tiles.Values)
+        for (Node? node = Host?.FocusedNode; node is not null && node != this; node = node.Parent)
         {
-            if (tile.IsAncestorOrSelf(focused))
+            if (node is GridViewTile tile && tile.Owner == this)
                 return true;
         }
 
@@ -1104,7 +1094,7 @@ public sealed partial class GridViewNode<T, TKey> : Layout
         public override void Reveal(int index)
         {
             grid.ScrollToItem(grid._keys[index]);
-            if ((grid.IsFocused || Reactive.Untracked(() => grid._focusInside.Value)) && grid.EnsureTileMounted(index) is { IsMounted: true } tile)
+            if ((grid.IsFocused || grid.IsFocusInsideTiles()) && grid.EnsureTileMounted(index) is { IsMounted: true } tile)
                 tile.Focus();
         }
 
@@ -1420,8 +1410,8 @@ public sealed partial class GridViewNode<T, TKey> : Layout
 
                 this.Style(() => _owner.StyleOf(Item, _owner.IsKeySelected(Key)))
                     .Focusable(true)
-                    .TabStop(() => !_owner._focusInside.Value && _owner.IsTabEntry(this))
                     .OnFocusChanged(focused => _owner.OnTileFocusChanged(this, focused));
+                _owner._tabStop.Add(this);
             }
             finally
             {

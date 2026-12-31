@@ -66,6 +66,12 @@ public sealed class FocusGroup
     public bool IgnoresShift { get; init; }
 
     /// <summary>
+    /// The item <c>Tab</c> enters at, for a control that moves among its items itself: the group then takes no keys, and has
+    /// focus also while a node inside an item does.
+    /// </summary>
+    internal Func<Node?>? Entry { get; init; }
+
+    /// <summary>
     /// Adds an item: <paramref name="member"/>, a node that takes focus (clickable, selectable or <c>.Focusable()</c>), gets
     /// the group's <c>Tab</c> stop and keys.
     /// </summary>
@@ -90,7 +96,8 @@ public sealed class FocusGroup
         _members.Add(entry);
         NodeInput.Of(member).TabStopRule = entry;
         member.OnFocusChanged(entry.OnFocusChanged);
-        NodeInput.AddBehaviorKeyDown(member, HandleKey);
+        if (Entry is null)
+            NodeInput.AddBehaviorKeyDown(member, HandleKey);
         return member;
     }
 
@@ -209,6 +216,8 @@ public sealed class FocusGroup
     /// <summary>Whether <c>Tab</c> enters the item's section at it.</summary>
     private bool IsEntry(Member member)
     {
+        if (Entry is { } entry)
+            return member.Node == entry();
         Member? current = null, first = null, last = null;
         bool hasCurrent = false;
         for (int i = 0; i < _members.Count; i++)
@@ -307,8 +316,12 @@ public sealed class FocusGroup
         {
             get
             {
-                if (Node.WindowHost?.FocusedNode?.InteractionState?.Input?.TabStopRule is Member focused && focused.Group == Group && focused.Section == Section)
-                    return false;
+                for (Node? n = Node.WindowHost?.FocusedNode; n is not null; n = Group.Entry is null ? null : n.Parent)
+                {
+                    if (n.InteractionState?.Input?.TabStopRule is Member focused && focused.Group == Group && focused.Section == Section)
+                        return false;
+                }
+
                 return Reactive.Untracked(() => Group.IsEntry(this));
             }
         }
