@@ -6,8 +6,8 @@ using Fuju.Apple.MacOS;
 namespace Fuju.Apple.Tests.Support;
 
 /// <summary>
-/// Keeps the test process out of the sight of the person at the machine, whatever a test opens: AppKit does what it is
-/// asked, and none of it shows.
+/// Keeps the test process out of the sight of the person at the machine, whatever a test opens, and out of their
+/// preferences, whatever a test remembers: AppKit does what it is asked, and none of it shows or stays.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -21,6 +21,12 @@ namespace Fuju.Apple.Tests.Support;
 /// Cmd+Tab); the policy it is given reads back as given and is recorded in <see cref="ActivationPolicies"/>.
 /// <b>Status items</b> exist with their button and are not visible. <b>Focus</b>: no window activates the application.
 /// </para>
+/// <para>
+/// <b>User defaults</b>: the standard user defaults, which the settings, the remembered frames and AppKit itself write
+/// to, are kept in a file in a temporary directory of the run's own. Taking the values out of the person's
+/// <c>~/Library/Preferences</c> again would not do: the preferences daemon writes the file some time after the change,
+/// also after the process has deleted it and exited.
+/// </para>
 /// </remarks>
 internal static unsafe partial class Unseen
 {
@@ -33,7 +39,8 @@ internal static unsafe partial class Unseen
 
     private static readonly ConcurrentDictionary<nint, double> s_alphas = new();
     private static long s_policy = Accessory;
-    private static int s_statusItems;
+    private static string? s_defaultsDirectory;
+    private static nint s_defaults;
 
     private static delegate* unmanaged<nint, nint, CGRect, nuint, nuint, byte, nint> s_initWindow;
     private static delegate* unmanaged<nint, nint, double, void> s_setAlpha;
@@ -49,6 +56,7 @@ internal static unsafe partial class Unseen
     /// <summary>Replaces the methods; on the main thread, before anything creates the application object or a window.</summary>
     public static void Install()
     {
+        ReplaceDefaults();
         AppKit.EnsureLoaded();
         MacApplication.OpensWindowsInactive = true;
 
@@ -67,33 +75,37 @@ internal static unsafe partial class Unseen
             (delegate* unmanaged<nint, nint, double, nint>)&StatusItem);
     }
 
-    /// <summary>
-    /// Removes what hiding the status items wrote to the user defaults: AppKit remembers which items are not visible.
-    /// On the main thread, after the last test.
-    /// </summary>
-    public static void Uninstall(UserDefaultsDomain domain)
+    /// <summary>Deletes the run's user defaults; after the last test.</summary>
+    public static void Uninstall()
     {
-        using (ObjC.AutoreleasePool())
-        {
-            nint defaults = Msg.Id(ObjC.Class("NSUserDefaults"u8), ObjC.Sel("standardUserDefaults"u8));
-            for (int i = 0; i < s_statusItems; i++)
-            {
-                nint key = Foundation.NewString("NSStatusItem VisibleCC Item-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture));
-                Msg.Void(defaults, ObjC.Sel("removeObjectForKey:"u8), key);
-                ObjC.Release(key);
-            }
-        }
+        if (s_defaultsDirectory is not null)
+            Directory.Delete(s_defaultsDirectory, recursive: true);
+    }
 
-        domain.Dispose();
+    /// <summary>Makes the standard user defaults a domain named by an absolute path, which is the path of its file.</summary>
+    private static void ReplaceDefaults()
+    {
+        s_defaultsDirectory = Directory.CreateTempSubdirectory("fuju-tests-defaults-").FullName;
+        nint cls = ObjC.Class("NSUserDefaults"u8);
+        nint path = Foundation.NewString(Path.Combine(s_defaultsDirectory, "defaults"));
+        s_defaults = Msg.Id(Msg.Id(cls, Foundation.Sel.Alloc), ObjC.Sel("initWithSuiteName:"u8), path);
+        ObjC.Release(path);
+        if (s_defaults == 0)
+            throw new InvalidOperationException("No user defaults in " + s_defaultsDirectory + ".");
+        // A class method is an instance method of the class's class.
+        Replace(ObjC.object_getClass(cls), "standardUserDefaults"u8, (delegate* unmanaged<nint, nint, nint>)&StandardUserDefaults);
     }
 
     private static void* Replace(nint cls, ReadOnlySpan<byte> selector, void* implementation)
     {
         nint method = ObjC.class_getInstanceMethod(cls, ObjC.Sel(selector));
         if (method == 0)
-            throw new InvalidOperationException("AppKit has no method " + System.Text.Encoding.UTF8.GetString(selector) + ".");
+            throw new InvalidOperationException("The system has no method " + System.Text.Encoding.UTF8.GetString(selector) + ".");
         return method_setImplementation(method, implementation);
     }
+
+    [UnmanagedCallersOnly]
+    private static nint StandardUserDefaults(nint self, nint cmd) => s_defaults;
 
     [UnmanagedCallersOnly]
     private static nint InitWindow(nint self, nint cmd, CGRect content, nuint style, nuint backing, byte defer)
@@ -138,7 +150,6 @@ internal static unsafe partial class Unseen
     {
         nint item = s_statusItem(self, cmd, length);
         Msg.Void(item, SelSetVisible, (byte)0);
-        s_statusItems++;
         return item;
     }
 }

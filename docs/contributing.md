@@ -162,8 +162,9 @@ Before adding a test, name a change elsewhere in Fuju that would break the behav
 test would catch it. When a feature goes away, remove its tests. CI fails if any test is skipped.
 
 Running the tests shows nothing to the person at the machine: no window on a visible screen, no focus taken, no entry
-in the Dock, the taskbar or the switcher, no tray icon, sound or notification, and no process left. Each platform's
-tests ensure it once, in their support code, for every test.
+in the Dock, the taskbar or the switcher, no tray icon, sound or notification, and no process left. It also leaves
+the person's machine as it was: their clipboard, preferences and home directory. Each platform's tests ensure it once,
+in their support code, for every test.
 
 The tests use MSTest. CI publishes each test project as a Native AOT executable and runs it once: the core's tests
 (`tests/Fuju.Tests`) on x64, under a German locale, and on arm64, a platform's tests on its system, the others on
@@ -181,7 +182,8 @@ dotnet publish samples/Gallery/Gallery -c Release -r osx-arm64
 ```
 
 `tests/Fuju.Apple.Tests` opens real windows, panels and status items, and none of them is seen: `Support/Unseen.cs`
-replaces the AppKit methods that would show them before the first test runs, for whatever a test opens.
+replaces the AppKit methods that would show them before the first test runs, for whatever a test opens. The user
+defaults it writes to are a file of the run's own.
 
 `tests/Fuju.Native.Tests` needs `native/out/aarch64-apple-darwin`; `tests/Fuju.Docs.Tests` is described under "The
 documentation examples".

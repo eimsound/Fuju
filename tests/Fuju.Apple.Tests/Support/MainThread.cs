@@ -10,7 +10,7 @@ namespace Fuju.Apple.Tests.Support;
 /// <see cref="Program.Main"/> runs the test platform on a worker thread and keeps the main thread in
 /// its CFRunLoop, which services the main dispatch queue. <see cref="Invoke"/> queues work there and
 /// waits for it. A test may call <c>ApplePlatform.Run</c> inside that work: the nested AppKit loop runs
-/// on the main thread until it is told to quit. Nothing a test opens there is seen (<see cref="Unseen"/>).
+/// on the main thread until it is told to quit. Nothing a test opens there is seen, or remembered after the run (<see cref="Unseen"/>).
 /// </remarks>
 internal static unsafe partial class MainThread
 {
@@ -28,7 +28,6 @@ internal static unsafe partial class MainThread
     /// <summary>Runs <paramref name="tests"/> on a worker thread while the main thread services its run loop.</summary>
     internal static int Run(Func<Task<int>> tests)
     {
-        UserDefaultsDomain domain = UserDefaultsDomain.Track();
         Unseen.Install();
         int exitCode = 1;
         Exception? failure = null;
@@ -58,7 +57,7 @@ internal static unsafe partial class MainThread
             CFRunLoopRunInMode(defaultMode, 0.25, 0);
 
         worker.Join();
-        Unseen.Uninstall(domain);
+        Unseen.Uninstall();
         if (failure is not null)
             throw new InvalidOperationException("The test platform failed.", failure);
         return exitCode;

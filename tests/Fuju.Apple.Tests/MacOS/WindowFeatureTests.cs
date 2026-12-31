@@ -23,8 +23,6 @@ public sealed unsafe class WindowFeatureTests
     private static readonly nint SelIsKindOfClass = ObjC.Sel("isKindOfClass:"u8);
     private static readonly nint SelIsZoomed = ObjC.Sel("isZoomed"u8);
     private static readonly nint SelStyleMask = ObjC.Sel("styleMask"u8);
-    private static readonly nint SelStandardUserDefaults = ObjC.Sel("standardUserDefaults"u8);
-    private static readonly nint SelRemoveObjectForKey = ObjC.Sel("removeObjectForKey:"u8);
 
     private sealed class Events : IWindowEvents
     {
@@ -64,17 +62,6 @@ public sealed unsafe class WindowFeatureTests
             using (ObjC.AutoreleasePool())
                 body(platform);
         }, TestTimeout);
-    }
-
-    private static void Forget(string key)
-    {
-        nint defaults = Msg.Id(ObjC.Class("NSUserDefaults"u8), SelStandardUserDefaults);
-        foreach (string name in new[] { "NSWindow Frame " + key, "Fuju Window State " + key })
-        {
-            nint text = Foundation.NewString(name);
-            Msg.Void(defaults, SelRemoveObjectForKey, text);
-            ObjC.Release(text);
-        }
     }
 
     [TestMethod]
@@ -142,28 +129,20 @@ public sealed unsafe class WindowFeatureTests
         string key = "FujuTest " + Guid.NewGuid().ToString("N");
         Point reopened = default;
         Size reopenedSize = default;
-        using var domain = UserDefaultsDomain.Track();
-        try
+        OnMainThread(platform =>
         {
-            OnMainThread(platform =>
-            {
-                MacWindow first = (MacWindow)platform.CreateWindow(new WindowOptions("Remember", new Size(220, 140)) { ShowInactive = true, PlacementKey = key }, new Events());
-                first.SetContentSize(new Size(260, 150));
-                first.SetPosition(new Point(70, 80));
-                first.Close();
-                first.Dispose();
+            MacWindow first = (MacWindow)platform.CreateWindow(new WindowOptions("Remember", new Size(220, 140)) { ShowInactive = true, PlacementKey = key }, new Events());
+            first.SetContentSize(new Size(260, 150));
+            first.SetPosition(new Point(70, 80));
+            first.Close();
+            first.Dispose();
 
-                MacWindow second = (MacWindow)platform.CreateWindow(new WindowOptions("Remember", new Size(220, 140)) { ShowInactive = true, PlacementKey = key }, new Events());
-                reopened = second.Position;
-                reopenedSize = second.Size;
-                second.Close();
-                second.Dispose();
-            });
-        }
-        finally
-        {
-            MainThread.Invoke(() => Forget(key), TestTimeout);
-        }
+            MacWindow second = (MacWindow)platform.CreateWindow(new WindowOptions("Remember", new Size(220, 140)) { ShowInactive = true, PlacementKey = key }, new Events());
+            reopened = second.Position;
+            reopenedSize = second.Size;
+            second.Close();
+            second.Dispose();
+        });
 
         Assert.AreEqual(new Point(70, 80), reopened);
         Assert.AreEqual(new Size(260, 150), reopenedSize);
