@@ -41,9 +41,8 @@ internal sealed partial class SinkPaintTarget : PaintTarget
     internal override bool ReadsText => true;
 
     /// <summary>Paints a tree into the sink. A window's overlays, if any, are painted after the tree, as its last siblings.</summary>
-    internal void Paint(Node root, WindowLayers? layers, Size size, float scale, Color clear, bool reuse)
+    internal void Paint(PaintContext context, Node root, WindowLayers? layers, Size size, float scale, Color clear, bool reuse)
     {
-        PaintContext context = Context;
         Scale = scale;
         _x = _y = 0;
         _ix = _iy = 0;
@@ -240,8 +239,6 @@ internal sealed partial class SinkPaintTarget : PaintTarget
 
     internal override void DrawImage(Bitmap bitmap, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest)
     {
-        if (tint.A <= 0)
-            return;
         ObjectDisposedException.ThrowIf(bitmap.IsDisposed, bitmap);
         Rect clippedSource = source.Intersect(new Rect(0, 0, bitmap.Width, bitmap.Height));
         if (clippedSource.IsEmpty)
@@ -260,15 +257,6 @@ internal sealed partial class SinkPaintTarget : PaintTarget
 
     /// <summary>A path where it is in the node being painted.</summary>
     private PaintPath Placed(in PaintPath path) => path with { Origin = new Point(path.Origin.X + _ix, path.Origin.Y + _iy) };
-
-    /// <summary>Runs the recording's delegate under the transform: the sink receives its commands.</summary>
-    internal override void DrawRecording(PaintRecording recording, in AffineTransform transform)
-    {
-        PaintContext context = Context;
-        TransformState saved = context.PushTransform(in transform);
-        recording.Paint(context);
-        context.PopTransform(in saved);
-    }
 
     internal override void PlaceTextField(Platform.IPlatformNativeTextField field, Rect bounds) =>
         _sink.PlaceTextField(field, bounds.Offset(_ix, _iy));

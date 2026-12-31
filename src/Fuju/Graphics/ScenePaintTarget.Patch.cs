@@ -111,7 +111,7 @@ internal sealed partial class ScenePaintTarget
         // Most nodes are entered as they were the time before, one after another under one parent: the fingerprint of all
         // but the position, computed for the first, holds, and theirs, beside what replaying reads, says nothing changed.
         // Only the frame is written.
-        PaintEnvironment? environment = Environment;
+        PaintEnvironment? environment = _environment;
         if (environment is not null && !_patching && _epoch == _keyEpoch && environment.Version == _keyEnvironment &&
             record.EntryFrame != 0 && record.EntryKey == unchecked(_contextKey + (PaintEntry.Pair(position.X, position.Y) * PaintEntry.PositionFactor)))
         {
@@ -125,7 +125,7 @@ internal sealed partial class ScenePaintTarget
     /// <summary>What <see cref="NoteEntry"/> does when the entry may have changed, or while a patch is painted.</summary>
     private void NoteChangedEntry(Node node, ref PaintRecord record, Point position)
     {
-        PaintEnvironment? environment = Environment;
+        PaintEnvironment? environment = _environment;
         if (environment is null)
             return;
         if (_patching)
@@ -213,16 +213,18 @@ internal sealed partial class ScenePaintTarget
     /// Makes the next frame by patching <paramref name="scene"/>, the last one painted, in place (see above), with what changed
     /// reported to <paramref name="damage"/>. False if it cannot: then nothing was changed, and the caller paints a full frame.
     /// </summary>
+    /// <param name="context">What the nodes paint through, whose target this is.</param>
     /// <param name="root">The window's root.</param>
     /// <param name="layers">The window's overlays, if any.</param>
     /// <param name="scene">The last scene this target painted, finished.</param>
     /// <param name="scratch">A scene to paint the candidates into.</param>
     /// <param name="scale">The scale, which must be the last frame's.</param>
     /// <param name="damage">Where the rectangles that changed go.</param>
-    internal bool TryPatch(Node root, WindowLayers? layers, Scene scene, Scene scratch, float scale, PatchDamage damage)
+    internal bool TryPatch(PaintContext context, Node root, WindowLayers? layers, Scene scene, Scene scratch, float scale, PatchDamage damage)
     {
-        if (Environment is null || !ReferenceEquals(scene, _lastScene) || scale != _lastScale || Surface != _lastSurface ||
-            Environment.ReducesTransparency != _lastReducesTransparency || _lastFrameVersion == 0)
+        _environment = context.Environment;
+        if (_environment is null || !ReferenceEquals(scene, _lastScene) || scale != _lastScale || Surface != _lastSurface ||
+            _environment.ReducesTransparency != _lastReducesTransparency || _lastFrameVersion == 0)
             return RefusePatch("not the last scene, scale or surface");
 
         PatchRefusal = null;
@@ -275,7 +277,7 @@ internal sealed partial class ScenePaintTarget
             {
                 int failed = -1;
                 _patchTransform = false;
-                patched = PaintCandidates(scratch) && (!_patchTransform || RefusePatch("a shown transform")) && Patch(scene, scratch, damage, out failed);
+                patched = PaintCandidates(context, scratch) && (!_patchTransform || RefusePatch("a shown transform")) && Patch(scene, scratch, damage, out failed);
                 if (patched || failed < 0 || escalations == MaxEscalations || !ReferenceEquals(PatchRefusal, Scene.AnotherSummary) ||
                     !Escalate(failed, scene))
                 {
@@ -304,7 +306,7 @@ internal sealed partial class ScenePaintTarget
     }
 
     /// <summary>Paints every candidate into the scratch scene, from its entry; false if one's range came out otherwise than its old one.</summary>
-    private bool PaintCandidates(Scene scratch)
+    private bool PaintCandidates(PaintContext context, Scene scratch)
     {
         for (int c = 0; c < _candidateCount; c++)
         {
@@ -337,7 +339,7 @@ internal sealed partial class ScenePaintTarget
                 _clip = new ClipState { Bounds = e.Clip, Index = scratch.PushClip(clip, clip) };
             }
 
-            Environment!.Restore(new PaintEnvironment.Saved(node.EntryTheme!, e.Foreground, e.HasForeground, e.DisabledDepth, e.ReducesTransparency));
+            _environment!.Restore(new PaintEnvironment.Saved(node.EntryTheme!, e.Foreground, e.HasForeground, e.DisabledDepth, e.ReducesTransparency));
 
             // The parent's frame, as it was when it painted the node: where its range is in the last scene, and its origin.
             int from = scratch.OpCount;
@@ -358,7 +360,7 @@ internal sealed partial class ScenePaintTarget
             candidate.From = from;
             candidate.EntryClip = _clip.Index;
             candidate.Undo = _undoCount;
-            node.PaintTree(Context);
+            node.PaintTree(context);
             candidate.Count = scratch.OpCount - from;
             candidate.Deferred = false;
             if (_undoCount <= candidate.Undo || !ReferenceEquals(_undo[candidate.Undo].Node, node))

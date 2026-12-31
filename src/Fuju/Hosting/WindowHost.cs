@@ -1408,10 +1408,9 @@ public sealed partial class WindowHost : IWindowEvents
             bool sinkReuse = !_repaintAll;
             _repaintAll = false;
             _paintEnvironment.Reset(PaintTheme, ReducesTransparency);
-            _paint!.SetReducesTransparency(ReducesTransparency);
             WindowExtensions? sinkExt = _extensions;
             sinkExt?.OnBeforePaint();
-            _sinkTarget!.Paint(_root!, sinkExt?.ActiveLayers, _size, _scale, ClearColor(sinkExt), sinkReuse);
+            _sinkTarget!.Paint(_paint!, _root!, sinkExt?.ActiveLayers, _size, _scale, ClearColor(sinkExt), sinkReuse);
             RenderedFrames++;
             return;
         }
@@ -1433,7 +1432,6 @@ public sealed partial class WindowHost : IWindowEvents
         bool reuse = !_repaintAll;
         _repaintAll = false;
         _paintEnvironment.Reset(PaintTheme, ReducesTransparency);
-        _paint!.SetReducesTransparency(ReducesTransparency);
         WindowExtensions? ext = _extensions;
         ext?.OnBeforePaint();
         ScenePaintTarget target = state.Target;
@@ -1441,7 +1439,7 @@ public sealed partial class WindowHost : IWindowEvents
 
         // A frame that changes a few nodes writes what they paint now over what they painted in the last scene, in place;
         // anything else builds a new scene, replaying what did not change.
-        if (reuse && PatchesFrames && target.TryPatch(_root!, ext?.ActiveLayers, state.Scene, state.PatchScene, _scale, state.PatchDamage))
+        if (reuse && PatchesFrames && target.TryPatch(_paint!, _root!, ext?.ActiveLayers, state.Scene, state.PatchScene, _scale, state.PatchDamage))
         {
             ext?.OnAfterPaint();
             Color clearColor = ClearColor(ext);
@@ -1455,7 +1453,7 @@ public sealed partial class WindowHost : IWindowEvents
         Scene scene = state.NextScene;
         scene.Clear();
         _paintEnvironment.Reset(PaintTheme, ReducesTransparency);
-        target.Paint(_root!, ext?.ActiveLayers, scene, state.Scene, _scale, reuse);
+        target.Paint(_paint!, _root!, ext?.ActiveLayers, scene, state.Scene, _scale, reuse);
         scene.Finish();
         ext?.OnAfterPaint(); // Before the frame is presented, so that the material moves with it.
         Present(state, scene, ClearColor(ext));

@@ -55,12 +55,11 @@ public sealed class PaintContext
     private PathBuilder? _borderPath;
     private bool _reducesTransparency;
 
-    /// <summary>Creates a context that paints into <paramref name="target"/>, which serves this context alone.</summary>
+    /// <summary>Creates a context that paints into <paramref name="target"/>.</summary>
     internal PaintContext(PaintTarget target)
     {
         ArgumentNullException.ThrowIfNull(target);
         _target = target;
-        target.Attach(this);
     }
 
     /// <summary>What this context paints into.</summary>
@@ -422,7 +421,8 @@ public sealed class PaintContext
     public void DrawImage(Bitmap bitmap, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest = false)
     {
         ArgumentNullException.ThrowIfNull(bitmap);
-        _target.DrawImage(bitmap, source, bounds, cornerRadii, tint, nearest);
+        if (tint.A > 0)
+            _target.DrawImage(bitmap, source, bounds, cornerRadii, tint, nearest);
     }
 
     /// <summary>Draws an external zero-copy GPU texture scaled into a rectangle, optionally rounded, translucent and turned.</summary>
@@ -437,7 +437,8 @@ public sealed class PaintContext
         ImageOrientation orientation = ImageOrientation.Normal)
     {
         ArgumentNullException.ThrowIfNull(texture);
-        _target.DrawExternalTexture(texture, bounds, cornerRadii, opacity, nearest, orientation);
+        if (texture.TryGetDrawable(out _, out int width, out int height))
+            DrawExternalTexture(texture, new Rect(0, 0, width, height), bounds, cornerRadii, new Color(1, 1, 1, Math.Clamp(opacity, 0f, 1f)), nearest, orientation);
     }
 
     /// <summary>Draws part of an external zero-copy GPU texture into a rectangle, tinted, optionally rounded and turned.</summary>
@@ -456,7 +457,8 @@ public sealed class PaintContext
         ImageOrientation orientation = ImageOrientation.Normal)
     {
         ArgumentNullException.ThrowIfNull(texture);
-        _target.DrawExternalTexture(texture, source, bounds, cornerRadii, tint, nearest, orientation);
+        if (tint.A > 0 && source.Width > 0 && source.Height > 0)
+            _target.DrawExternalTexture(texture, source, bounds, cornerRadii, tint, nearest, orientation);
     }
 
     /// <summary>Draws the last frame written to a video texture, scaled into a rectangle, optionally rounded, translucent and turned.</summary>
@@ -489,7 +491,8 @@ public sealed class PaintContext
         ImageOrientation orientation = ImageOrientation.Normal)
     {
         ArgumentNullException.ThrowIfNull(texture);
-        _target.DrawVideoTexture(texture, source, bounds, cornerRadii, tint, orientation);
+        if (tint.A > 0 && source.Width > 0 && source.Height > 0)
+            _target.DrawVideoTexture(texture, source, bounds, cornerRadii, tint, orientation);
     }
 
     /// <summary>Fills a path with one colour, under the path's <see cref="VectorPath.FillRule"/>.</summary>
@@ -1258,7 +1261,13 @@ public sealed class PaintContext
         bool layer = opacity < 1;
         if (layer)
             PushLayer(opacity);
-        _target.DrawRecording(recording, in transform);
+        if (!_target.TryDrawRecording(this, recording, in transform))
+        {
+            TransformState saved = PushTransform(in transform);
+            recording.Paint(this);
+            PopTransform(in saved);
+        }
+
         if (layer)
             PopLayer();
     }

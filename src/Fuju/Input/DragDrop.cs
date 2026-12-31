@@ -891,7 +891,7 @@ internal static class DragImageRenderer
         try
         {
             Inherit(node, environment, host.Theme, host.ReducesTransparency);
-            target.PaintDetached(node, scene, host.Scene, scale);
+            target.PaintDetached(context, node, scene, host.Scene, scale);
         }
         finally
         {

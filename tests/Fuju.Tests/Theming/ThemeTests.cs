@@ -348,7 +348,7 @@ public sealed class ThemeTests
 
         // Retained paint entry key rejects patching directly if ReducesTransparency flips without a full repaint.
         ui.Host.PaintEnvironment.Reset(ui.Host.Theme, reducesTransparency: false);
-        Assert.IsFalse(ui.Host.SceneTarget!.TryPatch(ui.Root, null, ui.Scene, new Fuju.Graphics.Scene(), ui.Host.Scale, new Fuju.Graphics.PatchDamage()));
+        Assert.IsFalse(ui.Host.SceneTarget!.TryPatch(ui.Host.PaintContext!, ui.Root, null, ui.Scene, new Fuju.Graphics.Scene(), ui.Host.Scale, new Fuju.Graphics.PatchDamage()));
     }
 
     private sealed class TransparencyProbeNode(Color translucent, Color solid) : Node

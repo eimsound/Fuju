@@ -104,9 +104,8 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         _renderer = renderer;
     }
 
-    private PaintEnvironment? Environment => Context.Environment;
-
-    private bool ReducesTransparency => Context.ReducesTransparency;
+    // What nodes inherit in the frame painted last or now, from the context it is painted through.
+    private PaintEnvironment? _environment;
 
     internal override bool Supports(EffectShader shader) => _renderer?.SupportsEffect(shader) ?? false;
 
@@ -115,10 +114,11 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     /// <summary>
     /// Paints a tree into a scene, which must be open. With <paramref name="reuse"/>, nodes that need no
     /// paint replay their ranges from <paramref name="previous"/>, which must be the scene this target
-    /// painted last, at the same scale. A window's overlays, if any, are painted after the tree, as its last siblings.
+    /// painted last, at the same scale. The nodes paint through <paramref name="context"/>, whose target this is. A window's overlays, if any, are painted after the tree, as its last siblings.
     /// </summary>
-    internal void Paint(Node root, WindowLayers? layers, Scene scene, Scene? previous, float scale, bool reuse)
+    internal void Paint(PaintContext context, Node root, WindowLayers? layers, Scene scene, Scene? previous, float scale, bool reuse)
     {
+        _environment = context.Environment;
         _scene = scene;
         Scale = scale;
         _x = _y = 0;
@@ -135,7 +135,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         PaintedNodes = ReplayedNodes = ReplayedOps = DroppedNodes = PatchedNodes = 0;
         _stamp++;
 
-        bool reducesTransparency = ReducesTransparency;
+        bool reducesTransparency = context.ReducesTransparency;
         bool valid = reuse && previous is not null && ReferenceEquals(previous, _lastScene) && scale == _lastScale &&
             reducesTransparency == _lastReducesTransparency && _lastFrameVersion != 0;
         _surfaceChanged = valid && Surface != _lastSurface;
@@ -154,8 +154,8 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         _lastScene = null;
         try
         {
-            root.PaintTree(Context);
-            layers?.Paint(Context);
+            root.PaintTree(context);
+            layers?.Paint(context);
         }
         finally
         {
@@ -329,7 +329,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
 
     internal override void DrawImage(Bitmap bitmap, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest)
     {
-        if (tint.A > 0 && TryGetSlot(bitmap, ref source, out TextureId texture))
+        if (TryGetSlot(bitmap, ref source, out TextureId texture))
             DrawTexture(texture, source, bounds, cornerRadii, tint, nearest);
     }
 
@@ -351,15 +351,13 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     /// <param name="source">The part of the texture to draw, in texels.</param>
     /// <param name="bounds">Where to draw it, relative to the painting node.</param>
     /// <param name="cornerRadii">The corner radii of <paramref name="bounds"/>.</param>
-    /// <param name="tint">Multiplies every texel; white draws the texture as it is, and its alpha is the opacity.</param>
+    /// <param name="tint">Multiplies every texel, and shows; white draws the texture as it is, and its alpha is the opacity.</param>
     /// <param name="nearest">Whether to sample the nearest texel instead of filtering.</param>
     /// <param name="orientation">How the source is turned or mirrored to fill the bounds.</param>
     /// <param name="alpha">What the texture's fourth channel holds.</param>
-    internal void DrawTexture(TextureId texture, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest,
+    private void DrawTexture(TextureId texture, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest,
         ImageOrientation orientation = ImageOrientation.Normal, TextureAlpha alpha = TextureAlpha.Premultiplied)
     {
-        if (tint.A <= 0)
-            return;
         Rect snapped = SnapRect(bounds);
         _scene.Add(new PolySprite
         {
@@ -375,42 +373,18 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         });
     }
 
-    internal override void DrawExternalTexture(ExternalTexture texture, Rect bounds, CornerRadii cornerRadii, float opacity, bool nearest,
-        ImageOrientation orientation)
-    {
-        if (!texture.TryGetDrawable(out _, out int width, out int height))
-            return;
-
-        DrawExternalTexture(
-            texture,
-            new Rect(0, 0, width, height),
-            bounds,
-            cornerRadii,
-            new Color(1, 1, 1, Math.Clamp(opacity, 0f, 1f)),
-            nearest,
-            orientation);
-    }
-
     internal override void DrawExternalTexture(ExternalTexture texture, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest,
         ImageOrientation orientation)
     {
-        if (tint.A <= 0)
-            return;
-        if (!texture.TryGetDrawable(out TextureId textureId, out _, out _))
-            return;
-        if (source.Width <= 0 || source.Height <= 0)
-            return;
-
-        DrawTexture(textureId, source, bounds, cornerRadii, tint, nearest, orientation, texture.SampledAlpha);
+        if (texture.TryGetDrawable(out TextureId textureId, out _, out _))
+            DrawTexture(textureId, source, bounds, cornerRadii, tint, nearest, orientation, texture.SampledAlpha);
     }
 
     internal override void DrawVideoTexture(VideoTexture texture, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint,
         ImageOrientation orientation)
     {
-        if (tint.A <= 0 || source.Width <= 0 || source.Height <= 0 || !texture.TryGetDrawable(out TextureId textureId))
-            return;
-
-        DrawTexture(textureId, source, bounds, cornerRadii, tint, nearest: false, orientation, TextureAlpha.Opaque);
+        if (texture.TryGetDrawable(out TextureId textureId))
+            DrawTexture(textureId, source, bounds, cornerRadii, tint, nearest: false, orientation, TextureAlpha.Opaque);
     }
 
     internal override void EnsureStroker()

@@ -16,7 +16,7 @@ internal sealed partial class ScenePaintTarget
     /// replays nothing it should not. <paramref name="windowScene"/> is the window's last scene; the glyph atlas keeps
     /// every glyph it uses, as it does for the window's own frames.
     /// </remarks>
-    internal void PaintDetached(Node node, Scene scene, Scene? windowScene, float scale)
+    internal void PaintDetached(PaintContext context, Node node, Scene scene, Scene? windowScene, float scale)
     {
         if (_versions < DetachedVersions)
             _versions = DetachedVersions;
@@ -25,7 +25,7 @@ internal sealed partial class ScenePaintTarget
         node.SetPosition(default);
         try
         {
-            Paint(node, null, scene, windowScene, scale, reuse: false);
+            Paint(context, node, null, scene, windowScene, scale, reuse: false);
         }
         finally
         {

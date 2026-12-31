@@ -2,16 +2,11 @@ namespace Fuju.Graphics;
 
 internal sealed partial class ScenePaintTarget
 {
-    /// <summary>Copies what the recording kept instead of running it (see <see cref="PaintRecording"/>).</summary>
-    internal override void DrawRecording(PaintRecording recording, in AffineTransform transform)
-    {
-        DrawRecordedScene(recording, in transform);
-    }
-
     /// <summary>The largest factor over the device scale a recording is recorded at.</summary>
     private const float MaxRecordingOctave = 16; // Ours: bounds the glyph and path sizes a zoomed recording rasterises.
 
-    private void DrawRecordedScene(PaintRecording recording, in AffineTransform transform)
+    /// <summary>Copies what the recording kept instead of running it (see <see cref="PaintRecording"/>).</summary>
+    internal override bool TryDrawRecording(PaintContext context, PaintRecording recording, in AffineTransform transform)
     {
         float s = Scale * _k;
 
@@ -21,11 +16,11 @@ internal sealed partial class ScenePaintTarget
         float octave = sigma <= 1 ? 1 : MathF.Min(MaxRecordingOctave, MathF.Pow(2, MathF.Ceiling(MathF.Log2(sigma) - 0.001f)));
         float wanted = s * octave;
         if (!IsRecorded(recording) || recording.Scale < wanted * 0.999f || recording.Scale > wanted * 4.001f)
-            Record(recording, wanted);
+            Record(context, recording, wanted);
         Scene source = recording.Scene!;
         int count = source.OpCount;
         if (count == 0)
-            return;
+            return true;
 
         // The recording's coordinates are device pixels from its own origin; here they sit at the node's whole-pixel origin
         // (Replay moves them by it) and are mapped about the node's origin O: R(y) = O + L (y - O) + shift (TransformRecord).
@@ -46,6 +41,7 @@ internal sealed partial class ScenePaintTarget
         _scene.EndSpace();
         if (mapped)
             PopReplayedTransform();
+        return true;
     }
 
     private bool IsRecorded(PaintRecording r) =>
@@ -53,7 +49,7 @@ internal sealed partial class ScenePaintTarget
         (_atlas is null || r.AtlasEpoch == _atlas.Epoch) && (_images is null || r.ImageEpoch == _images.Epoch);
 
     /// <summary>Runs a recording's delegate into the recording's own scene, at device scale <paramref name="s"/>.</summary>
-    private void Record(PaintRecording r, float s)
+    private void Record(PaintContext context, PaintRecording r, float s)
     {
         Scene scene = r.Scene ??= new Scene();
         r.Count = -1;
@@ -83,7 +79,7 @@ internal sealed partial class ScenePaintTarget
         try
         {
             scene.BeginSpace(replayed: false);
-            r.Paint(Context);
+            r.Paint(context);
             if (_clipDepth != clipDepth || _layerDepth != 0)
                 throw new InvalidOperationException("A recording's paint calls must close the clips and layers they open.");
             scene.EndSpace();

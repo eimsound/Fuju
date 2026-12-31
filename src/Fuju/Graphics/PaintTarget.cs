@@ -52,17 +52,6 @@ internal abstract class PaintTarget
     private protected int _clipDepth;
     private protected int _layerDepth;
 
-    /// <summary>The context that paints into this target.</summary>
-    internal PaintContext Context { get; private set; } = null!;
-
-    /// <summary>Binds the target to the one context that paints into it.</summary>
-    internal void Attach(PaintContext context)
-    {
-        if (Context is not null)
-            throw new InvalidOperationException("A paint target serves one paint context.");
-        Context = context;
-    }
-
     /// <summary>Device pixels per logical pixel in the frame being painted.</summary>
     internal float Scale { get; private protected set; } = 1;
 
@@ -243,14 +232,8 @@ internal abstract class PaintTarget
     {
     }
 
-    /// <summary>Draws part of a bitmap scaled to a rectangle, multiplied by a tint.</summary>
+    /// <summary>Draws part of a bitmap scaled to a rectangle, multiplied by a tint that shows.</summary>
     internal abstract void DrawImage(Bitmap bitmap, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest);
-
-    /// <summary>Draws the whole of an external texture; a target without such textures draws nothing.</summary>
-    internal virtual void DrawExternalTexture(ExternalTexture texture, Rect bounds, CornerRadii cornerRadii, float opacity, bool nearest,
-        ImageOrientation orientation)
-    {
-    }
 
     /// <summary>Draws part of an external texture; a target without such textures draws nothing.</summary>
     internal virtual void DrawExternalTexture(ExternalTexture texture, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest,
@@ -290,8 +273,12 @@ internal abstract class PaintTarget
     /// </summary>
     internal virtual bool TryDrawColorPath(in PaintPath path, ColorPath colors, float alpha) => false;
 
-    /// <summary>Draws a recording where <paramref name="transform"/>, which can be undone, maps it.</summary>
-    internal abstract void DrawRecording(PaintRecording recording, in AffineTransform transform);
+    /// <summary>
+    /// Draws a recording where <paramref name="transform"/>, which can be undone, maps it, from what the target keeps of it,
+    /// recorded through <paramref name="context"/> when it keeps nothing that serves. Not taken, the recording's delegate paints
+    /// under the transform.
+    /// </summary>
+    internal virtual bool TryDrawRecording(PaintContext context, PaintRecording recording, in AffineTransform transform) => false;
 
     /// <summary>Places a native text field in the paint order; a target that shows none does nothing.</summary>
     internal virtual void PlaceTextField(Platform.IPlatformNativeTextField field, Rect bounds)
