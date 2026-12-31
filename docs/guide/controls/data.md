@@ -401,6 +401,12 @@ cheaper to know than its children. `.OnReorder(e => ...)` enables drag-and-drop 
 it, and near an end scrolls; a dragged selection is in `Items` and `ItemsTargetIndex`, as in a list view.
 `.ItemContainer(...)`, `.ItemEnabled(...)` and `.ItemPresenter(...)` are the list view's.
 
+In `SelectionMode.Toggle` the check boxes go with those under them, as in WinUI: checking an item checks everything under
+it, it is checked once all of its children are, and it shows a dash while only some are. Since the tree reads the children
+of expanded items only, a key in `SelectedKeys` stands for everything under its item: children read later are checked with
+it, and unchecking one replaces the parent's key by those of the other children. `.CascadeSelection(false)` has each item
+selected on its own.
+
 ### Children loaded asynchronously
 
 Pass a function that returns a task instead of the children, and they are loaded the first time an item is expanded:
@@ -469,7 +475,7 @@ placeholder row (`HierarchyEntry.IsPlaceholder`) under an item whose children ar
 The table, the grid view, the list view and the tree select by key. `.Selects(mode)` sets how many items can be selected, the control keeping the
 selection; `.Selects(mode, () => Selected, s => Selected = s)` binds it to an `IReadOnlySet<TKey>` in your state. Every
 change writes a new set, so an ordinary state property holds it. `SelectedKeys` reads it either way. For one item at most,
-the table, the grid view and the list view also bind its key alone, `null` for none:
+they all bind its key alone as well, `null` for none:
 `.Selects(() => Chosen, k => Chosen = k)`, with `Chosen` a `string?` for `string` keys and an `int?` for `int` keys.
 
 | `SelectionMode` | Behaviour |

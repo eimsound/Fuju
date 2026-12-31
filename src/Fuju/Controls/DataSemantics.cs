@@ -139,6 +139,15 @@ public sealed partial class TreeViewItemSemantics
     /// <summary>Whether the item is selected (SelectionItem.IsSelected); tracked.</summary>
     public bool IsSelected => _tree.IsSelected(_item);
 
+    /// <summary>
+    /// Whether the item is checked: <see langword="null"/> while only some of the items under it are (ToggleState.Indeterminate,
+    /// <c>aria-checked="mixed"</c>); tracked. Only while <see cref="IsCheckable"/>.
+    /// </summary>
+    public bool? IsChecked => _tree.IsPartiallySelected(_item) ? null : _tree.IsSelected(_item);
+
+    /// <summary>Whether the item has a check box that goes with those under it; tracked.</summary>
+    public bool IsCheckable => _tree.SelectionModeUntyped == SelectionMode.Toggle && _tree.ShowsCheckBoxes && _tree.CascadesSelection;
+
     /// <summary>Whether the tree selects items at all (its selection mode is not <see cref="SelectionMode.None"/>).</summary>
     internal bool IsSelectable => _tree.SelectionModeUntyped != SelectionMode.None;
 

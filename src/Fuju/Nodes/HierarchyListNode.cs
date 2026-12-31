@@ -175,6 +175,19 @@ public sealed class HierarchyListNode<T, TKey> : ListNode
     /// <summary>The selection of the items, once they have one: a dragged item takes it along.</summary>
     internal ItemSelection<TKey>? ItemSelection { get; set; }
 
+    private HierarchyCascade<T, TKey>? _cascade;
+
+    /// <summary>Tells a cascade of the children read so far, and from now on of those read.</summary>
+    internal void Follow(HierarchyCascade<T, TKey> cascade)
+    {
+        _cascade = cascade;
+        foreach (KeyValuePair<TKey, ItemState> state in _states)
+        {
+            if (state.Value.Children is { } children)
+                cascade.Learn(state.Key, children);
+        }
+    }
+
     private ItemDrag<T>? _drag;
 
     /// <summary>The drags of the items; asking for it makes the rows drag sources.</summary>
@@ -612,7 +625,9 @@ public sealed class HierarchyListNode<T, TKey> : ListNode
             if (state.Loading != cancel || list._scope is { IsDisposed: true })
                 return;
             state.Loading = null;
-            state.Children = [.. loaded];
+            List<T> children = [.. loaded];
+            state.Children = children;
+            list._cascade?.Learn(list._key(item), children);
             list.OnLoaded(item);
         }
     }
@@ -635,6 +650,7 @@ public sealed class HierarchyListNode<T, TKey> : ListNode
             list._rootItems.Clear();
             foreach (T root in list._roots())
                 list._rootItems.Add(root);
+            list._cascade?.LearnRoots(list._rootItems);
             if (list._isExpanded is not null)
             {
                 foreach (T root in list._rootItems)
@@ -681,6 +697,7 @@ public sealed class HierarchyListNode<T, TKey> : ListNode
             }
 
             state.Children = children;
+            list._cascade?.Learn(list._key(item), children);
             if (_quiet || list._building)
                 return;
             int index = list.IndexOf(list._key(item));

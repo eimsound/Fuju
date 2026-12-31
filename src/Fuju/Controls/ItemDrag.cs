@@ -80,18 +80,30 @@ internal static class ItemDrag
         Func<int, bool>? takes = null, List<int>? indices = null)
         where TKey : notnull
     {
-        if (selection is null || Reactive.Untracked(() => selection.AllowsMultiple ? selection.Keys : null) is not { Count: > 1 } keys || !keys.Contains(key))
+        if (selection is null || Reactive.Untracked(() => Several(selection, key)) is not { } isSelected)
             return [item];
-        var items = new List<T>(keys.Count);
+        var items = new List<T>();
         for (int i = 0; i < count; i++)
         {
-            if (!keys.Contains(keyAt(i)) || (takes is not null && !takes(i)))
+            if (!isSelected(keyAt(i)) || (takes is not null && !takes(i)))
                 continue;
             items.Add(itemAt(i));
             indices?.Add(i);
         }
 
         return items;
+    }
+
+    /// <summary>Whether each item is selected, if one item is and others may be with it.</summary>
+    internal static Func<TKey, bool>? Several<TKey>(ItemSelection<TKey> selection, TKey key)
+        where TKey : notnull
+    {
+        if (!selection.AllowsMultiple || !selection.Contains(key))
+            return null;
+        if (selection.Cascades)
+            return k => Reactive.Untracked(() => selection.Contains(k)); // One key may stand for several items.
+        IReadOnlySet<TKey> keys = selection.Keys;
+        return keys.Count > 1 ? keys.Contains : null;
     }
 
     /// <summary>Fills in every item a reorder moves, and where they go once they are all taken out.</summary>

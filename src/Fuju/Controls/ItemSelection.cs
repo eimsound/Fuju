@@ -100,8 +100,20 @@ public sealed class ItemSelection<TKey>
     /// <summary>The selected keys; tracked.</summary>
     public IReadOnlySet<TKey> Keys => _get() ?? s_empty;
 
-    /// <summary>Whether a key is selected; tracked.</summary>
-    public bool Contains(TKey key) => Keys.Contains(key);
+    /// <summary>
+    /// Whether an item is selected; tracked. In a tree whose check boxes go with those under them, also when the key that
+    /// says so is that of an item above it, or those of every item under it.
+    /// </summary>
+    public bool Contains(TKey key) => Cascades ? Cascade!.StateOf(key, Keys) == true : Keys.Contains(key);
+
+    /// <summary>Whether only some of the items under one are selected; tracked. Never, but in a tree whose check boxes go with those under them.</summary>
+    internal bool ContainsSome(TKey key) => Cascades && Cascade!.StateOf(key, Keys) is null;
+
+    /// <summary>How selecting an item of a hierarchy reaches the ones above and below it, in <see cref="SelectionMode.Toggle"/>.</summary>
+    internal SelectionCascade<TKey>? Cascade { get; set; }
+
+    /// <summary>Whether <see cref="Cascade"/> is in effect; tracked.</summary>
+    internal bool Cascades => Cascade is not null && Mode == SelectionMode.Toggle && Cascade.IsOn;
 
     private IReadOnlySet<TKey> Current => Reactive.Untracked(_get) ?? s_empty;
 
@@ -112,6 +124,15 @@ public sealed class ItemSelection<TKey>
             return;
         SetAnchor(key);
         IReadOnlySet<TKey> current = Current;
+        if (Cascades)
+        {
+            var with = new HashSet<TKey>();
+            Cascade!.Select(with, [key]);
+            if (!current.SetEquals(with))
+                _set(with);
+            return;
+        }
+
         if (current.Count == 1 && current.Contains(key))
             return;
         _set(new HashSet<TKey> { key });
@@ -124,7 +145,16 @@ public sealed class ItemSelection<TKey>
             return;
         SetAnchor(key);
         IReadOnlySet<TKey> current = Current;
-        if (current.Contains(key))
+        if (Cascades)
+        {
+            var next = new HashSet<TKey>(current);
+            if (Cascade!.StateOf(key, current) == true)
+                Cascade.Deselect(next, key);
+            else
+                Cascade.Select(next, [key]); // One that is partly selected too, as WinUI does.
+            _set(next);
+        }
+        else if (current.Contains(key))
         {
             var next = new HashSet<TKey>(current);
             next.Remove(key);
@@ -172,12 +202,7 @@ public sealed class ItemSelection<TKey>
         int from = Math.Min(anchor, index);
         int to = Math.Min(Math.Max(anchor, index), count - 1);
         var next = add ? new HashSet<TKey>(Current) : new HashSet<TKey>(to - from + 1);
-        for (int i = from; i <= to; i++)
-        {
-            if (canSelect is null || canSelect(i))
-                next.Add(keyAt(i));
-        }
-
+        Add(next, from, to, keyAt, canSelect);
         _set(next);
     }
 
@@ -190,13 +215,25 @@ public sealed class ItemSelection<TKey>
         if (!AllowsMultiple)
             return;
         var next = new HashSet<TKey>(count);
-        for (int i = 0; i < count; i++)
+        Add(next, 0, count - 1, keyAt, canSelect);
+        _set(next);
+    }
+
+    private void Add(HashSet<TKey> next, int from, int to, Func<int, TKey> keyAt, Func<int, bool>? canSelect)
+    {
+        List<TKey>? added = Cascades ? [] : null;
+        for (int i = from; i <= to; i++)
         {
-            if (canSelect is null || canSelect(i))
+            if (canSelect is not null && !canSelect(i))
+                continue;
+            if (added is not null)
+                added.Add(keyAt(i));
+            else
                 next.Add(keyAt(i));
         }
 
-        _set(next);
+        if (added is not null)
+            Cascade!.Select(next, added);
     }
 
     /// <summary>Deselects everything.</summary>

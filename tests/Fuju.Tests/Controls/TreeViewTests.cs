@@ -49,6 +49,59 @@ public sealed class TreeViewTests
         Finish(ui);
     }
 
+    /// <summary>The visible rows with their check boxes: x for checked, - for partly.</summary>
+    private static string Checks(TreeViewNode<Folder, string> tree) =>
+        string.Join(" ", Enumerable.Range(0, tree.Rows.Count).Select(i => tree.Rows[i].Item.Name + (tree.IsPartiallySelected(tree.Rows[i].Item) ? "-" : tree.IsSelected(tree.Rows[i].Item) ? "x" : "")));
+
+    [TestMethod]
+    public void CheckBoxesGoWithThoseUnderAndAboveThem()
+    {
+        var (ui, tree) = Open(Sample());
+        using (ui)
+        {
+            tree.SelectionKind = SelectionMode.Toggle;
+            Finish(ui);
+            void ClickRow(string name)
+            {
+                ui.Window.Click(RowOf(tree, name));
+                Finish(ui);
+            }
+
+            ClickRow("Documents");
+            CollectionAssert.AreEquivalent(new[] { "Documents" }, tree.SelectedKeys.ToArray(), "what is under it has not been read");
+            tree.Rows.SetExpanded(tree.Rows[0].Item, true);
+            Finish(ui);
+            Assert.AreEqual("Documentsx Lettersx Invoicesx Music Pictures", Checks(tree), "children read under a checked item are checked");
+
+            ClickRow("Invoices");
+            Assert.AreEqual("Documents- Lettersx Invoices Music Pictures", Checks(tree));
+            CollectionAssert.AreEquivalent(new[] { "Letters" }, tree.SelectedKeys.ToArray());
+            Assert.IsTrue(Find<IconNode>(RowOf(tree, "Documents"), i => i.IconPath == Glyphs.Dash).IsVisible);
+            Assert.AreEqual(true, ui.FindAccessible(Fuju.Accessibility.SemanticRole.TreeItem, "Documents").IsMixed);
+
+            tree.Rows.SetExpanded(tree.Rows[0].Item, false);
+            Finish(ui);
+            Assert.AreEqual("Documents- Music Pictures", Checks(tree), "still, with its children out of view");
+            ClickRow("Documents");
+            Assert.AreEqual("Documentsx Music Pictures", Checks(tree), "one partly checked is checked");
+            CollectionAssert.AreEquivalent(new[] { "Documents", "Letters", "Invoices" }, tree.SelectedKeys.ToArray());
+            ClickRow("Documents");
+            Assert.IsEmpty(tree.SelectedKeys);
+
+            tree.Rows.SetExpanded(tree.Rows[0].Item, true);
+            tree.Rows.SetExpanded(tree.Rows[1].Item, true);
+            Finish(ui);
+            ClickRow("Draft");
+            Assert.AreEqual("Documents- Lettersx Draftx Invoices Music Pictures", Checks(tree), "checked once all of its children are");
+
+            tree.CascadesSelection = false;
+            Finish(ui);
+            ClickRow("Letters");
+            ClickRow("Documents");
+            Assert.AreEqual("Documentsx Letters Draftx Invoices Music Pictures", Checks(tree), "each on its own");
+        }
+    }
+
     [TestMethod]
     public void TheArrowsMoveExpandAndCollapseAsWinUIDefines()
     {

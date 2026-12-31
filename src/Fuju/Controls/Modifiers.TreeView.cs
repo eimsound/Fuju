@@ -160,6 +160,26 @@ public static partial class Modifiers
     }
 
     /// <summary>
+    /// Sets whether an item goes with those under it in <see cref="SelectionMode.Toggle"/>; it does by default, as in WinUI.
+    /// Checking an item checks everything under it, an item is checked once all of its children are, and it shows a dash
+    /// while only some are.
+    /// </summary>
+    /// <param name="tree">The tree.</param>
+    /// <param name="cascades">Whether it does; <see langword="false"/> for items that are each selected on their own.</param>
+    /// <remarks>
+    /// The tree reads the children of expanded items only, so a selected key stands for everything under its item:
+    /// children read later are selected with it. Taking one out replaces the key by those of the item's other children. A
+    /// disabled item goes with the one above it.
+    /// </remarks>
+    [Modifier]
+    public static TreeViewNode<T, TKey> CascadeSelection<T, TKey>(this TreeViewNode<T, TKey> tree, bool cascades)
+        where TKey : notnull
+    {
+        tree.CascadesSelection = cascades;
+        return tree;
+    }
+
+    /// <summary>
     /// Sets what stands under an item while its children load, in place of the design's loading indicator, where the
     /// children's content will be.
     /// </summary>

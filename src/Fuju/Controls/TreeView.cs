@@ -91,6 +91,7 @@ public abstract class TreeViewNode : Node, IItemHost
 
     private ListPresenter? _presenter;
     private bool _showsCheckBoxes = true;
+    private bool _cascadesSelection = true;
 
     private protected TreeViewNode()
     {
@@ -118,7 +119,20 @@ public abstract class TreeViewNode : Node, IItemHost
         set => Set(ref _showsCheckBoxes, value);
     }
 
+    /// <summary>
+    /// Whether an item goes with those under it while a click adds or removes one (<see cref="SelectionMode.Toggle"/>):
+    /// selecting it selects them, it is selected once they all are, and it is partly selected while only some are. WinUI's
+    /// tree does so in its <c>Multiple</c> mode, and this one does by default.
+    /// </summary>
+    public bool CascadesSelection
+    {
+        get => Get(ref _cascadesSelection);
+        set => Set(ref _cascadesSelection, value);
+    }
+
     internal abstract bool IsSelected(object item);
+
+    internal abstract bool IsPartiallySelected(object item);
 
     internal abstract bool ShowsFocus(object item);
 
@@ -144,6 +158,8 @@ public abstract class TreeViewNode : Node, IItemHost
     internal abstract (int Position, int Size) PositionInSet(object item);
 
     bool IItemHost.IsSelected(object item) => IsSelected(item);
+
+    bool IItemHost.IsPartiallySelected(object item) => IsPartiallySelected(item);
 
     bool IItemHost.ShowsFocus(object item) => ShowsFocus(item);
 
@@ -185,6 +201,7 @@ public sealed partial class TreeViewNode<T, TKey> : TreeViewNode
         Interaction.Semantics = new TreeViewSemantics(this);
         _navigator.Attach(this, _source);
         _list.ItemSelection = _navigator.Selection;
+        _navigator.Selection.Cascade = new HierarchyCascade<T, TKey>(_list, () => CascadesSelection);
     }
 
     internal override ListNode Body => _list;
@@ -213,7 +230,11 @@ public sealed partial class TreeViewNode<T, TKey> : TreeViewNode
         set => _navigator.Selection.Mode = value;
     }
 
-    /// <summary>The selected items' keys; tracked.</summary>
+    /// <summary>
+    /// The selected items' keys; tracked. While <see cref="TreeViewNode.CascadesSelection"/> is in effect, a key stands for everything
+    /// under its item: what the user selects adds the keys of the items under it that the tree has read, and children read
+    /// later are selected without a key of their own.
+    /// </summary>
     public IReadOnlySet<TKey> SelectedKeys => _navigator.Selection.Keys;
 
     /// <summary>The current item's key, if there is one; tracked.</summary>
@@ -278,6 +299,8 @@ public sealed partial class TreeViewNode<T, TKey> : TreeViewNode
     }
 
     internal override bool IsSelected(object item) => _navigator.IsSelected(_key((T)item));
+
+    internal override bool IsPartiallySelected(object item) => _navigator.Selection.ContainsSome(_key((T)item));
 
     internal override bool ShowsFocus(object item) => _navigator.ShowsFocus(_key((T)item));
 

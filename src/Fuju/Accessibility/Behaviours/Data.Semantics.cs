@@ -115,6 +115,8 @@ public sealed partial class TreeViewItemSemantics : ISemanticBehaviour
         semantics.Role(SemanticRole.TreeItem).Level(Level).PositionInSet(position, size).Busy(IsLoading).Actions(SemanticActions.Click);
         if (IsSelectable)
             semantics.Selected(IsSelected);
+        if (IsCheckable)
+            semantics.Toggled(IsChecked);
         if (CanExpand)
         {
             bool expanded = IsExpanded;

@@ -413,8 +413,7 @@ internal sealed class TreeReorderController<T, TKey> : IAnimator
     /// </summary>
     private void SetItems(TreeViewReorderEventArgs<T> args)
     {
-        if (_list.ItemSelection is not { AllowsMultiple: true } selection ||
-            Reactive.Untracked(() => selection.Keys) is not { Count: > 1 } keys || !keys.Contains(_list.KeyOf(args.Item)))
+        if (_list.ItemSelection is not { } selection || Reactive.Untracked(() => ItemDrag.Several(selection, _list.KeyOf(args.Item))) is not { } isSelected)
         {
             args.SetItems([args.Item], args.TargetIndex);
             return;
@@ -428,7 +427,7 @@ internal sealed class TreeReorderController<T, TKey> : IAnimator
         if (sameParent && args.Position != TreeViewDropPosition.Into && insertion >= args.SourceIndex)
             insertion++;
 
-        var items = new List<T>(keys.Count);
+        var items = new List<T>();
         int target = insertion;
         for (int i = 0; i < _list.Count;)
         {
@@ -436,7 +435,7 @@ internal sealed class TreeReorderController<T, TKey> : IAnimator
             int end = i + 1;
             while (end < _list.Count && _list[end].Depth > entry.Depth)
                 end++;
-            if (entry.IsPlaceholder || !keys.Contains(_list.KeyAt(i)) || (parent >= i && parent < end) || (_canDrag is not null && !_canDrag(entry.Item)))
+            if (entry.IsPlaceholder || !isSelected(_list.KeyAt(i)) || (parent >= i && parent < end) || (_canDrag is not null && !_canDrag(entry.Item)))
             {
                 i++;
                 continue;

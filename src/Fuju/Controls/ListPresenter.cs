@@ -13,6 +13,8 @@ internal interface IItemHost
 {
     bool IsSelected(object item);
 
+    bool IsPartiallySelected(object item) => false;
+
     bool ShowsFocus(object item);
 
     bool ShowsCheckBox { get; }
@@ -49,6 +51,12 @@ public class ListItemContext
 
     /// <summary>Whether the item is selected; tracked.</summary>
     public bool IsSelected => _host.IsSelected(Item);
+
+    /// <summary>
+    /// Whether only some of the items under it are selected, for a tree whose check boxes go with those under them
+    /// (<c>.CascadeSelection(...)</c>); <see cref="IsSelected"/> is false then. Tracked.
+    /// </summary>
+    public bool IsPartiallySelected => _host.IsPartiallySelected(Item);
 
     /// <summary>Whether the item is the current one while the keyboard has the focus in the list; tracked.</summary>
     public bool ShowsFocus => _host.ShowsFocus(Item);
@@ -145,16 +153,18 @@ public class ListPresenter
         return new TreeChevron(() => item.IsExpanded, () => item.CanExpand, item.ToggleExpanded);
     }
 
-    /// <summary>The check box of a row, where <see cref="ListItemContext.ShowsCheckBox"/>: a picture of the item's selected state, since the whole row is clicked.</summary>
+    /// <summary>The check box of a row, where <see cref="ListItemContext.ShowsCheckBox"/>: a picture of the item's selected state (a check mark, or a dash where only some of the items under it are selected), since the whole row is clicked.</summary>
     /// <param name="item">The row.</param>
     public virtual Node CheckBox(ListItemContext item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        return UI.Stack(UI.Icon(Glyphs.Checkmark).Width(12).Height(12).Visible(() => item.IsSelected))
+        return UI.Stack(
+                UI.Icon(Glyphs.Checkmark).Width(12).Height(12).Visible(() => item.IsSelected),
+                UI.Icon(Glyphs.Dash).Width(12).Height(12).Visible(() => item.IsPartiallySelected))
             .AlignItems(Align.Center)
             .Width(ListBackplate.CheckBoxSize)
             .Height(ListBackplate.CheckBoxSize)
-            .Style(() => item.IsSelected ? ListViewStyles.CheckBoxChecked : ListViewStyles.CheckBox)
+            .Style(() => item.IsSelected || item.IsPartiallySelected ? ListViewStyles.CheckBoxChecked : ListViewStyles.CheckBox)
             .InteractionStateFrom(item.Container)
             .AccessibilityHidden();
     }
