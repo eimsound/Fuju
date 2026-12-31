@@ -186,17 +186,18 @@ public sealed partial class SplitPanelNode : Layout
 }
 
 /// <summary>The grip that resizes a pane; see <see cref="UI.SplitGrip"/>.</summary>
-public sealed partial class SplitGripNode : Node
+public partial class SplitGripNode : Node
 {
     /// <summary>How much room the grip takes along its axis.</summary>
     internal const float Thickness = 9;
 
-    private readonly Func<float> _size;
-    private readonly Action<float> _resize;
+    private readonly Func<float>? _size;
+    private readonly Action<float>? _resize;
     private readonly Func<float>? _minimum;
     private readonly Func<float>? _maximum;
     private readonly bool _vertical;
     private bool _showsLine = true;
+    private bool _moved; // Whether the drag in progress has gone anywhere.
     private float _dragStart;
 
     internal SplitGripNode(Func<float> size, Action<float> resize, Orientation orientation, Func<float>? minimum, Func<float>? maximum, bool resizesEnd)
@@ -212,6 +213,15 @@ public sealed partial class SplitGripNode : Node
             .Draggable(OnDrag, axis: orientation);
         NodeInput.Of(this).Focusability = Focusability.Focusable;
         NodeInput.AddBehaviorKeyDown(this, OnKey);
+    }
+
+    /// <summary>
+    /// Creates a grip across the page that keeps its size itself (<see cref="CurrentSize"/>, <see cref="Write"/>) and is
+    /// for a pointer only: it follows from the press on, has no look of its own, takes no focus and is not told of.
+    /// </summary>
+    private protected SplitGripNode()
+    {
+        this.Cursor(CursorShape.ResizeColumn).Draggable(OnDrag).AccessibilityHidden();
     }
 
     /// <summary>Whether the size is that of the pane after the grip, which grows as the grip moves towards the start.</summary>
@@ -231,13 +241,18 @@ public sealed partial class SplitGripNode : Node
         }
     }
 
-    private float CurrentSize => CheckableBehaviour.Untracked(_size);
+    /// <summary>The size now; not tracked.</summary>
+    private protected virtual float CurrentSize => CheckableBehaviour.Untracked(_size!);
+
+    /// <summary>Whether a drag is in progress.</summary>
+    private protected bool IsDragging { get; private set; }
 
     private float Minimum => _minimum is null ? 0 : CheckableBehaviour.Untracked(_minimum);
 
     private float Maximum => _maximum is null ? float.PositiveInfinity : CheckableBehaviour.Untracked(_maximum);
 
-    private void Write(float size) => _resize(MathF.Max(Minimum, MathF.Min(size, Maximum)));
+    /// <summary>Stores a size asked for.</summary>
+    private protected virtual void Write(float size) => _resize!(MathF.Max(Minimum, MathF.Min(size, Maximum)));
 
     /// <summary>Moves the grip along its axis: towards the end for a positive distance.</summary>
     private void Move(float from, float distance) => Write(from + (ResizesEnd ? -distance : distance));
@@ -261,9 +276,34 @@ public sealed partial class SplitGripNode : Node
     private void OnDrag(DragEventArgs e)
     {
         if (e.Phase == DragPhase.Started)
+        {
+            _moved = false;
             _dragStart = CurrentSize;
-        else if (e.Phase is DragPhase.Moved or DragPhase.Ended)
-            Move(_dragStart, _vertical ? e.Total.Y : IsRightToLeft ? -e.Total.X : e.Total.X);
+            IsDragging = OnDragStarted(e.ClickCount);
+            return;
+        }
+
+        if (!IsDragging)
+            return;
+        float distance = _vertical ? e.Total.Y : IsRightToLeft ? -e.Total.X : e.Total.X;
+        if (e.Phase != DragPhase.Cancelled && (_moved || distance != 0)) // A press without a drag leaves the size.
+        {
+            _moved = true;
+            Move(_dragStart, distance);
+        }
+
+        if (e.Phase == DragPhase.Moved)
+            return;
+        IsDragging = false;
+        OnDragEnded(_moved, e.Phase == DragPhase.Cancelled);
+    }
+
+    /// <summary>A drag begins, with the given press of a series. Returns whether the grip follows it.</summary>
+    private protected virtual bool OnDragStarted(int clickCount) => true;
+
+    /// <summary>The drag is over.</summary>
+    private protected virtual void OnDragEnded(bool moved, bool cancelled)
+    {
     }
 
     private void OnKey(KeyEventArgs e)

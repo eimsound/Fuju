@@ -53,7 +53,7 @@ internal sealed partial class TextFieldButton
         semantics.Role(SemanticRole.Button).Name(_pressed is null ? ControlStrings.Current.Delete : ControlStrings.Current.ShowPassword); // Source: Microsoft.UI.Xaml.Common.rc, UIA_TEXTBOX_DELETE and UIA_PASSWORDBOX_REVEAL.
 }
 
-public sealed partial class SplitGripNode
+public partial class SplitGripNode
 {
     // A splitter whose value is the size it changes in logical pixels; Increment and Decrement step as the arrows do.
     /// <inheritdoc/>
@@ -62,7 +62,7 @@ public sealed partial class SplitGripNode
     /// <inheritdoc/>
     protected internal override void DescribeSemantics(SemanticsBuilder semantics) =>
         semantics.Orientation(_vertical ? Orientation.Horizontal : Orientation.Vertical)
-            .Range(_size(), _minimum?.Invoke() ?? 0, _maximum?.Invoke() ?? double.NaN, SplitPanelNode.KeyboardStep)
+            .Range(_size?.Invoke() ?? CurrentSize, _minimum?.Invoke() ?? 0, _maximum?.Invoke() ?? double.NaN, SplitPanelNode.KeyboardStep)
             .Actions(SemanticActions.Increment | SemanticActions.Decrement);
 
     /// <inheritdoc/>

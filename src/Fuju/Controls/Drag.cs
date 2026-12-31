@@ -116,6 +116,9 @@ public sealed class DragEventArgs
     /// </summary>
     public Point Velocity { get; private set; }
 
+    /// <summary>Which press of a series this one is: 2 for that of a double click.</summary>
+    internal int ClickCount { get; set; } = 1;
+
     internal void Set(DragPhase phase, Point window, Point windowStart, Point startLocal, Point previous, Platform.PointerType pointerType,
         long ticks, Point velocity)
     {
@@ -226,7 +229,11 @@ internal sealed class DragBehaviour(
 
     void IPointerTracker.PointerPressed(Point position) => Press(position, Platform.PointerType.Mouse);
 
-    void IPointerTracker.PointerPressed(in Platform.PointerEvent pointerEvent) => Press(pointerEvent.Position, pointerEvent.PointerType);
+    void IPointerTracker.PointerPressed(in Platform.PointerEvent pointerEvent)
+    {
+        _args.ClickCount = pointerEvent.ClickCount;
+        Press(pointerEvent.Position, pointerEvent.PointerType);
+    }
 
     private void Press(Point position, Platform.PointerType pointerType)
     {

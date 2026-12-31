@@ -1283,15 +1283,11 @@ internal sealed class TableHeaderCell : TableCell
 /// at its end edge (<c>ResizeGripperSeparatorThickness</c> 0,0,1,0) shows only while it is pressed (the <c>Normal</c>,
 /// <c>PointerOver</c> and <c>Disabled</c> states clear the brush).
 /// </summary>
-internal sealed class ResizeGrip : Node, IPointerTracker
+internal sealed class ResizeGrip : SplitGripNode
 {
     internal const float Width = 8;
 
     private readonly TableViewNode _table;
-    private float _startX;
-    private float _startWidth;
-    private bool _dragging;
-    private bool _moved;
     private float _startUserWidth;
 
     /// <summary>The column's index among the shown ones.</summary>
@@ -1301,7 +1297,6 @@ internal sealed class ResizeGrip : Node, IPointerTracker
     {
         _table = table;
         Column = column;
-        this.Cursor(CursorShape.ResizeColumn);
 
         // The gripper lies over its header cell, as WinUI's lies inside it: a menu asked for here is the header's.
         this.OnContextRequested(e =>
@@ -1311,70 +1306,41 @@ internal sealed class ResizeGrip : Node, IPointerTracker
         });
     }
 
+    private protected override float CurrentSize => _table.ColumnLayout.WidthOf(Column);
+
+    private protected override void Write(float size) => _table.ResizeShown(Column, size);
+
     /// <inheritdoc/>
     protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding) => constraints.Min;
 
-    public bool TracksPointer => IsEffectivelyEnabled; // A disabled table does not resize.
-
-    public bool PreventsPan(PointerType pointer) => true;
-
-    public void PointerPressed(Point position)
+    private protected override bool OnDragStarted(int clickCount)
     {
-    }
-
-    public void PointerPressed(in PointerEvent pointerEvent)
-    {
-        if (pointerEvent.ClickCount == 2)
+        if (clickCount == 2)
         {
-            _dragging = false;
             _table.FitShown(Column, byUser: true);
-            return;
+            return false;
         }
 
-        _dragging = true;
-        _moved = false;
         _startUserWidth = _table.ColumnLayout.UserWidthOf(Column);
-        _startX = pointerEvent.Position.X;
-        _startWidth = _table.ColumnLayout.WidthOf(Column);
         InvalidateOwnPaint();
+        return true;
     }
 
-    public void PointerMoved(Point position)
+    private protected override void OnDragEnded(bool moved, bool cancelled)
     {
-        if (!_dragging)
+        InvalidateOwnPaint();
+        if (!moved)
             return;
-        float moved = position.X - _startX;
-        if (moved == 0 && !_moved)
-            return; // A press without a drag leaves the declared width.
-        _moved = true;
-        if (IsRightToLeft)
-            moved = -moved;
-        _table.ResizeShown(Column, _startWidth + moved);
-    }
-
-    public bool PointerReleased(Point position)
-    {
-        bool was = _dragging;
-        PointerMoved(position);
-        _dragging = false;
-        InvalidateOwnPaint();
-        if (was && _moved)
-            _table.OnResized(Column);
-        return was;
-    }
-
-    public void PointerCancelled()
-    {
-        if (_dragging && _moved)
+        if (cancelled)
             _table.ResizeShown(Column, _startUserWidth);
-        _dragging = false;
-        InvalidateOwnPaint();
+        else
+            _table.OnResized(Column);
     }
 
     /// <inheritdoc/>
     protected override void PaintContent(PaintContext context)
     {
-        if (_dragging)
+        if (IsDragging)
             _table.Look.PaintResizeLine(context, Host!.PaintEnvironment.Theme, new Rect(IsRightToLeft ? 0 : Size.Width - 1, 0, 1, Size.Height));
     }
 }

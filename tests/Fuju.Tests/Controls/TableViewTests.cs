@@ -183,6 +183,14 @@ public sealed class TableViewTests
             ui.Settle();
             Assert.AreEqual(TableViewColumn<Order>.DefaultMinimumWidth, table.ColumnWidth(0), "Not below the minimum.");
 
+            at = Window(All<ResizeGrip>(table).First(), 4, 10);
+            float before = table.ColumnWidth(0);
+            ui.Window.Events.OnPointer(new PointerEvent(PointerEventKind.Down, at, PointerButton.Primary) { ClickCount = 1 });
+            ui.Window.Move(at.X + 60, at.Y);
+            ui.Window.Events.OnPointer(new PointerEvent(PointerEventKind.Cancel, at, PointerButton.Primary));
+            ui.Settle();
+            Assert.AreEqual(before, table.ColumnWidth(0), "A drag that is cancelled changes nothing.");
+
             ClickAt(ui, Window(All<ResizeGrip>(table).First(), 4, 10), clicks: 2);
             Assert.AreEqual(73, table.ColumnWidth(0), "Fitted to the widest cell in view: \"Order 0\" and its padding, not " + table.ColumnWidth(0).ToString(CultureInfo.InvariantCulture));
         }
