@@ -11,9 +11,9 @@
 //
 // Clipping: every primitive references an entry of the scene's clip table. The entry's bounds are a
 // box in the target's pixels holding all it lets through; the vertex stage clamps the quad's geometry
-// to it, which makes rectangular clips free in the fragment stage. When the entry needs its shapes
-// (needs_shape: a rounded shape, a shape in a frame of its own, or a chain of entries) the fragment
-// stage multiplies in the coverage of each shape along the chain (clip_coverage).
+// to it, which makes rectangular clips on whole pixels free in the fragment stage. When the entry needs
+// its shapes (needs_shape: a rounded shape, a shape with an edge inside a pixel, one in a frame of its
+// own, or a chain of entries) the fragment stage multiplies in their coverage (clip_coverage).
 //
 // Transforms: the clip entry also carries the affine transform from the primitive's coordinates to the
 // target's. Under a positive uniform scale with an offset (is_scale_translate), every stage that reads
@@ -398,6 +398,13 @@ static bool in_box(float2 point, float4 box)
     return all(point >= box.xy) && all(point < box.xy + box.zw);
 }
 
+// Whether a rectangle's edges all lie between pixels, so that it covers each pixel wholly or not at all.
+static bool is_aligned(float4 r)
+{
+    float4 edges = float4(r.xy, r.xy + r.zw);
+    return all(floor(edges) == edges);
+}
+
 // Whether a scale and offset move by whole pixels only, so that a sprite still lands texel for texel.
 static bool keeps_texels(float4 t)
 {
@@ -475,10 +482,12 @@ static bool is_identity_frame(ClipRect clip)
     return all(clip.frame == float4(1.0, 0.0, 0.0, 1.0)) && all(clip.frame_offset.xy == float2(0.0));
 }
 
-// Whether an entry's shapes must be evaluated per pixel: a rounded shape, one in a frame of its own, or a chain.
+// Whether an entry's shapes must be evaluated per pixel: a rounded shape, one with an edge inside a pixel (its bounds are
+// whole pixels around it), one in a frame of its own, or a chain.
 static bool needs_shape(ClipRect clip)
 {
-    return clip.outer != 0u || any(clip.corner_radii != 0.0) || !is_identity_frame(clip);
+    return clip.outer != 0u || any(clip.corner_radii != 0.0) || !is_identity_frame(clip) ||
+        any(clip.shape != clip.bounds);
 }
 
 // Coverage of a pixel by one entry's shape, in the shape's frame.
@@ -492,7 +501,8 @@ static float shape_coverage(float2 point, ClipRect clip)
 }
 
 // Coverage of a pixel by an entry's shape and those of the entries it chains to, to the end of the chain: an entry's
-// outer is an earlier entry, so the walk ends within the table.
+// outer is an earlier entry, so the walk ends within the table. The least of them, so that edges that coincide, as those of
+// a clip around content that clips itself to the same rectangle do, cover a pixel as one edge does.
 static float clip_coverage(float2 point, device const ClipRect *clips, uint index, constant Uniforms &uniforms)
 {
     float coverage = 1.0;
@@ -501,7 +511,7 @@ static float clip_coverage(float2 point, device const ClipRect *clips, uint inde
         if (index == 0u || index >= uniforms.clip_count)
             break;
         ClipRect clip = clips[index];
-        coverage *= shape_coverage(point, clip);
+        coverage = min(coverage, shape_coverage(point, clip));
         index = clip.outer < index ? clip.outer : 0u;
     }
 
@@ -621,7 +631,7 @@ vertex QuadVaryings quad_vertex(
     float2 lo = quad.bounds.xy;
     float2 hi = quad.bounds.xy + quad.bounds.zw;
     bool shaped = any(quad.corner_radii != 0.0) || any(quad.border_widths != 0.0);
-    bool aligned = all(floor(float4(lo, hi)) == float4(lo, hi));
+    bool aligned = is_aligned(quad.bounds);
 
     // Edges that are rounded or fall inside a pixel need the pixels just outside them as well, for
     // their partial coverage.
@@ -1463,13 +1473,20 @@ vertex UnderlineVaryings underline_vertex(
     underline = map_underline(underline, scale_offset(clip));
     float2 lo = underline.bounds.xy;
     float2 hi = underline.bounds.xy + underline.bounds.zw;
+    // Edges inside a pixel need the pixels just outside them as well, for their partial coverage.
+    if (!is_aligned(underline.bounds))
+    {
+        lo -= 1.0;
+        hi += 1.0;
+    }
+
     out.position = to_clip_space(clamp_corner(vertex_id, lo, hi, clip.bounds), uniforms);
     out.general = 0u;
     out.local = float2(0.0);
     return out;
 }
 
-// A straight line fills its pixel-aligned bounds. A wavy line is the stroked sine
+// A line is cut at its bounds with anti-aliasing; a straight one fills them. A wavy line is the stroked sine
 // y = centre + amplitude sin(2 pi (x - bounds.x) / wavelength); the distance to the curve is
 // approximated by the vertical distance divided by the length of the gradient, sqrt(1 + y'^2), which is
 // exact at the crests and on the axis and within a few percent between.
@@ -1485,8 +1502,7 @@ fragment float4 underline_fragment(
     float alpha = underline.color.a;
     if (in.general != 0u)
     {
-        // Shaded in its own coordinates, in units of one target pixel across it, and cut at its bounds with
-        // anti-aliasing, which a quad not on the pixel grid needs.
+        // Shaded in its own coordinates, in units of one target pixel across it.
         ClipRect clip = clips[in.transform_clip];
         if (!in_box(window, clip.bounds))
             return float4(0.0);
@@ -1496,12 +1512,13 @@ fragment float4 underline_fragment(
         underline.amplitude /= w;
         underline.wavelength /= w;
         point = in.local / w;
-        alpha *= saturate(antialias_threshold - rounded_rect_sdf(point, underline.bounds, float4(0.0)));
     }
     else if (in.transform_clip != 0u)
     {
         underline = map_underline(underline, scale_offset(clips[in.transform_clip]));
     }
+
+    alpha *= saturate(antialias_threshold - rounded_rect_sdf(point, underline.bounds, float4(0.0)));
 
     if (underline.wavy != 0u)
     {
@@ -1561,6 +1578,13 @@ vertex PolySpriteVaryings poly_sprite_vertex(
     sprite = map_poly_sprite(sprite, scale_offset(clip));
     float2 lo = sprite.bounds.xy;
     float2 hi = sprite.bounds.xy + sprite.bounds.zw;
+    // Edges inside a pixel need the pixels just outside them as well, for their partial coverage.
+    if (!is_aligned(sprite.bounds))
+    {
+        lo -= 1.0;
+        hi += 1.0;
+    }
+
     float2 position = clamp_corner(vertex_id, lo, hi, clip.bounds);
     out.position = to_clip_space(position, uniforms);
     out.texel = sprite_texel(position, sprite.bounds, sprite.source, sprite.orientation);
@@ -1609,7 +1633,7 @@ fragment float4 poly_sprite_fragment(
             return float4(0.0);
         coverage *= edge_coverage(in.local, sprite.bounds, sprite.corner_radii, inverse_linear(clip.transform));
     }
-    else if (any(sprite.corner_radii != 0.0))
+    else if (any(sprite.corner_radii != 0.0) || !is_aligned(sprite.bounds))
     {
         coverage *= saturate(antialias_threshold - rounded_rect_sdf(point, sprite.bounds, sprite.corner_radii));
     }

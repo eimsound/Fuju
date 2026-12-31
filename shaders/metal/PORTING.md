@@ -77,6 +77,9 @@ reserved members explicitly. WGSL uniform arrays need a 16-byte stride, which `t
   exactly along x and over six angle-spaced parts of each corner band along y (see the comment above
   it); the tests hold it within 1 % (2.6/255) of a dense integral at scales 1 and 2.
 - A wavy underline uses `sin`/`cos` of the same phase; HLSL `sincos` is fine.
+- Nothing on screen has to lie on whole pixels but glyph masks: where a quad, an underline or a colour sprite has an
+  edge inside a pixel (`!is_aligned(bounds)`), the vertex stage grows it by a pixel on each side and the fragment stage
+  covers each pixel by its share (`0.5 - rounded_rect_sdf`). On whole pixels the quad is the bounds, as they are.
 - `poly_sprite_fragment` clamps the sample position to the source's edge texel centres; keep that, or
   atlas neighbours bleed in.
 - `composite_fragment` loads the layer texture with integer coordinates (`Texture2D.Load` /
@@ -212,9 +215,11 @@ identity.
 
 ## Coverage of an entry
 
-`needs_shape(clip)`: `outer != 0`, any radius non-zero, or a `frame` that is not the identity. Only then does a fragment
-stage multiply in `clip_coverage(point, clips, index)`: for the entry and each entry it chains to (a loop of at most
-four, stopping at index 0 or one out of range), the coverage of its shape at the target point. A shape whose frame is
+`needs_shape(clip)`: `outer != 0`, any radius non-zero, a `frame` that is not the identity, or a `shape` that is not
+`bounds` (a shape with an edge inside a pixel: its `bounds` are the whole pixels around it). Only then does a fragment
+stage multiply in `clip_coverage(point, clips, index)`: the least coverage, at the target point, of the shapes of the
+entry and of each entry it chains to (a loop bounded by the clip count, stopping at index 0 or one out of range). The
+least and not the product, so that the coinciding edges of nested clips cover a pixel as one edge does. A shape whose frame is
 the identity is shaded as before (`saturate(0.5 - rounded_rect_sdf(point, shape, radii))`); one in its own frame at
 the point mapped by `frame`, with `edge_coverage` (below) and `frame` as the inverse map. An entry whose frame is the
 identity and that chains to nothing is the old rounded clip exactly.
@@ -245,7 +250,7 @@ so the shading functions (`shade_quad`, `blurred_rounded_rect`, the underline's 
 | mono sprite | Filtered sample at the texel interpolated from `local` (as for a scaled sprite), times `edge_coverage(local, bounds, 0, inverse)`. |
 | poly sprite | Sampled at the interpolated texel (no `map_poly_sprite`), times `edge_coverage(local, bounds, corner_radii, inverse)`. |
 | shadow | `bounds`, `corner_radii`, `shape_bounds`, `shape_radii`, `sigma` and the point divided by `w` (the normal of `bounds`). |
-| underline | `bounds`, `thickness`, `amplitude`, `wavelength` and the point divided by `w`, and the coverage of `bounds` multiplied in, since the quad is no longer on the pixel grid. |
+| underline | `bounds`, `thickness`, `amplitude`, `wavelength` and the point divided by `w`, then the wave. |
 | path | The cover quad is `map_bounds(clip, bounds)`, the box of the mapped rectangle; the triangles are already in the target's pixels. |
 | composite | Unchanged; only `needs_shape` and the chain. |
 

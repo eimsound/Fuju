@@ -98,18 +98,25 @@ internal static class Shading
         return Saturate(AntialiasThreshold - RoundedRectSdf(qx, qy, clip.Shape, clip.CornerRadii) / w);
     }
 
-    /// <summary><c>clip_coverage</c>: the coverage of a pixel by a clip entry's shape and those of the entries it chains to.</summary>
+    /// <summary><c>clip_coverage</c>: the coverage of a pixel by a clip entry's shape and those of the entries it chains to, the least of them.</summary>
     internal static float ClipChainCoverage(float px, float py, ReadOnlySpan<ClipRect> clips, uint index)
     {
         float coverage = 1;
         while (index != 0 && index < (uint)clips.Length)
         {
             ref readonly ClipRect clip = ref clips[(int)index];
-            coverage *= ShapeCoverage(px, py, clip);
+            coverage = MathF.Min(coverage, ShapeCoverage(px, py, clip));
             index = clip.Outer < index ? clip.Outer : 0; // An earlier entry, so the walk ends.
         }
 
         return coverage;
+    }
+
+    /// <summary><c>is_aligned</c>: whether a rectangle's edges all lie between pixels, so that it covers each pixel wholly or not at all.</summary>
+    internal static bool IsAligned(in Rect r)
+    {
+        float right = r.X + r.Width, bottom = r.Y + r.Height;
+        return MathF.Floor(r.X) == r.X && MathF.Floor(r.Y) == r.Y && MathF.Floor(right) == right && MathF.Floor(bottom) == bottom;
     }
 
     /// <summary>Lengths divided by <paramref name="w"/>: a rectangle in the units a shading function measures in pixels.</summary>
@@ -269,7 +276,7 @@ internal static class Shading
     /// <summary><c>underline_fragment</c> without the rounded clip: the line's alpha at a point.</summary>
     internal static float UnderlineAlpha(float px, float py, in Underline underline)
     {
-        float alpha = underline.Color.A;
+        float alpha = underline.Color.A * Saturate(AntialiasThreshold - RoundedRectSdf(px, py, underline.Bounds, default));
         if (underline.Wavy != 0)
         {
             float frequency = 6.28318531f / underline.Wavelength;

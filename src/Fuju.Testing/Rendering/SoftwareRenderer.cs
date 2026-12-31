@@ -660,7 +660,7 @@ public sealed partial class SoftwareRenderer : IRenderer
         float hiX = quad.Bounds.X + quad.Bounds.Width, hiY = quad.Bounds.Y + quad.Bounds.Height;
         bool shaped = Shading.HasRadii(quad.CornerRadii) || quad.BorderWidths.Left != 0 || quad.BorderWidths.Top != 0
             || quad.BorderWidths.Right != 0 || quad.BorderWidths.Bottom != 0;
-        bool aligned = MathF.Floor(loX) == loX && MathF.Floor(loY) == loY && MathF.Floor(hiX) == hiX && MathF.Floor(hiY) == hiY;
+        bool aligned = Shading.IsAligned(quad.Bounds);
         bool roundedClip = clip.NeedsShape;
         if (shaped || !aligned)
         {
@@ -1321,7 +1321,8 @@ public sealed partial class SoftwareRenderer : IRenderer
 
         Underline underline = Mapped(source, clip.Transform);
         Rect b = underline.Bounds;
-        if (!Cover(pass, b.X, b.Y, b.X + b.Width, b.Y + b.Height, clip.Bounds, out int x0, out int y0, out int x1, out int y1))
+        float grow = Shading.IsAligned(b) ? 0 : 1; // Edges inside a pixel need the pixels just outside them as well.
+        if (!Cover(pass, b.X - grow, b.Y - grow, b.X + b.Width + grow, b.Y + b.Height + grow, clip.Bounds, out int x0, out int y0, out int x1, out int y1))
             return;
         bool rounded = clipIndex != 0 && clip.NeedsShape;
         for (int y = y0; y < y1; y++)
@@ -1356,10 +1357,11 @@ public sealed partial class SoftwareRenderer : IRenderer
         }
 
         Rect b = sprite.Bounds;
-        if (!Cover(pass, b.X, b.Y, b.X + b.Width, b.Y + b.Height, clip.Bounds, out int x0, out int y0, out int x1, out int y1))
+        float grow = Shading.IsAligned(b) ? 0 : 1; // Edges inside a pixel need the pixels just outside them as well.
+        if (!Cover(pass, b.X - grow, b.Y - grow, b.X + b.Width + grow, b.Y + b.Height + grow, clip.Bounds, out int x0, out int y0, out int x1, out int y1))
             return;
         bool rounded = clipIndex != 0 && clip.NeedsShape;
-        bool shaped = Shading.HasRadii(sprite.CornerRadii);
+        bool shaped = Shading.HasRadii(sprite.CornerRadii) || grow != 0;
         float firstX = sprite.Source.X, firstY = sprite.Source.Y;
         float lastX = sprite.Source.X + sprite.Source.Width - 1, lastY = sprite.Source.Y + sprite.Source.Height - 1;
         float loX = sprite.Source.X + 0.5f, loY = sprite.Source.Y + 0.5f;

@@ -226,8 +226,7 @@ public sealed partial class SoftwareRenderer
                 u.Thickness = underline.Thickness / w;
                 u.Amplitude = underline.Amplitude / w;
                 u.Wavelength = underline.Wavelength / w;
-                float alpha = Shading.UnderlineAlpha(lx / w, ly / w, u) *
-                    Shading.Saturate(Shading.AntialiasThreshold - Shading.RoundedRectSdf(lx / w, ly / w, u.Bounds, default));
+                float alpha = Shading.UnderlineAlpha(lx / w, ly / w, u);
                 if (clipped)
                     alpha *= Shading.ClipChainCoverage(px, py, clips, clipIndex);
                 pass.Target.Blend(x, y, new Rgba(underline.Color.R * alpha, underline.Color.G * alpha, underline.Color.B * alpha, alpha));

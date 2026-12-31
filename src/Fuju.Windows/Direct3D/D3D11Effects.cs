@@ -197,7 +197,7 @@ float fuju_shape_coverage(float2 pt, FujuClipRect clip)
     return coverage;
 }
 
-// The product of the coverages of an entry's shape and of the entries it chains to, as clip_coverage in Fuju.hlsl.
+// The least of the coverages of an entry's shape and of the entries it chains to, as clip_coverage in Fuju.hlsl.
 float fuju_clip_coverage(float2 pt, uint index, uint count)
 {
     float coverage = 1.0;
@@ -207,7 +207,7 @@ float fuju_clip_coverage(float2 pt, uint index, uint count)
         if (index == 0u || index >= count)
             break;
         FujuClipRect clip = fuju_clips[index];
-        coverage *= fuju_shape_coverage(pt, clip);
+        coverage = min(coverage, fuju_shape_coverage(pt, clip));
         index = clip.outer < index ? clip.outer : 0u;
     }
     return coverage;

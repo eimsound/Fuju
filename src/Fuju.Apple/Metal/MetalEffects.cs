@@ -179,7 +179,7 @@ inline float fuju_shape_coverage(float2 pt, FujuClipRect clip) {
     return saturate(0.5f - fuju_clip_sdf(q, clip.shape, clip.corner_radii) / w);
 }
 
-// The product of the coverages of an entry's shape and of the entries it chains to, as clip_coverage in Fuju.metal.
+// The least of the coverages of an entry's shape and of the entries it chains to, as clip_coverage in Fuju.metal.
 inline float fuju_clip_coverage(float2 pt, device const FujuClipRect *clips, uint index, uint count) {
     float coverage = 1.0f;
     for (uint i = 0u; i < count; i++) {
@@ -187,7 +187,7 @@ inline float fuju_clip_coverage(float2 pt, device const FujuClipRect *clips, uin
             break;
         }
         FujuClipRect clip = clips[index];
-        coverage *= fuju_shape_coverage(pt, clip);
+        coverage = min(coverage, fuju_shape_coverage(pt, clip));
         index = clip.outer < index ? clip.outer : 0u;
     }
     return coverage;

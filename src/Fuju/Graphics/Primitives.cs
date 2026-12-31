@@ -1024,7 +1024,8 @@ public struct ClipRect
 {
     /// <summary>
     /// A box in the target's pixels holding everything the entry lets through: its shape (mapped) and its chain cut by
-    /// one another. For a clip in the target's frame without a chain, the clip rectangle itself.
+    /// one another, on whole pixels outwards. For a clip in the target's frame without a chain whose edges lie between
+    /// pixels, the clip rectangle itself.
     /// </summary>
     public Rect Bounds;
 
@@ -1057,11 +1058,12 @@ public struct ClipRect
     private uint _reserved2;
 
     /// <summary>
-    /// Whether the entry's shapes must be evaluated at each pixel: its shape is rounded, in another frame than the
-    /// target's, or chained. Otherwise <see cref="Bounds"/> alone is the clip.
+    /// Whether the entry's shapes must be evaluated at each pixel: its shape is rounded, has an edge inside a pixel
+    /// (<see cref="Bounds"/> is then the whole pixels around it), is in another frame than the target's, or is chained.
+    /// Otherwise <see cref="Bounds"/> alone is the clip.
     /// </summary>
     public readonly bool NeedsShape =>
-        Outer != 0 || !Frame.IsIdentity ||
+        Outer != 0 || !Frame.IsIdentity || Shape != Bounds ||
         CornerRadii.TopLeft != 0 || CornerRadii.TopRight != 0 || CornerRadii.BottomRight != 0 || CornerRadii.BottomLeft != 0;
 }
 

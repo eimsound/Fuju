@@ -222,7 +222,7 @@ fn fuju_shape_coverage(point: vec2<f32>, clip: FujuClipRect) -> f32 {
     return saturate(0.5 - fuju_clip_sdf(q, clip.shape, clip.corner_radii) / w);
 }
 
-// The product of the coverages of an entry's shape and of the entries it chains to, as clip_coverage in fuju_common.wgsl.
+// The least of the coverages of an entry's shape and of the entries it chains to, as clip_coverage in fuju_common.wgsl.
 fn fuju_clip_coverage(point: vec2<f32>, index_in: u32, count: u32) -> f32 {
     var coverage = 1.0;
     var index = index_in;
@@ -231,7 +231,7 @@ fn fuju_clip_coverage(point: vec2<f32>, index_in: u32, count: u32) -> f32 {
             break;
         }
         let clip = fuju_clips[index];
-        coverage *= fuju_shape_coverage(point, clip);
+        coverage = min(coverage, fuju_shape_coverage(point, clip));
         index = select(0u, clip.outer, clip.outer < index);
     }
     return coverage;

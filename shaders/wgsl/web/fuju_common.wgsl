@@ -31,9 +31,9 @@
 //
 // Clipping: every primitive references an entry of the scene's clip table. The entry's bounds are a box in
 // the target's pixels holding all it lets through; the vertex stage clamps the quad's geometry to it, which
-// makes rectangular clips free in the fragment stage. When the entry needs its shapes (needs_shape: a
-// rounded shape, a shape in a frame of its own, or a chain of entries) the fragment stage multiplies in the
-// coverage of each shape along the chain (clip_coverage).
+// makes rectangular clips on whole pixels free in the fragment stage. When the entry needs its shapes
+// (needs_shape: a rounded shape, a shape with an edge inside a pixel, one in a frame of its own, or a chain
+// of entries) the fragment stage multiplies in their coverage (clip_coverage).
 //
 // Transforms: the clip entry also carries the affine transform from the primitive's coordinates to the
 // target's. Under a positive uniform scale with an offset (is_scale_translate), every stage that reads a
@@ -315,6 +315,12 @@ fn in_box(p: vec2<f32>, box: vec4<f32>) -> bool {
     return all(p >= box.xy) && all(p < box.xy + box.zw);
 }
 
+// Whether a rectangle's edges all lie between pixels, so that it covers each pixel wholly or not at all.
+fn is_aligned(r: vec4<f32>) -> bool {
+    let edges = vec4<f32>(r.xy, r.xy + r.zw);
+    return all(floor(edges) == edges);
+}
+
 // Whether a scale and offset move by whole pixels only, so that a sprite still lands texel for texel.
 fn keeps_texels(t: vec4<f32>) -> bool {
     return t.x == 1.0 && all(floor(t.yz) == t.yz);
@@ -386,10 +392,11 @@ fn is_identity_frame(clip: ClipRect) -> bool {
     return all(clip.frame == vec4<f32>(1.0, 0.0, 0.0, 1.0)) && all(clip.frame_offset.xy == vec2<f32>(0.0));
 }
 
-// Whether an entry's shapes must be evaluated per pixel: a rounded shape, one in a frame of its own, or a
-// chain.
+// Whether an entry's shapes must be evaluated per pixel: a rounded shape, one with an edge inside a pixel (its bounds are
+// whole pixels around it), one in a frame of its own, or a chain.
 fn needs_shape(clip: ClipRect) -> bool {
-    return clip.outer != 0u || any(clip.corner_radii != vec4<f32>(0.0)) || !is_identity_frame(clip);
+    return clip.outer != 0u || any(clip.corner_radii != vec4<f32>(0.0)) || !is_identity_frame(clip) ||
+        any(clip.shape != clip.bounds);
 }
 
 // Coverage of a pixel by one entry's shape, in the shape's frame.
@@ -403,7 +410,8 @@ fn shape_coverage(p: vec2<f32>, clip: ClipRect) -> f32 {
 }
 
 // Coverage of a pixel by an entry's shape and those of the entries it chains to, to the end of the chain: an entry's
-// outer is an earlier entry, so the walk ends within the table.
+// outer is an earlier entry, so the walk ends within the table. The least of them, so that edges that coincide, as those of
+// a clip around content that clips itself to the same rectangle do, cover a pixel as one edge does.
 fn clip_coverage(p: vec2<f32>, clip_index: u32) -> f32 {
     var coverage = 1.0;
     var index = clip_index;
@@ -412,7 +420,7 @@ fn clip_coverage(p: vec2<f32>, clip_index: u32) -> f32 {
             break;
         }
         let clip = read_clip(index);
-        coverage *= shape_coverage(p, clip);
+        coverage = min(coverage, shape_coverage(p, clip));
         index = select(0u, clip.outer, clip.outer < index);
     }
     return coverage;
@@ -525,8 +533,7 @@ fn quad_vertex(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) i
     var lo = quad.bounds.xy;
     var hi = quad.bounds.xy + quad.bounds.zw;
     let shaped = any(quad.corner_radii != vec4<f32>(0.0)) || any(quad.border_widths != vec4<f32>(0.0));
-    let edges = vec4<f32>(lo, hi);
-    let aligned = all(floor(edges) == edges);
+    let aligned = is_aligned(quad.bounds);
 
     // Edges that are rounded or fall inside a pixel need the pixels just outside them as well, for their
     // partial coverage.
@@ -965,7 +972,15 @@ fn underline_vertex(@builtin(vertex_index) vertex_id: u32, @builtin(instance_ind
     }
 
     underline = map_underline(underline, scale_offset(clip));
-    let corner = clamp_corner(vertex_id, underline.bounds.xy, underline.bounds.xy + underline.bounds.zw, clip.bounds);
+    var lo = underline.bounds.xy;
+    var hi = underline.bounds.xy + underline.bounds.zw;
+    // Edges inside a pixel need the pixels just outside them as well, for their partial coverage.
+    if (!is_aligned(underline.bounds)) {
+        lo -= vec2<f32>(1.0);
+        hi += vec2<f32>(1.0);
+    }
+
+    let corner = clamp_corner(vertex_id, lo, hi, clip.bounds);
     output.position = to_clip_space(corner);
     output.pixel = corner;
     output.general = 0u;
@@ -973,7 +988,7 @@ fn underline_vertex(@builtin(vertex_index) vertex_id: u32, @builtin(instance_ind
     return output;
 }
 
-// A straight line fills its pixel-aligned bounds. A wavy line is the stroked sine
+// A line is cut at its bounds with anti-aliasing; a straight one fills them. A wavy line is the stroked sine
 // y = centre + amplitude sin(2 pi (x - bounds.x) / wavelength); the distance to the curve is approximated by
 // the vertical distance divided by the length of the gradient, sqrt(1 + y'^2).
 @fragment
@@ -983,8 +998,7 @@ fn underline_fragment(input: UnderlineVaryings) -> @location(0) vec4<f32> {
     var p = window;
     var alpha = underline.color.a;
     if (input.general != 0u) {
-        // Shaded in its own coordinates, in units of one target pixel across it, and cut at its bounds with
-        // anti-aliasing, which a quad not on the pixel grid needs.
+        // Shaded in its own coordinates, in units of one target pixel across it.
         let clip = read_clip(input.transform_clip);
         if (!in_box(window, clip.bounds)) {
             return vec4<f32>(0.0);
@@ -995,10 +1009,11 @@ fn underline_fragment(input: UnderlineVaryings) -> @location(0) vec4<f32> {
         underline.amplitude /= w;
         underline.wavelength /= w;
         p = input.local / w;
-        alpha *= saturate(antialias_threshold - rounded_rect_sdf(p, underline.bounds, vec4<f32>(0.0)));
     } else if (input.transform_clip != 0u) {
         underline = map_underline(underline, scale_offset(read_clip(input.transform_clip)));
     }
+
+    alpha *= saturate(antialias_threshold - rounded_rect_sdf(p, underline.bounds, vec4<f32>(0.0)));
 
     if (underline.wavy != 0u) {
         let frequency = 6.28318531 / underline.wavelength;
@@ -1052,8 +1067,14 @@ fn poly_sprite_vertex(@builtin(vertex_index) vertex_id: u32, @builtin(instance_i
     }
 
     sprite = map_poly_sprite(sprite, scale_offset(clip));
-    let lo = sprite.bounds.xy;
-    let hi = sprite.bounds.xy + sprite.bounds.zw;
+    var lo = sprite.bounds.xy;
+    var hi = sprite.bounds.xy + sprite.bounds.zw;
+    // Edges inside a pixel need the pixels just outside them as well, for their partial coverage.
+    if (!is_aligned(sprite.bounds)) {
+        lo -= vec2<f32>(1.0);
+        hi += vec2<f32>(1.0);
+    }
+
     let position = clamp_corner(vertex_id, lo, hi, clip.bounds);
     output.position = to_clip_space(position);
     output.pixel = position;
@@ -1094,7 +1115,7 @@ fn poly_sprite_fragment(input: PolySpriteVaryings) -> @location(0) vec4<f32> {
             return vec4<f32>(0.0);
         }
         coverage *= edge_coverage(input.local, sprite.bounds, sprite.corner_radii, inverse_linear(clip.transform));
-    } else if (any(sprite.corner_radii != vec4<f32>(0.0))) {
+    } else if (any(sprite.corner_radii != vec4<f32>(0.0)) || !is_aligned(sprite.bounds)) {
         coverage *= saturate(antialias_threshold - rounded_rect_sdf(p, sprite.bounds, sprite.corner_radii));
     }
     if (input.rounded_clip != 0u) {
