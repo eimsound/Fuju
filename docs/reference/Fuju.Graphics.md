@@ -49,7 +49,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`PaintFrame`](#paintframe) | Metadata for one painted frame received by an `Graphics.IPaintSink`. |
 | [`PaintGlyphRun`](#paintglyphrun) | A shaped run of glyphs passed to `IPaintSink.DrawGlyphs`. |
 | [`PaintLayer`](#paintlayer) | Describes an isolated compositing layer passed to `IPaintSink.PushLayer`. |
-| [`PaintPath`](#paintpath) | Vector geometry and placement passed to `IPaintSink.DrawPath`. |
+| [`PaintPath`](#paintpath) | Vector geometry and placement passed to `IPaintSink.DrawPath` and `IPaintSink.PushClip`. |
 | [`PaintRecording`](#paintrecording) | Paint calls kept to be drawn again under any transform without running them again, for content whose shapes stay while its transforms animate (an animation's layers, a map). Created once with the delegate that paints it; drawn with `PaintContext.DrawRecording`. |
 | [`PaintTransform`](#painttransform) | A shown transform passed to `IPaintSink.PushTransform`: an affine map of the logical coordinates relative to the enclosing node (those every command inside it uses), applied to what the commands up to the matching `IPaintSink.PopTransform` draw. |
 | [`PathBlurDraw`](#pathblurdraw) | One draw of the blur pass (see `Graphics.PathCoverageLayout`): covers `PathBlurDraw.Scissor` of layer `PathBlurDraw.Layer` of the blur texture, single-sampled and unblended, with the blur fragment of its uniforms. |
@@ -69,8 +69,10 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`PolySprite`](#polysprite) | A rectangle textured from a colour texture (an image or a colour glyph), with an optional tint, rounded corners and nearest-texel sampling. All coordinates are in device pixels. |
 | [`PrimitiveKind`](#primitivekind) | The kinds of primitive a scene can hold. |
 | [`Quad`](#quad) | A filled rectangle. All coordinates are in device pixels with the origin at the top-left of the surface. |
-| [`Scene`](#scene) | One frame's worth of primitives, in the form a renderer consumes. |
+| [`Scene`](#scene) | What patched frames wrote in the arrays a renderer reads, so that it copies only that to the GPU. |
 | [`SceneEffectPass`](#sceneeffectpass) | A resolved pass of a layer effect chain in `Scene.EffectPasses`, in device pixels. |
+| [`SceneRanges`](#sceneranges) | The parts of one of a `Graphics.Scene`'s arrays that a renderer copies to the GPU: ranges of elements in ascending order, none empty and none touching another. `Scene.GetChanges` says when it is all of the array. |
+| [`SceneRanges.Enumerator`](#scenerangesenumerator) | Enumerates `Graphics.SceneRanges`. |
 | [`ShadowPrimitive`](#shadowprimitive) | The shadow of a rounded box: a rounded rectangle blurred with a Gaussian, drawn outside the box (a drop shadow) or inside it (an inset shadow). All coordinates are in device pixels. |
 | [`StrokeCap`](#strokecap) | The shape of the ends of an open stroke (SVG `stroke-linecap`). |
 | [`StrokeJoin`](#strokejoin) | The shape of a stroke where two of its lines or curves meet at an angle (SVG `stroke-linejoin`). |
@@ -298,7 +300,9 @@ None that is public or protected.
 - `Color Resolve(ColorToken token)`: A colour token's value in the theme in effect at the node.
 - `PathBuilder NewPath()`: An empty path builder of this canvas, for one shape drawn in this run of the callback: build it, then fill or stroke it here. The canvas keeps its builders between runs (a replayed frame draws from their rasterised shapes), so the callback allocates nothing once they exist; never keep one for later.
 - `Size DrawText(string text, Point origin, Color color, float fontSize = 0f, int weight = 0)`: Draws one line of text with its top-left corner at `origin`, in the font the node inherits (its family; the size and weight given here when they are set). The text is shaped with the window's text system, in the node's direction, and kept while the callback keeps drawing it.
+- `Size DrawTextOnBaseline(string text, Point origin, Color color, float fontSize = 0f, int weight = 0)`: Draws one line of text as `CanvasContext.DrawText` does, with its baseline at `origin`'s y instead of its box's top there: for texts of different sizes on one line, and labels on an axis or a ruled line.
 - `Size MeasureText(string text, float fontSize = 0f, int weight = 0)`: The size of the box a line of text would take, for aligning it at its end or centre before drawing it.
+- `TextLine MeasureTextLine(string text, float fontSize = 0f, int weight = 0)`: Where the baseline of a line of text and the middle of its letters are, down from the top of the box `CanvasContext.MeasureText` measures: to centre something beside the letters, or the letters in something.
 - `bool Supports(EffectShader shader)`: Returns whether the active renderer supports executing `shader`.
 - `float FromStart(float distance)`: The physical x of a point `distance` logical pixels from the content box's start edge: the left edge in left-to-right layout, the right edge in right-to-left layout. A drawing that places its x coordinates with it mirrors with the layout.
 - `float Resolve(MetricToken token)`: A metric token's value in the theme in effect at the node, in logical pixels.
@@ -1313,7 +1317,7 @@ Describes an isolated compositing layer passed to `IPaintSink.PushLayer`.
 
 `readonly ref struct PaintPath`
 
-Vector geometry and placement passed to `IPaintSink.DrawPath`.
+Vector geometry and placement passed to `IPaintSink.DrawPath` and `IPaintSink.PushClip`.
 
 **Properties**
 
@@ -1324,6 +1328,11 @@ Vector geometry and placement passed to `IPaintSink.DrawPath`.
 - `VectorPath? Source { get; }`: The source `Fuju.VectorPath` when available for identity caching, or `null` for a dynamic builder.
 - `float MirrorAxis { get; }`: The vertical line in path units about which x is mirrored, or `Single.NaN` when unmirrored.
 - `float Scale { get; }`: Logical pixels per path unit.
+- `int LayerCount { get; }`: The number of layers, each filled by itself, that the path is the union of. Always one for a path to draw, whose layers are drawn one by one; a path to clip to has those of its `Fuju.VectorPath` that show, or one for each colour of a colour path.
+
+**Methods**
+
+- `PaintPath GetLayer(int index)`: A layer as a path of its own, with its outline and fill rule and this path's placement; this path itself when it has only one.
 
 
 ## PaintRecording
@@ -1512,6 +1521,7 @@ What a renderer needs to draw a scene's paths (see `Graphics.PathFill`) into tex
 
 **Methods**
 
+- `SceneRanges UpdateCopy(Scene scene, ref byte[] paths, bool isHeld)`: Brings a renderer's copy of `Scene.PathFills` up to the scene laid out, the layers and offsets written in as `PathCoverageLayout.WriteOffsets` does, and tells which paths differ from what the copy held: those to send to a buffer on the GPU that holds what the copy did.
 - `bool TryGetMask(Scene scene, in LayerComposite composite, out Point offset, out int layer)`: Where the path mask of a composite with `LayerComposite.PathMaskFlag` lies in the coverage texture: the offset from a target pixel to its texel and the texture's layer.
 - `void Build(Scene scene, PixelSize surface, int maxTextureSize, ReadOnlySpan<PixelRect> damage = default)`: Lays out the paths of a finished scene.
 - `void WriteOffsets(Span<byte> paths)`: Writes the layers and offsets into a renderer's copy of `Scene.PathFills`, as its bytes: the three last words of each path (see `Graphics.PathFill`).
@@ -1751,7 +1761,7 @@ A filled rectangle. All coordinates are in device pixels with the origin at the 
 
 `sealed class Scene`
 
-One frame's worth of primitives, in the form a renderer consumes.
+What patched frames wrote in the arrays a renderer reads, so that it copies only that to the GPU.
 
 **Constructors**
 
@@ -1777,9 +1787,12 @@ One frame's worth of primitives, in the form a renderer consumes.
 - `ReadOnlySpan<ShadowPrimitive> Shadows { get; }`: The shadows, sorted by draw order once `Scene.Finish` has run.
 - `ReadOnlySpan<Underline> Underlines { get; }`: The underlines, sorted by draw order once `Scene.Finish` has run.
 - `ReadOnlySpan<Vector4> EffectParameters { get; }`: The shader parameter pool referenced by `Scene.EffectPasses`.
+- `long Version { get; }`: The number of what the scene holds: given by `Scene.Finish`, another after each frame that changes the finished scene in place, and never the same for two scenes or two contents. Zero until the scene is finished.
 
 **Methods**
 
+- `SceneRanges GetChanges(long version, PrimitiveKind kind)`: The ranges of the array of a kind (`Scene.Quads` and so on) to copy into a buffer that holds the array as it was at `version`, for it to hold the array as it is: none if nothing changed, and all of the array if that version is another scene's or too old.
+- `SceneRanges GetClipChanges(long version)`: The ranges of `Scene.Clips` to copy into a buffer, as `Scene.GetChanges` gives those of a kind.
 - `uint AddClip(in ClipRect clip)`: Adds a clip to the clip table and returns its index.
 - `uint AddLayerEffect(ReadOnlySpan<EffectPass> passes, ReadOnlySpan<Vector4> parameters = default, float logicalScale = 1f)`: Appends a 2D effect chain to this scene, converting radii and sample reaches to device pixels and computing per-pass intermediate margins and total backdrop reach. Returns its one-based index for `LayerOptions.Effect`.
 - `void Add(MonoSprite sprite)`: Appends a monochrome sprite. Sprites that are entirely clipped away are dropped.
@@ -1830,6 +1843,37 @@ A resolved pass of a layer effect chain in `Scene.EffectPasses`, in device pixel
 
 - `static bool operator !=(SceneEffectPass left, SceneEffectPass right)`: Checks whether two scene effect passes differ.
 - `static bool operator ==(SceneEffectPass left, SceneEffectPass right)`: Checks whether two scene effect passes are equal.
+
+
+## SceneRanges
+
+`readonly struct SceneRanges`
+
+The parts of one of a `Graphics.Scene`'s arrays that a renderer copies to the GPU: ranges of elements in ascending order, none empty and none touching another. `Scene.GetChanges` says when it is all of the array.
+
+**Properties**
+
+- `bool IsEmpty { get; }`: Whether there is nothing to copy.
+
+**Methods**
+
+- `SceneRanges.Enumerator GetEnumerator()`: Enumerates the ranges, each the index of its first element and the number of its elements.
+- `static SceneRanges All(int count)`: All of an array.
+
+
+## SceneRanges.Enumerator
+
+`struct SceneRanges.Enumerator`
+
+Enumerates `Graphics.SceneRanges`.
+
+**Properties**
+
+- `(int Start, int Count) Current { get; }`: The current range.
+
+**Methods**
+
+- `bool MoveNext()`: Moves to the next range; false after the last.
 
 
 ## ShadowPrimitive

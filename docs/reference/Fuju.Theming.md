@@ -97,9 +97,9 @@ The themes of the application's windows and how they follow the system. Every wi
 - `static Design Design { get; set; }`: The design the application's themes start from and the core draws its own parts in (menus, flyouts, tooltips, text fields): `Design.Plain` unless a design package installed its own, as Fuju.Fluent does before the application starts. Set it at start-up, before a window opens; changing it later makes the themes again and repaints every window.
 - `static Motion Transition { get; set; }`: How open windows animate when the theme changes (light, dark, or accent). Defaults to 250 ms `Easing.FastOutSlowIn`; set to `default` (zero duration) to change at once. Changes involving high contrast or reduced motion always change at once.
 - `static ScrollBarMode? ScrollBars { get; set; }`: How scroll bars are shown, or `null` (the default) to follow the system's setting (`SystemAppearance.ScrollBars`): an application that wants bars that never hide sets `ScrollBarMode.AlwaysShown` or `ScrollBarMode.AlwaysBeside`.
-- `static Theme Dark { get; set; }`: The dark theme; Fluent's by default.
-- `static Theme HighContrast { get; set; }`: The high-contrast theme; Fluent's by default, with the system's high-contrast colours when it reports them.
-- `static Theme Light { get; set; }`: The light theme; Fluent's by default.
+- `static Theme Dark { get; set; }`: The dark theme; the design's (`Theme.Dark`) by default, and again when that is set.
+- `static Theme HighContrast { get; set; }`: The high-contrast theme; the design's (`Theme.HighContrast`) by default, and again when that is set, with the system's high-contrast colours when it reports them.
+- `static Theme Light { get; set; }`: The light theme; the design's (`Theme.Light`) by default, and again when that is set.
 - `static ThemeMode Mode { get; set; }`: Which variant windows use. `ThemeMode.System`, the default, follows the system.
 - `static bool? ReducesMotion { get; set; }`: Whether animations jump to their end, or `null` (the default) to follow the system's reduced-motion setting.
 - `static bool? ReducesTransparency { get; set; }`: Whether translucent surfaces fall back to solid fills, or `null` (the default) to follow the system's reduced-transparency setting (`SystemAppearance.ReducesTransparency`).
@@ -150,6 +150,7 @@ A design system as the core sees it: the values it gives the core's own tokens (
 - `virtual ListPresenter Lists { get; }`: How the rows of the core's list views and trees look. The core's look by default.
 - `virtual MenuPresenter Menus { get; }`: How the core's drawn menus and menu bars look. The core's plain look by default.
 - `virtual PopupPresenter Popups { get; }`: How the core's popups look: flyouts, menus' and tooltips' surfaces. The core's plain look by default.
+- `virtual ScrollBarPresenter ScrollBars { get; }`: How scroll bars look and move: their size, thumb, track, arrows and expansion. The look of Windows 11 by default.
 - `virtual SelectionIndicatorPresenter SelectionIndicator { get; }`: How the bar on the selected item of a sidebar or a strip looks and moves (`UI.SelectionIndicator(...)`). The core's plain look by default.
 - `virtual TableViewPresenter Tables { get; }`: How the core's tables look: their frame, rows, grid lines, current cell and header. `Styling.TableViewStyles` by default.
 - `virtual TextFieldPresenter TextFields { get; }`: How the core's text fields look: their frame, header, description, validation and inner buttons. The core's plain look by default.

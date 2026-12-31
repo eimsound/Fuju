@@ -20,7 +20,7 @@ Generated from Fuju.Testing by `tools/docs/ApiReference.cs`; do not edit. [All n
 | [`SoftwareRenderer`](#softwarerenderer) | A renderer that draws on the CPU: the reference port of the Metal renderer's shaders (`shaders/metal/Fuju.metal`) and pass structure, for tests that must run anywhere, without a GPU. |
 | [`SoftwareSurface`](#softwaresurface) | Pixels in native memory that a test window imports as an external texture (`ExternalTextureKind.SoftwarePixels`), as a camera or a decoder shares a GPU surface with a window: written in place, and read where they are when the window is captured. What a component that draws external textures tests its pixels and its steady frames with. |
 | [`TestAccessibility`](#testaccessibility) | The test platform's accessibility: what a platform adapter would be, without a system behind it. It remembers the window's semantic tree and counts the changes the core reports, so that tests can see that changes are sent. |
-| [`TestClipboard`](#testclipboard) | A clipboard that holds a string, a PNG image, and the other formats of the content last put on it, in memory. |
+| [`TestClipboard`](#testclipboard) | A clipboard that holds a string, a PNG image, files, or the other formats of the content last put on it, in memory. |
 | [`TestDragData`](#testdragdata) | Drag data for `TestWindow.DragEnter`: formats and values a test sets, as another application offers them, or a drag this process started (`TestDragData.LocalSource`), which the core reads directly. |
 | [`TestFile`](#testfile) | A file held in memory, for tests: what a picker or a drop gives without touching the disk. Its content is what was last written to it. |
 | [`TestFilePicker`](#testfilepicker) | A file picker of a `Testing.TestWindow`: "up" until the test chooses for the user, or its token closes it. |
@@ -53,6 +53,7 @@ None that is public or protected.
 - `bool Interrupted { get; }`: Whether a garbage collection may have run during the measured steps, so that `AllocationMeasurement.Bytes` may include bytes nothing allocated: the steps or other threads allocated more than 64 MB.
 - `int Steps { get; }`: The number of steps measured.
 - `long Bytes { get; }`: The bytes all measured steps allocated.
+- `long RuntimeBytes { get; }`: The bytes the Native AOT runtime allocated in measured steps to resolve interface calls whose targets it no longer had, which are not in `AllocationMeasurement.Bytes`; see the remarks on `Testing.Allocations`.
 - `long WarmUpBytes { get; }`: The bytes the warm-up allocated: what the first calls cost, buffers grown and caches filled.
 
 **Methods**
@@ -485,7 +486,7 @@ None that is public or protected.
 
 `sealed class TestClipboard : IClipboard`
 
-A clipboard that holds a string, a PNG image, and the other formats of the content last put on it, in memory.
+A clipboard that holds a string, a PNG image, files, or the other formats of the content last put on it, in memory.
 
 **Constructors**
 
@@ -493,18 +494,26 @@ A clipboard that holds a string, a PNG image, and the other formats of the conte
 
 **Properties**
 
-- `ClipboardContent? Content { get; }`: The content last put on the clipboard with `TestClipboard.SetContentAsync`, or `null` after text or an image alone was.
+- `ClipboardContent? Content { get; }`: The content last put on the clipboard with `TestClipboard.SetContentAsync`, or `null` after text, an image or files alone were.
+- `StorageItem[]? Files { get; set; }`: The files on the clipboard, or `null`. Setting it drops the text, the other formats and the image and marks the files as copied; as a file manager's copy puts them on the clipboard in a test.
+- `bool FilesAreCut { get; set; }`: Whether `TestClipboard.Files` were cut rather than copied (`TestClipboard.SetFilesAsync`). Settable, for a file manager's cut in a test.
 - `bool SupportsCustomFormats { get; }`: (Inherited documentation.)
+- `bool SupportsCutFiles { get; }`: (Inherited documentation.)
+- `bool SupportsFiles { get; }`: (Inherited documentation.)
 - `bool SupportsImages { get; }`: (Inherited documentation.)
+- `bool? HasFiles { get; }`: (Inherited documentation.)
 - `bool? HasImage { get; }`: (Inherited documentation.)
 - `bool? HasText { get; }`: (Inherited documentation.)
 - `byte[]? Image { get; set; }`: The PNG image on the clipboard, or `null`. Setting it drops the text and the other formats; as another application's copy puts it on the clipboard in a test.
-- `string? Text { get; set; }`: The text on the clipboard, or `null`. Setting it drops the other formats and any image.
+- `string? Text { get; set; }`: The text on the clipboard, or `null`. Setting it drops the other formats, any image and any files.
 
 **Methods**
 
+- `ValueTask<StorageItem[]?> GetFilesAsync(CancellationToken cancellationToken = default)`: (Inherited documentation.)
+- `ValueTask<bool> HasCutFilesAsync(CancellationToken cancellationToken = default)`: (Inherited documentation.)
 - `ValueTask<bool> HasFormatAsync(string mimeType, CancellationToken cancellationToken = default)`: (Inherited documentation.)
 - `ValueTask<bool> SetContentAsync(ClipboardContent content)`: (Inherited documentation.)
+- `ValueTask<bool> SetFilesAsync(IReadOnlyList<StorageItem> files, bool cut = false)`: (Inherited documentation.)
 - `ValueTask<bool> SetImageAsync(ReadOnlyMemory<byte> png)`: (Inherited documentation.)
 - `ValueTask<bool> SetTextAsync(string text)`: (Inherited documentation.)
 - `ValueTask<byte[]?> GetImageAsync(CancellationToken cancellationToken = default)`: (Inherited documentation.)
@@ -631,6 +640,7 @@ None that is public or protected.
 - `bool IsComposing { get; }`: Whether the simulated input method is composing.
 - `bool IsDisposed { get; }`: Whether `TestNativeTextField.Dispose` has been called.
 - `bool IsFocused { get; }`: Whether the native field currently holds focus.
+- `bool LastReportApplied { get; }`: Whether the core applied the last report the simulated typing, selection, focus or composition made, rather than giving it up (`Platform.INativeTextFieldClient`).
 - `int Anchor { get; }`: The selection's fixed end, in UTF-16 code units.
 - `int Caret { get; }`: The selection's moving end, where the caret is, in UTF-16 code units; equal to `TestNativeTextField.Anchor` for a caret.
 - `int SetFocusedCount { get; }`: How many times `TestNativeTextField.SetFocused` has been called by Fuju.
@@ -987,6 +997,7 @@ None that is public or protected.
 - `TimeSpan? DelayedFrameAt { get; }`: When a delayed frame is due (`IPlatformWindow.RequestFrameAfter`), on the frame clock; `null` if none is.
 - `WindowOptions Options { get; }`: What the core asked for when it created the window.
 - `WindowState State { get; }`: (Inherited documentation.)
+- `bool AllowsFullScreen { get; set; }`: Whether the window may be full screen. When `false`, a request for it is refused as a browser refuses one: the state the window still has is reported.
 - `bool AlwaysOnTop { get; }`: Whether the window stays on top: as it opened (`WindowOptions.AlwaysOnTop`), then as the core last set it.
 - `bool CanBeginWindowDrag { get; set; }`: Whether the window accepts `TestWindow.BeginWindowDrag`; false by default, as on systems without such a move.
 - `bool FilePickersSupported { get; set; }`: Whether the window shows file pickers; a test sets it false to play a system without them.
@@ -1147,6 +1158,7 @@ None that is public or protected.
 - `Theme Theme { get; }`: The window's theme.
 - `TimeSpan Now { get; }`: The time of the frames, from zero at mount.
 - `WindowHost Host { get; }`: The core's window: its tree, theme, focus, direction.
+- `bool HasAssistiveTechnology { get; set; }`: Whether an assistive technology reads the window: what `AppWindow.HasAssistiveTechnology` tells the application. Setting it attaches one, or takes it away, as the system would, and runs until idle. It is `false` at first, and reading `UITest.Accessibility` does not change it.
 - `bool Suspended { get; set; }`: Whether the system has suspended the application; setting it suspends or resumes it (the computer going to sleep, a browser freezing the page), then runs until idle. `AppLifecycle.State` is `AppState.Suspended` meanwhile.
 - `bool WindowFocused { get; set; }`: Whether the window has keyboard focus; setting it sends the window to the background or brings it back, then runs until idle.
 - `bool WindowOccluded { get; set; }`: Whether the system reports that nothing of the window can be seen; setting it occludes the window or brings it back (the application to the background on a phone, a tab hidden in a browser), then runs until idle. The window's `AppWindow.IsOnScreen` and the application's `AppLifecycle.State` follow.
@@ -1157,10 +1169,15 @@ None that is public or protected.
 - `AccessibleElement FindAccessible(SemanticRole role, string? name = null)`: The one accessible element with a role and, if given, a name.
 - `AccessibleElement? AccessibleElementOf(Node node)`: The accessible element of a node: its own, or, for a control that is no element itself, the element of the node that stands in for it (`Node.SemanticStandIn`: a number box's field, an expander's header, a tab view's tab list), which carries the control's state and test identifier. `null` if neither is exposed.
 - `DragEffects DragAndDrop(Node source, Node target, KeyModifiers modifiers = KeyModifiers.None)`: Drags a drag source (`.DragSource(...)`) onto a node of the window, as a user does: presses on the source, moves past the drag threshold, which starts the system drag, then carries the drag to the target's centre and drops it there, and tells the source what the drop did. Runs until idle after each step.
+- `DragEffects DragAndDrop(string sourceTestId, string targetTestId, KeyModifiers modifiers = KeyModifiers.None)`: Drags the drag source with a test identifier onto the node with another, as `UITest.DragAndDrop` does.
 - `DragEffects Drop(Node target, TestDragData data, DragEffects allowed = DragEffects.Copy | DragEffects.Move | DragEffects.Link, KeyModifiers modifiers = KeyModifiers.None)`: Drags data from another application into the window, over a node's centre, and drops it there, then runs until idle.
+- `DragEffects Drop(string testId, TestDragData data, DragEffects allowed = DragEffects.Copy | DragEffects.Move | DragEffects.Link, KeyModifiers modifiers = KeyModifiers.None)`: Drags data from another application over the node with a test identifier and drops it there, as `UITest.Drop` does.
 - `DragEffects DropFiles(Node target, params StorageItem[] items)`: Drops files and folders from another application onto a node, such as `Testing.TestFile`s, then runs until idle.
 - `DragEffects DropFiles(Node target, params string[] paths)`: Drops files from another application (a file manager) onto a node, then runs until idle.
+- `DragEffects DropFiles(string testId, params StorageItem[] items)`: Drops files and folders from another application onto the node with a test identifier, as `UITest.DropFiles` does.
+- `DragEffects DropFiles(string testId, params string[] paths)`: Drops files from another application onto the node with a test identifier, as `UITest.DropFiles` does.
 - `DragEffects DropText(Node target, string text)`: Drops text from another application onto a node, then runs until idle.
+- `DragEffects DropText(string testId, string text)`: Drops text from another application onto the node with a test identifier, as `UITest.DropText` does.
 - `Expectation Expect(Node node)`: What the test expects of a node it has found: `ui.Expect(ui.FindByText("Sign in")).IsEnabled()`.
 - `Expectation Expect(string testId)`: What the test expects of the node with a test identifier: `ui.Expect("welcome").HasText("Welcome, Ada")`. The node is found when a member of the `Testing.Expectation` is called, so the node need not exist yet, and `ui.Expect("error").IsAbsent()` expects that it does not.
 - `Expectation ExpectText(string text)`: What the test expects of the one text node whose content is exactly `text`, as `UITest.FindByText` finds it: `ui.ExpectText("Saved").IsVisible()`. The node is found when a member of the `Testing.Expectation` is called, so the text need not be shown yet, and `ui.ExpectText("No results").IsAbsent()` expects that no text node shows it.
@@ -1221,6 +1238,8 @@ None that is public or protected.
 - `void DoubleTap(string testId)`: Double-taps the node with a test identifier, as `UITest.DoubleTap` does.
 - `void Drag(Node from, Node to, int steps = 8)`: Drags from one node's centre to another's.
 - `void Drag(Node from, Point to, int steps = 8)`: Drags from a node's centre to a point in window coordinates: press there, move in `steps` equal steps, release at the end; then runs until idle.
+- `void Drag(string fromTestId, Point to, int steps = 8)`: Drags from the node with a test identifier to a point in window coordinates, as `UITest.Drag` does.
+- `void Drag(string fromTestId, string toTestId, int steps = 8)`: Drags from the node with a test identifier to the node with another, as `UITest.Drag` does.
 - `void Expand(Node node)`: Expands a control, as a user does, unless it is expanded already: an expander, a tree item, a combo box.
 - `void Expand(string testId)`: Expands the control with a test identifier, as `UITest.Expand` does.
 - `void Fill(Node node, string text)`: Makes a text field hold exactly `text`, as a user who replaces what is there: clicks it, selects everything, and types the text (deletes, for an empty text). `UITest.Type` adds to what the field holds.
@@ -1236,6 +1255,7 @@ None that is public or protected.
 - `void RunUntil(Func<bool> condition, TimeSpan? timeout = null)`: Runs as `UITest.RunUntilIdle` does until a condition holds, waiting for work other threads post.
 - `void RunUntilIdle()`: Runs posted work and delivers frames until there is neither. Waits for work started with `Background.Run` on this UI thread, including work finishing after unmount (`Background.PendingCount`). Frames are delivered at `UITest.Now` without advancing time. A running animation does not keep this going.
 - `void Scroll(Node node, float deltaX, float deltaY)`: Scrolls over a node's centre by a delta in logical pixels (positive y moves content up, as a wheel turned towards the user does), then runs until idle.
+- `void Scroll(string testId, float deltaX, float deltaY)`: Scrolls over the node with a test identifier, as `UITest.Scroll` does.
 - `void Select(Node node, string option)`: Chooses the item named `option` in a control, as a user does: opens a combo box and clicks the item in its list; clicks the radio button of a group, the segment of a segmented control, the tab of a tab view or selector bar, the item of a list. Does nothing when that item is chosen already.
 - `void Select(string testId, string option)`: Chooses the item named `option` in the control with a test identifier, as `UITest.Select` does.
 - `void SetThemeMode(ThemeMode mode)`: Chooses light, dark or the system's choice for the application (`AppTheme.Mode`; restored when the test is disposed), then runs until idle.

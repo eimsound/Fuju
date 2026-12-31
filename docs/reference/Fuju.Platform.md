@@ -8,7 +8,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`AppKitNativeWindow`](#appkitnativewindow) | An AppKit window. |
 | [`AppleFrameworkAttribute`](#appleframeworkattribute) | Says that the component's native imports call into the Apple system framework `name` (`CoreMedia`, `AVFoundation`): a Native AOT executable for macOS or iOS binds them directly (`DirectPInvoke` of `/System/Library/Frameworks/<name>.framework/<name>`) and links the framework (`-framework <name>`). |
 | [`AppleUsageDescriptionAttribute`](#appleusagedescriptionattribute) | Says that the component uses something Apple's systems ask the user about, and that the application's Info.plist must therefore say why under `key` (`NSCameraUsageDescription`, `NSMicrophoneUsageDescription`, `NSLocationWhenInUseUsageDescription`): without it, macOS and iOS end the process when the component asks. The application gives the sentence, which the system shows in its question, with a `FujuUsageDescription` item; a macOS bundle or an iOS application that references the component and gives none stops its build with an error naming the key and the component. |
-| [`ClipboardContent`](#clipboardcontent) | What is put on the clipboard as text: plain text, which every clipboard takes, and other text formats by MIME type. Images are copied with `IClipboard.SetImageAsync`. |
+| [`ClipboardContent`](#clipboardcontent) | What is put on the clipboard as text: plain text, which every clipboard takes, and other text formats by MIME type. Images are copied with `IClipboard.SetImageAsync`, files with `IClipboard.SetFilesAsync`. |
 | [`CompositionClause`](#compositionclause) | One clause of an input method's composition, as the input method marks it: the parts it converts separately (the words of a Japanese phrase), one of which is the target the candidate window applies to. Text boxes underline each clause thinly and the target thickly, with a gap between clauses, as the system's own text views do. |
 | [`DataFormat`](#dataformat) | A kind of data that a drag can carry: text, a URL, files, or a format the application defines. |
 | [`DataFormatKind`](#dataformatkind) | Which kind of data a `Platform.DataFormat` names. |
@@ -37,7 +37,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`IPlatformMenuBar`](#iplatformmenubar) | The system's menu bar, set for the whole application (`Fuju.SystemMenuBar`). A platform implements it alongside `Platform.IPlatform` where the system has one; the core finds it by a type test, so an application that never sets a menu bar keeps none of it. |
 | [`IPlatformNativeTextField`](#iplatformnativetextfield) | One of the platform's own text fields, placed into the paint stream via `IPaintSink.PlaceTextField`. |
 | [`IPlatformNativeTextFields`](#iplatformnativetextfields) | Optional on a window (`Platform.IPlatformWindow`) that paints into a sink: provides platform-native text fields that take over editing inside `Fuju.TextEditorNode`. |
-| [`IPlatformNotification`](#iplatformnotification) | A notification shown by `IPlatformNotifications.ShowNotification`. |
+| [`IPlatformNotification`](#iplatformnotification) | A notification shown by `Platform.IPlatformNotifications`. |
 | [`IPlatformNotifications`](#iplatformnotifications) | Notifications shown by the system (`Fuju.SystemNotification`). A platform implements it alongside `Platform.IPlatform` where the system has a notification service; the core finds it by a type test, so an application that never shows a notification keeps none of it. |
 | [`IPlatformOpenRequests`](#iplatformopenrequests) | The system's requests to open files with the application: those it was started with (a double-click in the file manager, "Open with") and those it is given while it runs (a file dropped on its Dock icon, a document opened in it on iOS or Android). A platform implements it alongside `Platform.IPlatform`; the core finds it by a type test. |
 | [`IPlatformPermissions`](#iplatformpermissions) | The system's own channel for the user's permissions, where it has one that works by name for any permission (`Fuju.SystemPermission`): Android's runtime permissions, the web's Permissions API, Windows' privacy settings, the system's settings page. A platform implements it alongside `Platform.IPlatform`; the core finds it by a type test, so an application that never asks for a permission keeps none of it. |
@@ -60,6 +60,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`MaterialSupport`](#materialsupport) | How much of a material a platform draws; what the core paints over it depends on it. |
 | [`NativeTextFieldState`](#nativetextfieldstate) | Snapshot of styling and configuration properties for an `Platform.IPlatformNativeTextField`. |
 | [`NativeWindow`](#nativewindow) | The window system's objects behind an open window (`AppWindow.Native`), for calling the system's own interfaces where Fuju has no call of its own. Each platform gives the subclass for its system: test for it with a pattern (`window.Native is WaylandNativeWindow wayland`). Its members read the current values: read them where they are used, on the UI thread, and keep none for later. |
+| [`NotificationRequest`](#notificationrequest) | What a platform is asked to show (`IPlatformNotifications.ShowNotification`). |
 | [`OpenRequestQueue`](#openrequestqueue) | Holds a platform's open requests (`Platform.IPlatformOpenRequests`) until the core observes them, and delivers them in order. UI thread only. |
 | [`PinchEvent`](#pinchevent) | A trackpad's pinch or rotation, as the system recognises it (macOS' magnify and rotate gestures, a pinch or rotation on an iPad's trackpad, Wayland's pointer gestures, Safari's gesture events). A touch screen's fingers are not reported this way: they arrive as pointer events, and the core recognises their pinch itself. A system that recognises the pinch and the rotation as two gestures reports them as one: it starts with the first and ends with the last. |
 | [`PlatformEntryAttribute`](#platformentryattribute) | Declares, on a platform's assembly, the platform an application's `[Main]` entry point starts when the application is built for `PlatformEntryAttribute.Platform` and references the assembly. |
@@ -102,6 +103,7 @@ None that is public or protected.
 
 **Properties**
 
+- `abstract bool HasAssistiveTechnology { get; }`: Whether an assistive technology reads the window, as far as the platform can tell: what `AppWindow.HasAssistiveTechnology` gives the application. Unlike `AccessibilityTree.IsActive` it stays `false` when the platform activates the tree by itself (in a browser) or a test reads it.
 - `abstract bool IsActive { get; }`: Whether an assistive technology has activated the tree and the core keeps it current.
 - `abstract float CoordinateScale { get; set; }`: What the platform's coordinates are per logical pixel; see the remarks. Setting it sends the change.
 - `abstract nint AccessKitUserData { get; }`: The user data to pass with the callbacks below: a handle to this tree, valid until the window closes.
@@ -119,6 +121,7 @@ None that is public or protected.
 - `abstract bool Perform(ulong id, in SemanticActionRequest request)`: Carries out an assistive technology's request for the element `id`; on the UI thread.
 - `abstract int Acknowledge()`: For a platform that reads the tree without AccessKit (through `WindowHost.ReadAccessibility`): marks the changes reported by `IPlatformAccessibility.TreeChanged` as delivered, and returns how many elements changed. A platform that neither takes AccessKit's updates nor calls this loses nothing: the core drops the changes nobody took after each report.
 - `abstract void Activate()`: Builds the tree now, on the UI thread, if it is not active yet.
+- `abstract void AssistiveTechnologyAttached()`: An assistive technology asked for the window; any thread. AccessKit's activation handlers below call it. A platform without AccessKit calls it only if it knows that one is there; `AccessibilityTree.Deactivate` says that it has gone.
 - `abstract void Deactivate()`: The assistive technologies have gone (AT-SPI says so; macOS and Windows never do): drops the tree. Any thread.
 - `abstract void RequestActivation()`: Asks for the tree to be built on the UI thread, from any thread; the platform then gets a full tree through `IPlatformAccessibility.TreeChanged`.
 
@@ -172,7 +175,7 @@ Says that the component uses something Apple's systems ask the user about, and t
 
 `sealed class ClipboardContent`
 
-What is put on the clipboard as text: plain text, which every clipboard takes, and other text formats by MIME type. Images are copied with `IClipboard.SetImageAsync`.
+What is put on the clipboard as text: plain text, which every clipboard takes, and other text formats by MIME type. Images are copied with `IClipboard.SetImageAsync`, files with `IClipboard.SetFilesAsync`.
 
 **Constructors**
 
@@ -385,14 +388,20 @@ The system clipboard, as a platform provides it through `IPlatform.Clipboard`.
 **Properties**
 
 - `bool SupportsCustomFormats { get; }`: Whether `IClipboard.SetContentAsync` and `IClipboard.GetFormatAsync` can carry an application-defined MIME type independently of plain text and HTML. The default is false. A caller can then avoid a second clipboard read on systems that cannot return the format or would ask the user for it.
+- `bool SupportsCutFiles { get; }`: Whether the system's clipboard says that files were cut rather than copied, as Windows and Linux do. The default is false: macOS, iOS, Android and browsers have no such mark, so files are always copied there.
+- `bool SupportsFiles { get; }`: Whether `IClipboard.GetFilesAsync` pastes files and folders. The default is false: on a platform that does not implement it, reading files returns `null` and copying them returns false. In a browser files can be pasted but not copied, which `IClipboard.SetFilesAsync` answers with false.
 - `bool SupportsImages { get; }`: Whether `IClipboard.SetImageAsync` and `IClipboard.GetImageAsync` copy and paste images. The default is false: on a platform that does not implement them, setting an image returns false and reading one returns `null`.
+- `bool? HasFiles { get; }`: Whether the clipboard offers files or folders for pasting, or `null` if finding out would need a read, a permission prompt or a wait for another application: on X11 while another application owns the selection, and in a browser. This checks the offered formats only, on Android the clip's description.
 - `bool? HasImage { get; }`: Whether the clipboard offers an image for pasting, or `null` if finding out would need a read, a permission prompt or a wait for another application. This checks available formats where possible on Windows, macOS, iOS, Android and Wayland; X11 answers `null` while another application owns the selection, and a browser answers `null` because it knows its clipboard's types only by reading them.
 - `bool? HasText { get; }`: Whether the clipboard offers text for pasting, or `null` if finding out would need a read, a permission prompt or a wait for another application. An edit menu hides Paste only on a definite negative. This checks available formats where possible. A text format can still yield an empty string.
 
 **Methods**
 
+- `ValueTask<StorageItem[]?> GetFilesAsync(CancellationToken cancellationToken = default)`: Reads the files and folders on the clipboard, as a file manager puts them there: the same items a drop of them gives.
+- `ValueTask<bool> HasCutFilesAsync(CancellationToken cancellationToken = default)`: Whether the files on the clipboard were cut: whoever pastes them moves them instead of copying them. The default is false, as on systems without the mark (`IClipboard.SupportsCutFiles`).
 - `ValueTask<bool> HasFormatAsync(string mimeType, CancellationToken cancellationToken = default)`: Whether the clipboard holds a format (`IClipboard.GetFormatAsync`), without reading it where the system allows: to enable a "Paste with formatting" command, or to choose what to read. The default answers for `text/plain` by reading the text.
 - `ValueTask<bool> SetContentAsync(ClipboardContent content)`: Replaces the clipboard's contents with plain text and the content's other formats (HTML, Markdown), each under the name the system's applications look for. The default writes only the plain text, through `IClipboard.SetTextAsync`, as does a content without other formats.
+- `ValueTask<bool> SetFilesAsync(IReadOnlyList<StorageItem> files, bool cut = false)`: Replaces the clipboard's contents with files and folders, for a file manager or another application to paste.
 - `ValueTask<bool> SetImageAsync(ReadOnlyMemory<byte> png)`: Replaces the clipboard's contents with a PNG image.
 - `ValueTask<bool> SetTextAsync(string text)`: Replaces the clipboard's contents with plain text.
 - `ValueTask<byte[]?> GetImageAsync(CancellationToken cancellationToken = default)`: Reads the clipboard's image as PNG-encoded bytes: a PNG that another application copied as it is, or another image format (a DIB on Windows, TIFF or JPEG on macOS, for example) converted to PNG. The result can be shown with `ImageSource.FromBytes`.
@@ -441,10 +450,10 @@ Callbacks raised by an `Platform.IPlatformNativeTextField` to synchronize user c
 
 **Methods**
 
-- `void OnCompositionChanged(bool composing)`: Reports that the platform's input method started (`true`) or ended composing text in the field.
-- `void OnFocusChanged(bool focused)`: Reports that the platform control gained or lost keyboard focus due to user action within its window.
-- `void OnSelectionChanged(int anchor, int caret)`: Reports that the user moved the caret or selection, in UTF-16 code units.
-- `void OnTextReplaced(int start, int length, ReadOnlySpan<char> text)`: Reports that the user replaced `length` UTF-16 code units starting at `start` with `text`.
+- `bool OnCompositionChanged(bool composing)`: Reports that the platform's input method started (`true`) or ended composing text in the field.
+- `bool OnFocusChanged(bool focused)`: Reports that the platform control gained or lost keyboard focus due to user action within its window.
+- `bool OnSelectionChanged(int anchor, int caret)`: Reports that the user moved the caret or selection, in UTF-16 code units.
+- `bool OnTextReplaced(int start, int length, ReadOnlySpan<char> text)`: Reports that the user replaced `length` UTF-16 code units starting at `start` with `text`.
 
 
 ## INotificationEvents
@@ -456,6 +465,7 @@ What a notification reports to the core. Called on the UI thread.
 **Methods**
 
 - `void OnActivated()`: The user activated the notification (clicked it, by the system's convention).
+- `void OnButtonInvoked(int index)`: The user pressed a button of the notification, which has gone from the screen with it. Reported at most once for a notification, and not together with `INotificationEvents.OnActivated`.
 - `void OnNotShown(string reason)`: The system refused the notification and does not show it: on macOS the user has not allowed notifications or the system does not allow them for the process, on Windows they are turned off for the application, on Linux the notification service answered with an error, on iOS the user has not allowed notifications, on Android the user did not give the permission or turned the application's notifications off. Reported at most once, during `IPlatformNotifications.ShowNotification` (which then returns `null`) or later.
 
 
@@ -659,7 +669,7 @@ Optional on a window (`Platform.IPlatformWindow`) that paints into a sink: provi
 
 `interface IPlatformNotification`
 
-A notification shown by `IPlatformNotifications.ShowNotification`.
+A notification shown by `Platform.IPlatformNotifications`.
 
 **Methods**
 
@@ -675,11 +685,16 @@ Notifications shown by the system (`Fuju.SystemNotification`). A platform implem
 **Properties**
 
 - `PermissionSource? NotificationPermission { get; }`: The platform's code for the permission to show notifications (`SystemPermission.Notifications`), where the system's notification framework asks for it and has no channel by name (`Platform.IPlatformPermissions`): the notification centre on macOS and iOS, the notifier's setting on Windows. `null`, the default, where the system asks nothing: the permission is then granted. Read once, on the UI thread, the first time the permission's status is read.
+- `PixelSize NotificationImagePixelSize { get; }`: The largest size, in pixels, a picture is worth decoding at; the core fits the picture into it.
 - `bool CanShowNotifications { get; }`: Whether the system can show this process's notifications: on macOS only in an application bundle, on Linux only with a session bus and a notification service on it. Read on the UI thread; a platform may ask the system the first time and keep the answer.
+- `bool ShowsNotificationImages { get; }`: Whether the system shows a picture in a notification (`SystemNotification.SupportsImages`); `false` unless a platform says otherwise. Read on the UI thread, where `IPlatformNotifications.CanShowNotifications`.
+- `int MaximumNotificationButtons { get; }`: How many buttons a notification can have (`SystemNotification.MaximumButtons`); zero, the default, where it has none. Read on the UI thread, where `IPlatformNotifications.CanShowNotifications`.
 
 **Methods**
 
+- `IPlatformNotification? ShowNotification(NotificationRequest request, INotificationEvents events)`: Shows a notification with a picture and buttons, as `IPlatformNotifications.ShowNotification` shows one without. The core calls this one; the default shows the title and the text only.
 - `IPlatformNotification? ShowNotification(string title, string? body, INotificationEvents events)`: Shows a notification, or returns `null` and shows nothing where `IPlatformNotifications.CanShowNotifications` is `false`. Where the system asks the user's permission first, the notification is shown once the user has allowed it, and never if the user does not.
+- `object? PrepareNotificationImage(DecodedImage image)`: Turns a decoded picture into what `NotificationRequest.Image` holds: a file, a bitmap, the bytes the system takes. Called off the UI thread, since encoding and writing take time. The core disposes the result if the notification is withdrawn before it is shown and the result is `System.IDisposable`.
 
 
 ## IPlatformOpenRequests
@@ -773,6 +788,7 @@ One icon in the system's tray, created by `IPlatformTrayIcons.CreateTrayIcon`.
 - `void SetActivates(bool activates)`: Whether `TrayIcon.Activated` is set; `false` until the first call. A system that lets an icon say that a click opens its menu (Linux's `ItemIsMenu`) says so for an icon with a menu and no action. Ignored where the system has no such setting.
 - `void SetImage(DecodedImage? image, Size size)`: Shows the icon with an image, or changes its image; `null` removes the image, keeping the icon's other settings, and the icon with it until the next image, unless it has a title that the system shows alone (`IPlatformTrayIcons.ShowsTitleWithoutImage`).
 - `void SetMenu(MenuEntry[]? items)`: Sets the menu the icon opens; `null` for none. The platform reads titles, accelerators and structure during the call and reads the enabled, checked and selected state each time the menu opens.
+- `void SetMenuDirection(LayoutDirection direction)`: Sets the direction the menu is laid out in: the application's interface direction, given before the first menu opens and again when it changes. Left to right until the first call. The default ignores it, for a system whose tray menus have no direction of their own.
 - `void SetTemplate(bool template)`: Whether the image is a template, which the system tints for the light or dark menu bar (macOS). A platform whose system has no such images ignores it.
 - `void SetTitle(string? text)`: Sets the text the system shows beside the image in the tray (`TrayIcon.Title`); `null` for none, never empty. Where `IPlatformTrayIcons.ShowsTitleWithoutImage`, an icon with a title and no image shows the title alone. A platform whose system shows no text in its tray ignores it.
 - `void SetToolTip(string? text)`: Sets the text the system shows when the pointer rests on the icon; `null` or empty for none.
@@ -1169,6 +1185,7 @@ What the core asks a popup's surface to show behind its content: a backdrop, beh
 **Properties**
 
 - `Backdrop Backdrop { get; init; }`: The backdrop; solid takes the material away.
+- `Color Fallback { get; init; }`: The solid colour the content paints where there is no material: its own background. A platform whose system needs a moment to prepare a material shows it in the same shape until the material is there. Transparent when the content has no background.
 - `CornerRadii Radii { get; init; }`: The corner radii of the rectangle, in logical pixels, by physical corner (the core has resolved start and end). A platform whose material can only cover rectangles (a compositor region) approximates the corners with rectangles a unit high, so that the material does not show outside the content's corners.
 - `MaterialTint Tint { get; init; }`: The acrylic tint for a platform that composes acrylic itself: `WindowsBackdrop.AcrylicTint` if stated, else Fluent's for the theme in effect.
 - `Rect Bounds { get; init; }`: The rectangle, in logical pixels from the top-left corner of the surface (for a popup, of its whole surface, margin included): the content's shape, not the surface.
@@ -1247,6 +1264,25 @@ The window system's objects behind an open window (`AppWindow.Native`), for call
 **Constructors**
 
 - `protected NativeWindow()`: For the platform that implements its system's subclass.
+
+
+## NotificationRequest
+
+`sealed class NotificationRequest`
+
+What a platform is asked to show (`IPlatformNotifications.ShowNotification`).
+
+**Constructors**
+
+- `NotificationRequest(string title)`: Describes a notification.
+
+**Properties**
+
+- `NotificationButton[] Buttons { get; init; }`: The buttons, in order; `INotificationEvents.OnButtonInvoked` reports one by its index.
+- `object? Image { get; init; }`: The picture as `IPlatformNotifications.PrepareNotificationImage` made it; `null` for none.
+- `string Title { get; }`: The title.
+- `string? Body { get; init; }`: The text below the title; `null` for none, never empty.
+- `string? ImageDescription { get; init; }`: What the picture shows, for assistive technologies; `null` where it was not said.
 
 
 ## OpenRequestQueue
@@ -1624,7 +1660,9 @@ The user's appearance settings as the system reports them: light or dark, high c
 - `bool ReducesMotion { get; init; }`: Whether the user asked for less motion. Animations then jump to their end.
 - `bool ReducesTransparency { get; init; }`: Whether the user asked for less transparency: Windows' transparency effects off (`EnableTransparency`) or the battery saver on, macOS's "Reduce transparency" (`accessibilityDisplayShouldReduceTransparency`). System materials then show their solid colour; a platform says so through `IPlatformWindow.GetMaterialSupport` as well, so the core needs nothing more, but an application's own translucent surfaces may follow it. `false` where the system reports nothing (Linux).
 - `bool ShowsTypedPasswordCharacters { get; init; }`: Whether the system shows each character typed into a password field for a moment before masking it, which a password box with `PasswordMasking.System` follows. Android: the user's "Show passwords" setting (`Settings.System.TEXT_SHOW_PASSWORD`). iOS: always, as its secure text fields do. Windows, macOS, Linux and the web have no such behaviour and report `false`.
+- `float MinimumFlingVelocity { get; init; }`: The least speed, in logical pixels per second, at which a finger, a pen or a trackpad gesture that lifts leaves the content gliding on. Zero when the platform does not report it, and then 50 applies, Android's default. Android: `ViewConfiguration.getScaledMinimumFlingVelocity`. No other system tells applications one.
 - `float TextScale { get; init; }`: How much larger than designed the user wants text, as a factor (1.25: a quarter larger); 0, the default, and 1 both mean as designed. Every font size and absolute line height the core lays text out with is multiplied by it, and nothing else is: padding, icons and control heights stay as they are, so controls that size to their text grow with it. A change lays the window's text out again.
+- `float TouchSlop { get; init; }`: How far, in logical pixels, a finger or a pen moves before it pans, drags or pinches instead of tapping. Zero when the platform does not report it, and then 8 applies, Android's default. Android: the touch slop (`ViewConfiguration.getScaledTouchSlop`), which the device's maker sets. Linux: the desktop's drag threshold (KDE's `StartDragDist`, GNOME's `drag-threshold`), after which GTK's scrolled windows and Qt Quick's flickables pan too. Windows, iOS and the web tell applications none.
 - `int HoverTimeMilliseconds { get; init; }`: The time, in milliseconds, the pointer must rest before it counts as hovering (Windows' `SPI_GETMOUSEHOVERTIME`); tooltips open after twice this. Zero when the platform does not report it: macOS and Linux have no such setting (none documented in AppKit; GTK's gtk-tooltip-timeout is ignored since 3.10), so there the WinUI default of 400 ms applies.
 - `int LongPressMilliseconds { get; init; }`: How long, in milliseconds, a finger or a pen must stay down, still, to be a long press (a press and hold): the context menu, a tooltip, the lifting of an item to drag. Zero when the platform does not report it, and then 500 ms applies, UIKit's (`UILongPressGestureRecognizer.minimumPressDuration`, "The default duration is 0.5 seconds"). Android: the user's touch and hold delay (`ViewConfiguration.getLongPressTimeout`).
 - `int? CaretBlinkMilliseconds { get; init; }`: How long, in milliseconds, the text caret stays on and then off while it blinks; 0 if the user turned blinking off; `null` when the platform does not report it, and then WinUI's default of 500 ms applies. Windows: `GetCaretBlinkTime` unless `SM_CARETBLINKINGENABLED` is off, as WinUI's `CTextBoxHelpers::GetCaretBlinkingPeriod` reads it (0 becomes 500 ms, at most 10 s). Linux (GNOME, through the settings portal): half of `org.gnome.desktop.interface``cursor-blink-time`, which is the whole cycle, or 0 when `cursor-blink` is off. No documented macOS setting was found.

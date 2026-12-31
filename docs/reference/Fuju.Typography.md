@@ -27,12 +27,14 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`ShapingRun`](#shapingrun) | One run for `ITextSystem.ShapeRun`: a range of a paragraph in one font, size and direction. |
 | [`StyleSpan`](#stylespan) | A stretch of a paragraph in one font, size and set of font features: what a `Typography.TextSource` gives `Typography.TextLayout` for each paragraph (`TextSource.ParagraphStyles`), in paragraph-local indices. |
 | [`TextAffinity`](#textaffinity) | Which side of an index a caret belongs to where one index is two places on the screen: the end of a wrapped line and the start of the next. |
+| [`TextBottomEdge`](#textbottomedge) | Where the box of a text ends below its last line (`.TextEdges(...)`, `TextLayoutOptions.BottomEdge`). |
 | [`TextLayout`](#textlayout) | A text of one or more paragraphs laid out, as the core's text nodes and text boxes lay theirs out: each paragraph a `Typography.ParagraphLayout` (bidirectional text, shaping with font fallback, line breaking by UAX #14, tabs, grapheme clusters as caret stops), stacked, with the line limit applied across them, alignment, the geometry queries an editor needs in whole-text indices (carets, hit tests, range rectangles), caret movement in visual order, and painting. |
 | [`TextLayoutOptions`](#textlayoutoptions) | What a `Typography.TextLayout` lays its text out with besides the text and its styles: the font of text no span covers, the direction, and how lines are broken. |
 | [`TextPosition`](#textposition) | A caret's place in a laid-out text: an index in whole-text UTF-16 code units, and the side it belongs to at a wrap (`Typography.TextAffinity`), as `NSTextSelection`'s affinity and Flutter's `TextPosition` carry it. |
 | [`TextSource`](#textsource) | A text as paragraphs: where the core's layout, text boundaries and caret movement read text from. A document kept in another form (a rope, a list of lines, a rich text model) implements it to be laid out and stepped through without becoming one string. |
 | [`TextSpacingTrim`](#textspacingtrim) | Whether the blank half of full-width Chinese and Japanese punctuation is taken out where two marks meet, as CSS's `text-spacing-trim` says it: set on a node (`.TextSpacingTrim(...)`) for its text and the text inside it, or in a `Typography.TextLayoutOptions`. |
 | [`TextStroke`](#textstroke) | A line drawn along the outline of text's glyphs: its colour, its width, and whether it is drawn over the glyphs' fill or under it. Set on a text node (`.TextStroke(...)`) or a span (`TextSpan.Stroke`). |
+| [`TextTopEdge`](#texttopedge) | Where the box of a text starts above its first line (`.TextEdges(...)`, `TextLayoutOptions.TopEdge`), as CSS's `text-box-trim` and `text-box-edge`, or WinUI's `TextLineBounds`, say it. |
 | [`VisualRun`](#visualrun) | A visual run of a line (`ParagraphLayout.RunsOf`): characters of one style and one bidirectional level, with their glyphs (`ParagraphLayout.GlyphsOf`). A line's runs are in visual order, left to right. |
 
 ## ColorGlyphBitmap
@@ -408,6 +410,7 @@ Font matching, shaping and glyph rasterisation. Each platform supplies its own i
 - `FontId ResolveFont(in FontDescriptor descriptor)`: Finds the face that best matches a description. Never fails; falls back to the system font.
 - `FontMetrics GetFontMetrics(FontId font, float size)`: The metrics of a face at a size, in logical pixels.
 - `GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX)`: Rasterises one glyph to a coverage mask.
+- `Task<ColorGlyphBitmap>? RasterizeColorGlyphAsync(FontId font, ushort glyph, float size, float scale, float subpixelX, Color foreground)`: Rasterises a colour glyph on another thread, with the pixels of `ITextSystem.RasterizeColorGlyph`; for a system that takes so long over one that a screenful would hold up a frame.
 - `bool AppendGlyphOutline(FontId font, ushort glyph, float size, PathBuilder path, in Matrix3x2 transform)`: Appends a glyph's outline to a path: the shape `ITextSystem.RasterizeGlyph` fills, as contours, for stroking it or using the text as a shape.
 - `bool HasFamily(string family)`: Whether the text system has a family by a name, ignoring case: one the application added with `ITextSystem.AddFont` (by any of its names) or one installed, as `ITextSystem.ResolveFont` would find it.
 - `void AddFont(ReadOnlySpan<byte> data)`: Makes the faces of an application's font available to `ITextSystem.ResolveFont`, for this process only: an OpenType or TrueType file (`.otf`, `.ttf`) or a collection (`.ttc`, `.otc`), whole, in memory.
@@ -645,6 +648,19 @@ Which side of an index a caret belongs to where one index is two places on the s
 - `Upstream = 1`: With the character before the index: at a wrap, the end of the earlier line.
 
 
+## TextBottomEdge
+
+`enum TextBottomEdge : byte`
+
+Where the box of a text ends below its last line (`.TextEdges(...)`, `TextLayoutOptions.BottomEdge`).
+
+**Fields**
+
+- `Baseline = 2`: At the baseline.
+- `Line = 0`: At the line's bottom: the font's descent and the line height's share below it are inside the box. The default.
+- `Text = 1`: At the font's descent: what a set line height adds below the last line is left out.
+
+
 ## TextLayout
 
 `sealed class TextLayout`
@@ -664,7 +680,7 @@ A text of one or more paragraphs laid out, as the core's text nodes and text box
 - `double ChangedTop { get; }`: How far down the last `TextLayout.Layout` left the lines as they were: everything drawn above this y is unchanged; infinity when it changed nothing. A layer drawn over part of the text repaints only when this reaches it.
 - `double TotalHeight { get; }`: The height of every line laid out, in double precision: a lazily shaped document of a million lines is taller than a float can place to the pixel. Its paragraphs not yet shaped count at an estimate.
 - `float AlignWidth { get; set; }`: The width lines are aligned in: the width of the box the text is shown in, usually `TextLayout.Width` or the width lines wrap at. Set before painting or hit testing; zero by default.
-- `float Height { get; }`: The height of every line laid out (see `TextLayout.TotalHeight` for a tall text).
+- `float Height { get; }`: The height of every line laid out (see `TextLayout.TotalHeight` for a tall text), less what `TextLayoutOptions.TopEdge` and `TextLayoutOptions.BottomEdge` leave out.
 - `float Width { get; }`: The width of the widest line, without trailing white space.
 - `int LineCount { get; }`: The number of lines laid out; with lazy shaping, those of the paragraphs shaped.
 - `int ParagraphCount { get; }`: The number of paragraphs laid out: fewer than the source's when a line limit cut the text short.
@@ -719,8 +735,10 @@ What a `Typography.TextLayout` lays its text out with besides the text and its s
 
 - `FontFeatures? Features { get; init; }`: The OpenType feature settings of text no style span covers, or null.
 - `FontId Font { get; init; }`: The font of text no style span covers.
+- `TextBottomEdge BottomEdge { get; init; }`: Where the layout's height ends below the last line; its bottom by default. Ignored by lazy shaping.
 - `TextDirection Direction { get; init; }`: How each paragraph's base direction is chosen; `TextDirection.Auto` by default.
 - `TextSpacingTrim SpacingTrim { get; init; }`: Whether adjacent full-width Chinese and Japanese punctuation marks give up the blank between them (`TextSpacingTrim.Normal`, the default).
+- `TextTopEdge TopEdge { get; init; }`: Where the layout's height starts above the first line; its top (the default) or a line of its letters. Ignored by lazy shaping.
 - `TextWrapping Wrapping { get; init; }`: How lines are broken when they are wider than `TextLayoutOptions.MaxWidth`; `TextWrapping.NoWrap` by default.
 - `bool Ellipsis { get; init; }`: Whether a line cut short by `TextLayoutOptions.MaxLines` or `TextLayoutOptions.MaxWidth` unwrapped ends with an ellipsis.
 - `bool IsRightToLeft { get; init; }`: Whether the surface the text is in is laid out right to left: the direction `TextDirection.Auto` falls back to and `TextDirection.Inherit` takes, and the side `TextLayout.Alignment` starts from (`Node.IsRightToLeft`).
@@ -846,6 +864,20 @@ A line drawn along the outline of text's glyphs: its colour, its width, and whet
 
 - `static bool operator !=(TextStroke left, TextStroke right)`: Whether two strokes differ.
 - `static bool operator ==(TextStroke left, TextStroke right)`: Whether two strokes are the same.
+
+
+## TextTopEdge
+
+`enum TextTopEdge : byte`
+
+Where the box of a text starts above its first line (`.TextEdges(...)`, `TextLayoutOptions.TopEdge`), as CSS's `text-box-trim` and `text-box-edge`, or WinUI's `TextLineBounds`, say it.
+
+**Fields**
+
+- `CapHeight = 2`: At the top of the capital letters.
+- `Line = 0`: At the line's top: the font's ascent and the line height's share above it are inside the box. The default.
+- `Text = 1`: At the font's ascent: what a set line height adds above the first line is left out.
+- `XHeight = 3`: At the top of the lowercase letters without ascenders.
 
 
 ## VisualRun

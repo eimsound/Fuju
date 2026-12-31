@@ -61,6 +61,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`ForNode`](#fornode) | Maps a tracked sequence to one node per item, matched by key. Created with `UI.For`. |
 | [`ForNode<T, TKey>`](#fornodet-tkey) | A `Fuju.ForNode` over items of type `T` keyed by `TKey`. |
 | [`FrameHit`](#framehit) | What a point of a window's content is to the system, for a custom title bar. |
+| [`FullScreenAreaNode`](#fullscreenareanode) | Content that can fill the whole screen; see `UI.FullScreenArea`. |
 | [`Glyphs`](#glyphs) | The icons the built-in controls draw, as paths for `UI.Icon`: `Icon(Glyphs.Checkmark)`. Each is an icon of Microsoft's Fluent UI System Icons, generated from the official release (see the remarks of each). |
 | [`GradientStop`](#gradientstop) | A colour at a position along a gradient, as an SVG `<stop>` element. |
 | [`GridLayout`](#gridlayout) | A container that places its children in the cells of columns and rows. Created with `UI.Grid(columns: [Auto, Star, 2 * Star, 120], ...)`. |
@@ -143,6 +144,8 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`Node`](#node) | An element of the interface tree. A node is created once and lives as long as it is on screen; updates change its properties and never rebuild it. |
 | [`NodeColors`](#nodecolors) | The colours a node paints with, resolved: every theme token looked up in the theme in effect at the node, and the state styles of the states it is in applied (`Node.ResolvedColors`). |
 | [`NodeInteraction`](#nodeinteraction) | A node's interaction state at one moment: `Node.GetInteraction`. |
+| [`NotificationButton`](#notificationbutton) | A button of a `Fuju.SystemNotification`. |
+| [`NotificationContent`](#notificationcontent) | What a `Fuju.SystemNotification` shows and does: a title, a text, a picture, buttons, and the actions that run when the user answers it. Described once; each system shows it in its own form. |
 | [`Observable`](#observable) | The base class of every object with tracked state. A state property is written as `public int Count { get => Get(ref field); set => Set(ref field, value); }`. |
 | [`Orientation`](#orientation) | The axis a wrapping container or a lazy list flows along. |
 | [`OverflowEdge`](#overflowedge) | The end of an `Fuju.OverflowRowNode` that items leave from, and its overflow button stands at, when they do not all fit. |
@@ -180,6 +183,8 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`ScrollBar`](#scrollbar) | One scroll bar of a `Fuju.Scroller`, in the Windows 11 look: an overlay along the container's end edge (vertical) or bottom (horizontal) that shows a thin indicator while the content moves or the pointer moves over the container, fades away when they stop, and expands into a full bar, with a track and arrows, while the pointer rests on it. Where the window's setting asks for bars that never hide (`ScrollBarMode.AlwaysShown`, `ScrollBarMode.AlwaysBeside`), the bar stays expanded instead, and beside the content in the second case. |
 | [`ScrollBarColors`](#scrollbarcolors) | The colour tokens of the scroll bars, after WinUI's `ScrollBar_themeresources.xaml`: in light and dark the core's tokens for the Fluent tokens WinUI's keys name (the track, which WinUI fills with a brush of its own, has its own values), in high contrast the user's system colours. Set them in a theme to restyle every scroll bar. |
 | [`ScrollBarMode`](#scrollbarmode) | How the system shows scroll bars: the user's "always show scroll bars" setting, together with where the system puts a bar that stays: over the content or beside it (`SystemAppearance.ScrollBars`). |
+| [`ScrollBarPaint`](#scrollbarpaint) | What a `Fuju.ScrollBarPresenter` draws a scroll bar from. Positions are in the bar's own coordinates. |
+| [`ScrollBarPresenter`](#scrollbarpresenter) | How scroll bars look: their size, the thumb, the track, the arrows, and when and how they expand and fade. The bar keeps what it does: following the content, dragging, paging, repeating a held arrow, the system's "always show scroll bars" setting and accessibility. |
 | [`ScrollBarThumb`](#scrollbarthumb) | The draggable part of a `Fuju.ScrollBar`. |
 | [`ScrollViewNode`](#scrollviewnode) | A scrolling container: shows its content through a viewport, clipped to its bounds, and scrolls it vertically, horizontally or both. Created with `UI.ScrollView(content)`. |
 | [`ScrollZoomMode`](#scrollzoommode) | Whether a `Fuju.ScrollViewNode` lets the user zoom its content in and out. |
@@ -214,7 +219,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`Stretch`](#stretch) | How an image fills its node's content box. The names and meanings are WinUI's `Stretch`. |
 | [`StretchDirection`](#stretchdirection) | Which way a `Fuju.ViewboxNode` may scale its child relative to its natural size. |
 | [`SystemMenuBar`](#systemmenubar) | The application's menus in the system's menu bar: on macOS, the menu bar at the top of the screen. |
-| [`SystemNotification`](#systemnotification) | A notification shown by the system: in Notification Centre on macOS, as a toast in the notification centre on Windows, by the desktop's notification service on Linux, in the notification centre on iOS and the notification shade on Android. It has a title, a text, and an action that runs when the user activates it. |
+| [`SystemNotification`](#systemnotification) | A notification shown by the system: in Notification Centre on macOS, as a toast in the notification centre on Windows, by the desktop's notification service on Linux, in the notification centre on iOS and the notification shade on Android. It has a title, a text, a picture, buttons, and an action that runs when the user activates it. |
 | [`SystemPermission`](#systempermission) | A permission the user gives the application to reach something of theirs through the system: a camera, a microphone, the location, a sensor. The feature that uses the thing (a component, or the application) creates one per kind, with its own `Fuju.PermissionSource` for the systems whose frameworks ask, and keeps it for the application's run; Fuju provides the model and the channels only the framework has. Code reads `SystemPermission.Status` (tracked) before it uses what the permission covers. `SystemPermission.Notifications` is Fuju's own, for its `Fuju.SystemNotification`. |
 | [`TableViewColumn<T>`](#tableviewcolumnt) | A column of a table; see `UI.TableViewColumn`. |
 | [`TableViewColumnHeaderSemantics`](#tableviewcolumnheadersemantics) | What a table's header cell is: a column header (UI Automation HeaderItem, ARIA `columnheader`) with Invoke when the column sorts, and its sort state (`aria-sort`). |
@@ -248,7 +253,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`TextFieldEdit`](#textfieldedit) | An edit the user is making to a text field, offered to its `Fuju.TextInputTransformation` before it is applied: the text before, the text the edit proposes and the selection after it. The transformation may change the proposed text and selection, or reject the edit. |
 | [`TextFieldPresenter`](#textfieldpresenter) | How the core's text fields look (`TextField`, `TextArea`, `PasswordBox`): the frame around the text, the header above it and the description below, a validation message, and the buttons inside the frame's end (clear, reveal, `EndButton`). The core keeps the editing: the caret and selection, input methods, the keyboard and the clipboard, undo, scrolling, what assistive technology is told. |
 | [`TextInputTransformation`](#textinputtransformation) | Filters or rewrites what the user types, pastes, deletes or accepts from an input method in a text field before it changes the field's value: digits only, upper case, a pattern. Set it with `TextModifiers.InputTransformation`. |
-| [`TextLine`](#textline) | Where a node's first line of text is, as distances down from the node's top edge, in logical pixels: what a container aligns by (`Align.Baseline`) and what an inline object sits on. `TextLine.None` for a node without text. |
+| [`TextLine`](#textline) | Where a line of a node's text, its first or its last, is, as distances down from the node's top edge, in logical pixels: what a container aligns by (`Align.Baseline`, `Align.LastBaseline`) and what an inline object sits on. `TextLine.None` for a node without text. |
 | [`TextModifiers`](#textmodifiers) | The modifiers of text nodes and text fields. |
 | [`TextNode`](#textnode) | Text: one or more paragraphs, plain or with styled spans and links. Created with `UI.Text`. |
 | [`TextOutputBuffer`](#textoutputbuffer) | The text a `Fuju.TextOutputTransformation` changes for display: the field's value, and the insertions and replacements to show in its place. |
@@ -316,6 +321,7 @@ How children are placed across a container's axis, on both axes of a `Fuju.Stack
 - `Baseline = 4`: By the first line of text (`Node.FirstLine`), across a row, a line of a horizontal wrap and a row of a grid: the baselines of the children that show text on one line, and a child without text (an icon, a box) centred on the middle of that line's letters. The group these children form (`Fuju.BaselineGroup`) is centred, as a whole, in a row, line or grid row taller than it. Where a container does not align by baselines (a column, a stack, horizontally in a grid) it is `Align.Start`.
 - `Center = 1`: Centred.
 - `End = 2`: At the end: the bottom, or horizontally the end edge (right, or left in mirrored layout).
+- `LastBaseline = 5`: As `Align.Baseline`, but by the child's last line of text (`Node.LastLine`): a button, a total or a unit beside the end of a text of several lines. It joins the same group, so a child aligned by its last line and one aligned by its first can share a baseline. Where a container does not align by baselines it is `Align.End`, as in CSS.
 - `Start = 0`: At the start: the top, or horizontally the start edge (left, or right in mirrored layout).
 - `Stretch = 3`: Stretched to fill the available space, where it is bounded and known before the child is measured (each container says when that is).
 
@@ -453,6 +459,7 @@ An open window as application code sees it: its title, size, position and state 
 - `Theme Theme { get; }`: The window's theme now: the application's theme (`Theming.AppTheme`) for the system's appearance; tracked, so a binding that reads it follows light, dark and high contrast. A subtree under `.Theme(...)` uses another.
 - `TitleBarStyle TitleBar { get; }`: Who draws the title bar: `Window.TitleBar`, fixed when the window opens.
 - `WindowState State { get; set; }`: Normal, maximised, minimised or full screen.
+- `bool HasAssistiveTechnology { get; }`: Whether an assistive technology (a screen reader, voice control, switch access) reads the window; tracked. For what the accessibility tree cannot do by itself: leaving controls on screen that otherwise hide after a while, or offering a list beside a canvas.
 - `bool IsAlwaysOnTop { get; set; }`: Whether the window stays above windows that are not.
 - `bool IsFocused { get; }`: Whether the window has keyboard focus: it is the window that receives key presses. Not tracked.
 - `bool IsOnScreen { get; }`: Whether the user can see the window now, as far as its system says; tracked. `false` while it is hidden (`AppWindow.IsVisible`), minimised, or occluded as the system reports it: covered whole or on a space that is not shown on macOS, cloaked on another virtual desktop or found occluded on Windows, suspended by a Wayland compositor or hidden by an X11 window manager, its scene or activity in the background on iOS and Android, its tab not shown on the web; and while it is not open. A window covered by others counts as seen on Windows and X11, which do not report it.
@@ -931,6 +938,7 @@ Built-in strings displayed or reported to assistive technologies by Fuju's contr
 
 **Properties**
 
+- `Func<int, int, string> MovedToPosition { get; init; }`: What a screen reader says after an item's name once the user moved it among its siblings, a table's column or a list's item (`"Moved to position 2 of 5"`): given the position, from 1, and how many there are.
 - `static ControlStrings Current { get; set; }`: The active strings table. Setting it replaces the built-in control strings for open and future windows without rebuilding trees.
 - `static ControlStrings English { get; }`: The default English strings.
 - `string Accept { get; init; }`: The accessible name of a date or time picker flyout's accept button (`"Accept"`).
@@ -1580,6 +1588,28 @@ What a point of a window's content is to the system, for a custom title bar.
 - `MinimizeButton = 2`: The minimise button.
 
 
+## FullScreenAreaNode
+
+`sealed class FullScreenAreaNode : Layout`
+
+Content that can fill the whole screen; see `UI.FullScreenArea`.
+
+**Constructors**
+
+None that is public or protected.
+
+**Properties**
+
+- `bool IsFullScreen { get; }`: Whether the content fills the window now.
+
+**Methods**
+
+- `protected override Size Arrange(LayoutChildren children, Constraints constraints)`: (Inherited documentation.)
+- `protected override void OnMount()`: (Inherited documentation.)
+- `protected override void OnUnmount()`: (Inherited documentation.)
+- `static bool Covers(Node node)`: Whether a node is behind content that fills its window. Nothing of the node can be seen then: a component that puts a native view over its place in the window, which Fuju's painting cannot cover, hides the view while this holds.
+
+
 ## Glyphs
 
 `static class Glyphs`
@@ -1755,6 +1785,7 @@ None that is public or protected.
 - `(bool HasItem, TKey Key) CurrentItem { get; }`: The item the keyboard is on and whether there is one; tracked.
 - `IReadOnlySet<TKey> SelectedKeys { get; }`: The keys currently selected; reading it is tracked.
 - `ItemNavigator<TKey> Navigator { get; }`: The selection and the current item, as a list of the application's own rows has them.
+- `Motion? MoveMotion { get; set; }`: How the tiles in view slide to their new places when a change of the items moves them (others are inserted, removed or put in another order), while those it adds fade in and those it removes fade out; `null` has every tile in its place at once. WinUI's 400 ms by default. Nothing slides under reduced motion.
 - `ScrollViewNode Scroll { get; }`: The scroll view the tiles are in: its position, and what scrolls it.
 - `SelectionMode SelectionMode { get; set; }`: How selection behaves in response to pointer and keyboard actions; tracked.
 - `float ItemHeight { get; set; }`: The height of each grid tile, in logical pixels; tracked.
@@ -1822,7 +1853,7 @@ The looks, colours, and dimensions of `UI.GridView`: tile surfaces, selection ou
 
 - `static Style GroupHeader { get; }`: The style of a group's header: `GridViewHeaderItem`, 20 px text in the primary colour, inset 12,8,12,0 above a 4 px margin.
 - `static Style SelectionBadge { get; }`: The shared style of the top-end 18 x 18 selection checkmark badge inside a selected tile.
-- `static Style Tile { get; }`: The shared style of an unselected grid tile: subtle hover/pressed fills, radius 4, and focus visual.
+- `static Style Tile { get; }`: The shared style of an unselected grid tile: subtle hover/pressed fills, radius 4, and focus visual. The fills change at once, as those of WinUI's `GridViewItem`, which has no background transition, and of a list's rows do.
 - `static Style TileSelected { get; }`: The shared style of a selected grid tile: 2 px accent border, subtle fill, radius 4, and focus visual.
 
 
@@ -2285,6 +2316,7 @@ Chained modifiers for focus, the keyboard, scrolling and the cursor: each change
 - `static T OnControlKeyDown<T>(this T node, Action<KeyEventArgs> handler, bool first = false) where T : Node`: Adds a control's own handling of key presses to the node: what a control does with a key (a list's arrows, a text box's editing). It runs after the application's `InputModifiers.OnKeyDown` handlers on the node left the press unhandled, so an application can always take a key from a control. Several run in the order they were added, each only if the ones before left the press unhandled; `first` puts this one before them, as a control built around another (a number box around a text box) takes the arrows before the inner control does.
 - `static T OnDoubleClick<T>(this T node, Action action) where T : Node`: Calls an action when the node or a descendant is double-clicked with the primary button: on the second press of a series the system counts as a double click (its double-click time and distance: `NSEvent.doubleClickInterval` on macOS, `GetDoubleClickTime` and `SM_CXDOUBLECLK` on Windows; on Linux, GTK's default of 400 ms within 5 logical pixels, since neither Wayland nor X11 says). Only the nearest node on the way up that takes double clicks gets it; disabled nodes are skipped.
 - `static T OnFocusChanged<T>(this T node, Action<bool> handler) where T : Node`: Calls a handler when the node gains (`true`) or loses focus.
+- `static T OnHoverChanged<T>(this T node, Action<bool> handler) where T : Node`: Calls a handler when the pointer comes over the node or a descendant (`true`) and when it leaves them (`false`), also because the node goes from the window under it. Moving among the node's descendants calls nothing.
 - `static T OnKeyDown<T>(this T node, Action<KeyEventArgs> handler) where T : Node`: Calls a handler for key presses (and repeats) that reach the node: those sent to it while it has focus and those bubbling up from a focused descendant. Set `KeyEventArgs.Handled` to stop the press. Handlers added to one node run in the order they were added, and before the node's own behaviour as a control: on a text area, a handler that takes `Enter` runs before the line break is inserted.
 - `static T OnKeyUp<T>(this T node, Action<KeyEventArgs> handler) where T : Node`: Calls a handler for key releases that reach the node, as `InputModifiers.OnKeyDown` does for presses.
 - `static T OnPinch<T>(this T node, Action<PinchEventArgs> handler) where T : Node`: Calls a handler through a pinch over the node: two fingers on a touch screen, from the moment they have moved (apart, together or round each other) enough to be a pinch until one lifts, or a trackpad's pinch where the system reports one (macOS, iPadOS, Linux on Wayland). The nearest node around both fingers that takes pinches (this modifier, a scroll view that zooms, a semantic zoom) takes the whole pinch: the first finger's press, long press and panning end without a click, and no other node sees the fingers until they lift. Disabled nodes take none.
@@ -2294,6 +2326,7 @@ Chained modifiers for focus, the keyboard, scrolling and the cursor: each change
 - `static T OnPointerReleased<T>(this T node, Action<PointerEventArgs> handler) where T : Node`: Calls a handler when a pointer button goes up over the node or a descendant, routed as `InputModifiers.OnPointerPressed` routes presses (to the node under the pointer at the release, which need not be where the press began).
 - `static T OnScroll<T>(this T node, Action<ScrollEventArgs> handler, bool first = false) where T : Node`: Calls a handler for wheel and trackpad scrolling over the node or its descendants. Scrolling goes to the deepest node under the pointer and bubbles to its ancestors until a handler sets `ScrollEventArgs.Handled`. Disabled nodes are skipped.
 - `static T RemoveFocusChanged<T>(this T node, Action<bool> handler) where T : Node`: Stops calling a handler that `InputModifiers.OnFocusChanged` added.
+- `static T RemoveHoverChanged<T>(this T node, Action<bool> handler) where T : Node`: Stops calling a handler that `InputModifiers.OnHoverChanged` added.
 - `static T Shortcut<T>(this T node, KeyChord chord, Action action) where T : Node`: Calls an action when a key chord is pressed anywhere in the node's window while the window has keyboard focus and the node is mounted, visible and enabled. The registration lives as long as the node: it ends when the node leaves the tree.
 
 
@@ -2399,7 +2432,7 @@ The selection of a list, a table or a tree, by key: a set the object keeps, or t
 
 **Methods**
 
-- `bool Contains(TKey key)`: Whether a key is selected; tracked.
+- `bool Contains(TKey key)`: Whether an item is selected; tracked. In a tree whose check boxes go with those under them, also when the key that says so is that of an item above it, or those of every item under it.
 - `void Bind(Func<IReadOnlySet<TKey>> get, Action<IReadOnlySet<TKey>> set)`: Binds the selection to the application's state.
 - `void Clear()`: Deselects everything.
 - `void SelectAll(int count, Func<int, TKey> keyAt, Func<int, bool>? canSelect = null)`: Selects every item, in the modes that allow several.
@@ -2542,11 +2575,13 @@ One child being laid out by its container.
 - `Node Node { get; }`: The child node, for reading the properties that concern its parent's layout.
 - `Size Size { get; }`: The child's size as of its last measurement.
 - `TextLine FirstLine { get; }`: The child's first line of text as of its measurement, from its top edge, or `TextLine.None`: what to align it by. Read it after `LayoutChild.Measure`; the container is then laid out again whenever the line can have moved (see `Node.FirstLine`).
+- `TextLine LastLine { get; }`: The child's last line of text, as `LayoutChild.FirstLine` gives its first (see `Node.LastLine`).
 - `float Grow { get; }`: The child's grow factor.
 
 **Methods**
 
 - `Size Measure(Constraints constraints)`: Measures the child under constraints, laying out its subtree, and returns its size, which is on the device pixel grid (`LayoutChildren.Grid`); the constraints are rounded to it first.
+- `Size MeasureTrial(Constraints constraints)`: Measures the child to learn the size it takes under some constraints, before `LayoutChild.Measure` lays it out under the ones the container settles on: a container that hugs its content asks for the natural width so. What scrolls inside the child (a scroll view, a list, a text box) keeps the place it is scrolled to, which the trial's other width, and so other length of content, could not hold.
 - `void Place(Point position)`: (Inherited documentation.)
 - `void Place(float x, float y)`: Places the child's start-top corner relative to the content's start-top corner: `x` is the distance from the start edge (see `Fuju.Layout` on direction). The position is rounded to the nearest device pixel (`LayoutChildren.Grid`).
 
@@ -2650,6 +2685,7 @@ None that is public or protected.
 
 - `Node Container { get; }`: The row itself, which is clicked and which the presenter's node fills. A part that shows the row's hover and pressed states follows it: `.InteractionStateFrom(item.Container)`. While the row is the current item of a list with the keyboard's focus, its `.FocusVisible(...)` state is on.
 - `Orientation Orientation { get; }`: The axis the list's items flow along.
+- `bool IsPartiallySelected { get; }`: Whether only some of the items under it are selected, for a tree whose check boxes go with those under them (`.CascadeSelection(...)`); `ListItemContext.IsSelected` is false then. Tracked.
 - `bool IsSelected { get; }`: Whether the item is selected; tracked.
 - `bool ShowsCheckBox { get; }`: Whether the row shows a check box: a click adds the item to the selection or removes it; tracked.
 - `bool ShowsFocus { get; }`: Whether the item is the current one while the keyboard has the focus in the list; tracked.
@@ -2669,7 +2705,7 @@ None that is public or protected.
 **Properties**
 
 - `Align ItemAlignment { get; set; }`: How items are placed across the axis, unless they set their own alignment. Stretches by default.
-- `Motion? MoveMotion { get; set; }`: How items in view slide to their new places when a change of the source moves them (others are inserted, removed or put in another order), while those it adds fade in; `null`, the default of a plain list, has every item in its place at once. Nothing slides under reduced motion, or when the list scrolls at the same time.
+- `Motion? MoveMotion { get; set; }`: How items in view slide to their new places when a change of the source moves them (others are inserted, removed or put in another order), while those it adds fade in and those it removes fade out; `null`, the default of a plain list, has every item in its place at once. Nothing slides under reduced motion, or when the list scrolls at the same time.
 - `Node? FooterNode { get; set; }`: A node after the last item that scrolls with the items, or `null`; as `ListNode.HeaderNode`.
 - `Node? HeaderNode { get; set; }`: A node before the first item that scrolls with the items, or `null`: a title, a search box. It takes the list's cross extent and its own along the axis, and is not an item: indices, keys and positions do not count it.
 - `Orientation FlowOrientation { get; }`: The axis the items follow each other along.
@@ -2690,6 +2726,7 @@ None that is public or protected.
 **Methods**
 
 - `Node? MaterializedNode(int index)`: The node that shows an item, while the list has it built: an item in or near the viewport, the section header pinned at its start (`ListNode.PinnedHeaderIndex`), the item that holds focus out of view. Otherwise `null`, for an index without an item too. Its bounds are those of the last layout.
+- `protected override Action HoldPlace()`: (Inherited documentation.)
 - `protected override Node? HitTestChildren(float lx, float ly)`: (Inherited documentation.)
 - `protected override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)`: (Inherited documentation.)
 - `protected override void DescribeSemantics(SemanticsBuilder semantics)`: (Inherited documentation.)
@@ -2743,7 +2780,7 @@ How the rows of the core's lists and trees look. The list view and the tree keep
 **Methods**
 
 - `virtual Edges ItemMargin(Orientation orientation)`: The space between a row's edges and what fills it: 4 px at the sides and 2 px between rows by default.
-- `virtual Node CheckBox(ListItemContext item)`: The check box of a row, where `ListItemContext.ShowsCheckBox`: a picture of the item's selected state, since the whole row is clicked.
+- `virtual Node CheckBox(ListItemContext item)`: The check box of a row, where `ListItemContext.ShowsCheckBox`: a picture of the item's selected state (a check mark, or a dash where only some of the items under it are selected), since the whole row is clicked.
 - `virtual Node ExpandButton(TreeItemContext item)`: The chevron area of a tree's row, which expands and collapses the item when pressed; empty for an item without children.
 - `virtual Node GroupHeader(Node content)`: A group's header in a list view (`.GroupHeaders(...)`).
 - `virtual Node Item(ListItemContext item, Node content)`: A list view's row.
@@ -3250,7 +3287,7 @@ Marks the fixed-value form of a modifier. The source generator adds the two othe
 
 Accessibility modifiers: what a node is to assistive technologies (screen readers, voice control, switch access). The built-in controls need none of them: their behaviours say what they are.
 
-572 members, not listed here; see the XML documentation.
+596 members, not listed here; see the XML documentation.
 
 ## NamedKey
 
@@ -3390,6 +3427,7 @@ An element of the interface tree. A node is created once and lives as long as it
 - `Rect FrameArea { get; }`: The part of the node that is its frame, relative to the node, as last laid out: a text box's box without its header, description and validation message, and the whole node where it has no such bands. For placing a part beside it.
 - `Rect SettledBoundsInWindow { get; }`: The node's rectangle as in `Node.BoundsInWindow`, through the transforms its and its ancestors' transitions end at: where it settles. The same as `Node.BoundsInWindow` once nothing around it moves.
 - `TextLine FirstLine { get; }`: The node's first line of text as of its last layout, from its top edge; `TextLine.None` when it shows no text. A text reports its own first line; another node reports that of its first visible child that has one, where the child is placed, so a button or a stack around a text forwards the text's line. A scrolling container reports none.
+- `TextLine LastLine { get; }`: The node's last line of text as of its last layout, from its top edge; `TextLine.None` when it shows no text. As `Node.FirstLine`, from the other end: a text reports its own last line, another node that of its last visible child that has one. Read by a container that aligns by `Align.LastBaseline`, with the same effect on its layout.
 - `Theme EffectiveTheme { get; }`: The theme in effect at this node: the nearest `.Theme(...)` above it applied to the theme its tree inherits, which is its window's, or for an overlay shown from a node, that node's (`WindowHost.ShowOverlay`). What the node and its subtree paint with; a node outside a window has the light theme. Read it where code needs a token's value outside painting: `node.EffectiveTheme.Get(token)`.
 - `WindowHost? WindowHost { get; }`: The window the node is in while it is mounted, null otherwise: its clock (`WindowHost.Clock`), theme, focus and overlays, for a node of one's own.
 - `bool ClipsContent { get; set; }`: Whether descendants are confined to this node's bounds, for painting and for hit testing.
@@ -3455,6 +3493,7 @@ An element of the interface tree. A node is created once and lives as long as it
 - `protected virtual Node? HitTestChildren(float lx, float ly)`: Finds the deepest child under a point in the node's own coordinates, in reverse paint order.
 - `protected virtual Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)`: Measures and places the content inside the padding. The default overlays the children at the content's start-top corner, giving each the same constraints, which makes a single-child node transparent.
 - `protected virtual TextLine GetFirstLine()`: Finds the node's first line of text as of its last layout, for `Node.FirstLine`. The default returns the `Node.FirstLine` of the first visible child that has one (looking through `Show` and `For`), moved by where the child is placed. A node that draws text itself, or that shows its children somewhere other than where they are placed, overrides it.
+- `protected virtual TextLine GetLastLine()`: Finds the node's last line of text as of its last layout, for `Node.LastLine`. The default returns the `Node.LastLine` of the last visible child that has one, moved by where the child is placed. A node that overrides `Node.GetFirstLine` overrides it as well.
 - `protected virtual bool HitsContent(float x, float y)`: Whether a point inside the node's bounds, in its own coordinates, hits the node itself: a link that wraps over two lines covers only its text, and a layer that only draws is never hit. Children are tested regardless.
 - `protected virtual bool PerformSemanticAction(in SemanticActionRequest request)`: Carries out an assistive technology's request that the built-in node type handles itself; whether it did.
 - `protected virtual void DescribeSemantics(SemanticsBuilder semantics)`: Describes what the built-in node type exposes; the behaviour and the application's modifiers describe after it.
@@ -3537,6 +3576,44 @@ A node's interaction state at one moment: `Node.GetInteraction`.
 
 - `static bool operator !=(NodeInteraction left, NodeInteraction right)`: Whether two states differ.
 - `static bool operator ==(NodeInteraction left, NodeInteraction right)`: Whether two states are equal.
+
+
+## NotificationButton
+
+`sealed class NotificationButton`
+
+A button of a `Fuju.SystemNotification`.
+
+**Constructors**
+
+- `NotificationButton(string text, Action? invoked = null)`: Describes a button.
+
+**Properties**
+
+- `Action? Invoked { get; }`: What runs when the user presses the button; `null` for nothing.
+- `bool OpensApplication { get; init; }`: Whether the system brings the application to the front for the button, as it does for a click on the notification; `false` by default: the action runs where the application is, in the background if it is there.
+- `string Text { get; }`: The button's text.
+
+
+## NotificationContent
+
+`sealed class NotificationContent`
+
+What a `Fuju.SystemNotification` shows and does: a title, a text, a picture, buttons, and the actions that run when the user answers it. Described once; each system shows it in its own form.
+
+**Constructors**
+
+- `NotificationContent(string title)`: Describes a notification.
+
+**Properties**
+
+- `Action<string>? NotShown { get; init; }`: What runs when the notification is not shown, with the reason; `null` (the default) for nothing. See the remarks of `Fuju.SystemNotification` for when each system refuses.
+- `Action? Activated { get; init; }`: What runs when the user activates (clicks) the notification itself, on the UI thread in the scope of the code that showed it; `null` (the default) for nothing.
+- `ImageSource? Image { get; init; }`: A picture that belongs to what the notification says (a preview, a photo, a cover), beside or below its text; `null` (the default) for none. The application's own icon is there already, from the system.
+- `NotificationButton[] Buttons { get; init; }`: The buttons, the most important first; none by default.
+- `string Title { get; }`: The title.
+- `string? Body { get; init; }`: The text below the title; `null` (the default) or empty for none.
+- `string? ImageDescription { get; init; }`: What the picture shows, for assistive technologies; `null` (the default) for a picture that adds nothing to the text. Windows and Android read it.
 
 
 ## Observable
@@ -3908,7 +3985,7 @@ How a popup opened with `UI.ShowPopup` is placed and dismissed.
 - `Func<Point>? Offset { get; init; }`: A shift of the content from where the direction, alignment and gap put it, in logical pixels, x to the right and y down whatever the layout direction, before the platform keeps it on screen (see `PopupRequest.Offset`). Tracked: the popup moves when what it reads changes; it is also read again whenever the popup is placed, after the window's layout, so it may use the anchor's size. A drop-down that opens over its anchor with the selected item on it returns that item's distance from the content's top, negated.
 - `Func<Rect>? AnchorRect { get; init; }`: Where to anchor, in logical pixels relative to the window's content, instead of a node: the pointer's position for a context menu, a caret. Tracked: the popup moves when what it reads changes.
 - `Func<bool>? UseAlternatePlacement { get; init; }`: A tracked condition that switches the popup to `PopupOptions.AlternateDirection` and `PopupOptions.AlternateAlign` while it holds, and back to `PopupOptions.Direction` and `PopupOptions.Align` when it stops: a popup whose side depends on application state. It is a condition rather than a function returning the direction because a delegate over an enum type costs every application that uses it tens of kilobytes (FUJU0205).
-- `Node? Anchor { get; init; }`: The node to anchor to, if not the popup's parent (the nearest enclosing node that is not a fragment).
+- `Node? Anchor { get; init; }`: The node to anchor to, if not the popup's parent (the nearest enclosing node that is not a fragment). A control that shows a title, a description or a validation message outside its frame is anchored to by the frame (`Node.FrameArea`).
 - `PopupAdjustments Adjustments { get; init; }`: What the platform may do to keep the popup on screen. `PopupAdjustments.All` by default.
 - `PopupAlign Align { get; init; }`: How to line up with the anchor. `PopupAlign.Start` by default.
 - `PopupAlign AlternateAlign { get; init; }`: How the popup lines up while `PopupOptions.UseAlternatePlacement` holds.
@@ -4292,8 +4369,8 @@ None that is public or protected.
 
 **Fields**
 
-- `const float DefaultThickness = 12f`: The thickness of a bar, in logical pixels: WinUI's `ScrollBarSize`.
-- `const float EdgeMargin = 1f`: The space between the bar and the container's edges: `ScrollViewerScrollBarMargin`.
+- `const float DefaultThickness = 12f`: The thickness of a bar, in logical pixels, unless the design has its own: WinUI's `ScrollBarSize`.
+- `const float EdgeMargin = 1f`: The space between the bar and the container's edges, unless the design has its own: `ScrollViewerScrollBarMargin`.
 
 **Properties**
 
@@ -4304,8 +4381,8 @@ None that is public or protected.
 - `bool IsExpanded { get; }`: Whether the bar is expanded (or expanding): the pointer rests on it.
 - `bool IsIndicatorShown { get; }`: Whether the indicator is showing (or fading in or out).
 - `bool IsVertical { get; }`: Whether the bar scrolls the vertical axis.
-- `float MinimumThumbLength { get; set; }`: The shortest the thumb gets, however long the content, in logical pixels (30, as WinUI's).
-- `float Thickness { get; set; }`: The bar's thickness across its axis, in logical pixels.
+- `float MinimumThumbLength { get; set; }`: The shortest the thumb gets, however long the content, in logical pixels: the design's (`ScrollBarPresenter.MinimumThumbLength`) unless set.
+- `float Thickness { get; set; }`: The bar's thickness across its axis, in logical pixels: the design's (`ScrollBarPresenter.Thickness`) unless set.
 - `float ThumbInset { get; set; }`: Extra space between the arrows and the thumb's travel, in logical pixels; none by default.
 
 **Methods**
@@ -4347,6 +4424,61 @@ How the system shows scroll bars: the user's "always show scroll bars" setting, 
 - `AutoHide = 0`: Over the content: a thin indicator while the content scrolls or the pointer moves over it, fading out after two seconds, expanding into a full bar under the pointer. The default.
 
 
+## ScrollBarPaint
+
+`readonly struct ScrollBarPaint`
+
+What a `Fuju.ScrollBarPresenter` draws a scroll bar from. Positions are in the bar's own coordinates.
+
+**Properties**
+
+- `Rect Thumb { get; init; }`: The part of the bar that is dragged: as thick as the bar, as long as the visible part of the content is in proportion.
+- `Size Size { get; init; }`: The bar's size.
+- `bool IsDragging { get; init; }`: Whether the thumb is being dragged.
+- `bool IsEnabled { get; init; }`: Whether the container is enabled.
+- `bool IsHovered { get; init; }`: Whether the pointer is over the bar.
+- `bool IsRightToLeft { get; init; }`: Whether the bar is laid out right to left: a vertical one is then on the container's left edge, a horizontal one starts on the right.
+- `bool IsVertical { get; init; }`: Whether the bar scrolls the vertical axis.
+- `float ThumbProgress { get; init; }`: How far the thumb has widened, from 0 to 1 (`ScrollBarPresenter.ExpandMotion`).
+- `float TrackProgress { get; init; }`: How far the track and the arrows have appeared, from 0 to 1 (`ScrollBarPresenter.FadeMotion`).
+- `float Visibility { get; init; }`: How visible the bar is, from 0 to 1, as it fades out.
+- `int HoveredArrow { get; init; }`: The arrow under the pointer: -1 for the one at the start, 1 for the one at the end, 0 for none.
+- `int PressedArrow { get; init; }`: The arrow being pressed: -1 for the one at the start, 1 for the one at the end, 0 for none.
+
+
+## ScrollBarPresenter
+
+`class ScrollBarPresenter`
+
+How scroll bars look: their size, the thumb, the track, the arrows, and when and how they expand and fade. The bar keeps what it does: following the content, dragging, paging, repeating a held arrow, the system's "always show scroll bars" setting and accessibility.
+
+**Constructors**
+
+- `ScrollBarPresenter()`
+
+**Properties**
+
+- `virtual Motion ExpandMotion { get; }`: How the thumb widens and narrows. 167 ms.
+- `virtual Motion FadeMotion { get; }`: How the bar fades out, and the track and the arrows in and out. 83 ms.
+- `virtual TimeSpan ContractDelay { get; }`: How long after the pointer has left the bar it contracts. 500 ms.
+- `virtual TimeSpan ExpandDelay { get; }`: How long the pointer rests on the bar before it expands. 400 ms.
+- `virtual TimeSpan HideDelay { get; }`: How long after the last scrolling or pointer movement the bar hides. 2 s.
+- `virtual float ArrowLength { get; }`: The length of each arrow along the bar, which the thumb's travel leaves free at both ends; zero for a bar without arrows. 12.
+- `virtual float CollapsedThumbThickness { get; }`: The thickness the thumb is drawn with while the bar is a thin indicator. 2.
+- `virtual float EdgeMargin { get; }`: The space between a bar and the container's edges. 1.
+- `virtual float ExpandedThumbThickness { get; }`: The thickness the thumb is drawn with once the bar has expanded. 6.
+- `virtual float MinimumThumbLength { get; }`: The shortest the thumb gets, unless the bar sets its own (`ScrollBar.MinimumThumbLength`). 30, as WinUI's.
+- `virtual float Thickness { get; }`: The thickness of a bar across its axis, unless the bar sets its own (`ScrollBar.Thickness`). 12.
+- `virtual float ThumbMargin { get; }`: The space between the drawn thumb and the bar's outer edge, and the ends of its part of the bar. 3.
+
+**Methods**
+
+- `protected Rect ThumbBounds(in ScrollBarPaint bar)`: Where the thumb is drawn: as thick as `ScrollBarPaint.ThumbProgress` says between `ScrollBarPresenter.CollapsedThumbThickness` and `ScrollBarPresenter.ExpandedThumbThickness`, `ScrollBarPresenter.ThumbMargin` in from the bar's outer edge (the container's end edge or its bottom).
+- `virtual void PaintArrow(PaintContext context, Theme theme, in ScrollBarPaint bar, Rect bounds, bool atEnd)`: Draws one arrow. Called for both while `ScrollBarPaint.TrackProgress` is above zero, unless `ScrollBarPresenter.ArrowLength` is zero.
+- `virtual void PaintThumb(PaintContext context, Theme theme, in ScrollBarPaint bar)`: Draws the thumb, in `ScrollBarPresenter.ThumbBounds` with round ends unless overridden.
+- `virtual void PaintTrack(PaintContext context, Theme theme, in ScrollBarPaint bar)`: Draws the track, under the arrows and the thumb. Called while `ScrollBarPaint.TrackProgress` is above zero.
+
+
 ## ScrollBarThumb
 
 `sealed class ScrollBarThumb : Node`
@@ -4385,6 +4517,7 @@ None that is public or protected.
 
 **Methods**
 
+- `protected override Action HoldPlace()`: (Inherited documentation.)
 - `protected override Node? HitTestChildren(float lx, float ly)`: (Inherited documentation.)
 - `protected override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)`: (Inherited documentation.)
 - `protected override void PaintChildren(PaintContext context)`: (Inherited documentation.)
@@ -4453,7 +4586,9 @@ The base of scrolling containers: `Fuju.ScrollViewNode`, the lazy list (`Fuju.Li
 - `protected override void DescribeSemantics(SemanticsBuilder semantics)`: (Inherited documentation.)
 - `protected override void OnUnmount()`: (Inherited documentation.)
 - `protected sealed override TextLine GetFirstLine()`: None: what is in view moves as it scrolls, so a scrolling container has no line for others to align by.
+- `protected sealed override TextLine GetLastLine()`: None, as for the first line.
 - `protected static float RevealOffset(float start, float length, float offset, float viewport, ScrollAlignment alignment)`: The scroll position that reveals a span of content along one axis.
+- `protected virtual Action HoldPlace()`: Notes the place the content is scrolled to, or is asked to scroll to at the next layout, and returns what puts it back after a trial measurement has changed it (`LayoutChild.MeasureTrial`). A scroller whose layout limits its place to the content's length overrides it, and has itself laid out again when the place is put back. The default notes nothing.
 - `protected virtual bool CanScroll(bool vertical, bool forward)`: Whether the container can move along an axis in a direction: where it cannot, a wheel turn or a key goes on to the container around it. The default compares the recorded offset with the recorded extents.
 - `protected virtual void ScrollByCore(float dx, float dy)`: Moves the content by an amount (the wheel, a glide's step, a finger, an arrow key): what keeps an exact position of its own adds the amount to it, so that a long document moves by the pixel wherever it is. The default moves to the recorded offset plus the amount (`Scroller.ScrollToCore`).
 - `protected void AddBars()`: Appends the scroll bars; subclasses call it once, after adding their first content, so that the bars are above it.
@@ -4909,7 +5044,7 @@ An empty node that takes a share of a row's or column's free space. Created with
 
 ## SplitGripNode
 
-`sealed class SplitGripNode : Node`
+`class SplitGripNode : Node`
 
 The grip that resizes a pane; see `UI.SplitGrip`.
 
@@ -5107,7 +5242,7 @@ The application's menus in the system's menu bar: on macOS, the menu bar at the 
 
 `sealed class SystemNotification`
 
-A notification shown by the system: in Notification Centre on macOS, as a toast in the notification centre on Windows, by the desktop's notification service on Linux, in the notification centre on iOS and the notification shade on Android. It has a title, a text, and an action that runs when the user activates it.
+A notification shown by the system: in Notification Centre on macOS, as a toast in the notification centre on Windows, by the desktop's notification service on Linux, in the notification centre on iOS and the notification shade on Android. It has a title, a text, a picture, buttons, and an action that runs when the user activates it.
 
 **Constructors**
 
@@ -5117,13 +5252,17 @@ None that is public or protected.
 
 - `Action<string>? NotShown { get; }`: What runs when the notification is not shown, with the reason; `null` for nothing. See the remarks of `Fuju.SystemNotification` for when each system refuses.
 - `Action? Activated { get; }`: What runs when the user activates the notification; `null` for nothing.
+- `NotificationContent Content { get; }`: What the notification shows and does.
 - `bool IsWithdrawn { get; }`: Whether `SystemNotification.Withdraw` has been called.
 - `static bool IsSupported { get; }`: Whether the system can show the running application's notifications: on macOS when it runs from an application bundle, on Windows, iOS and Android always, on Linux when the session bus has a notification service.
+- `static bool SupportsImages { get; }`: Whether the system shows a notification's picture (`NotificationContent.Image`): on Windows, macOS, iOS and Android always, on Linux when the notification service says so. A notification with a picture is shown without it elsewhere.
+- `static int MaximumButtons { get; }`: How many of a notification's buttons (`NotificationContent.Buttons`) the system takes: five on Windows, ten on macOS and iOS, three on Android, and three on Linux where the notification service has buttons. Zero where a notification has none. The first ones are shown and the rest left out.
 - `string Title { get; }`: The title.
 - `string? Body { get; }`: The text below the title, or `null`.
 
 **Methods**
 
+- `static SystemNotification Show(NotificationContent content)`: Asks the system to show a notification, with a picture and buttons where the system has them.
 - `static SystemNotification Show(string title, string? body = null, Action? activated = null, Action<string>? notShown = null)`: Asks the system to show a notification.
 - `void Withdraw()`: Removes the notification from the screen and from the system's list of notifications, if it is still there. `SystemNotification.Activated` does not run afterwards.
 
@@ -5409,7 +5548,7 @@ How a table looks: its frame, rows, grid lines, current cell and header. The tab
 - `virtual void PaintCurrentCell(PaintContext context, Theme theme, Size size)`: Paints the mark of the cell or header the keyboard is on.
 - `virtual void PaintFrame(PaintContext context, Theme theme, Size size)`: Paints the table's frame, behind its parts, which leave it 1 px at each edge.
 - `virtual void PaintGroupHeader(PaintContext context, Theme theme, Size size)`: Paints what is behind a group's header, over its style's background: the line under it.
-- `virtual void PaintHeader(PaintContext context, Theme theme, Size size)`: Paints what is behind the header's cells.
+- `virtual void PaintHeader(PaintContext context, Theme theme, Size size)`: Paints what is behind the header's cells, which leave free the 1 px at the bottom that the line under the header takes.
 - `virtual void PaintResizeLine(PaintContext context, Theme theme, Rect line)`: Paints the line at a column's end edge while the user resizes it.
 - `virtual void PaintRow(PaintContext context, Theme theme, in TableViewRowPaint row)`: Paints what is behind a row's cells: its fill, its selection and the line under it.
 
@@ -5556,11 +5695,10 @@ One change of a `Fuju.TextDocument`: the characters from `TextChange.Start`, `Te
 
 **Constructors**
 
-- `TextChange(int start, int removedLength, int insertedLength, int firstLine, int removedLines, int insertedLines, bool isComposition)`: Creates a change report.
+- `TextChange(int start, int removedLength, int insertedLength, int firstLine, int removedLines, int insertedLines)`: Creates a change report.
 
 **Properties**
 
-- `bool IsComposition { get; }`: Whether this is an input method's provisional text, which a later change replaces when it ends. Never in what a `Fuju.TextDocument` reports: it holds accepted text only.
 - `int FirstLine { get; }`: The first line touched.
 - `int InsertedLength { get; }`: How many code units took their place.
 - `int InsertedLines { get; }`: How many lines are there now in their place (at least one).
@@ -5710,6 +5848,7 @@ None that is public or protected.
 - `bool Undo()`: Takes back the last edit, with the selection it had.
 - `protected override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)`: (Inherited documentation.)
 - `protected override TextLine GetFirstLine()`: The text's first line where it is when the text is not scrolled (below the header, centred in a single-line field), so that a label and a button beside a field align with its text, the placeholder's or the typed one's alike.
+- `protected override TextLine GetLastLine()`: The text's last line; none where the text is taller than its view, since it then moves as it scrolls.
 - `protected override bool PerformSemanticAction(in SemanticActionRequest request)`: (Inherited documentation.)
 - `protected override void DescribeSemantics(SemanticsBuilder semantics)`: (Inherited documentation.)
 - `protected override void OnInheritedTextChanged()`: An inherited font, size, line height, text style or theme metric changed: lay out and paint every chunk again.
@@ -5945,7 +6084,7 @@ Filters or rewrites what the user types, pastes, deletes or accepts from an inpu
 
 `readonly struct TextLine : IEquatable<TextLine>`
 
-Where a node's first line of text is, as distances down from the node's top edge, in logical pixels: what a container aligns by (`Align.Baseline`) and what an inline object sits on. `TextLine.None` for a node without text.
+Where a line of a node's text, its first or its last, is, as distances down from the node's top edge, in logical pixels: what a container aligns by (`Align.Baseline`, `Align.LastBaseline`) and what an inline object sits on. `TextLine.None` for a node without text.
 
 **Constructors**
 
@@ -6094,6 +6233,7 @@ Text: one or more paragraphs, plain or with styled spans and links. Created with
 
 - `protected override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)`: (Inherited documentation.)
 - `protected override TextLine GetFirstLine()`: The first line as laid out (its baseline includes the half-leading of a line height the style fixes), inside the padding; the middle of its letters is the default font's at its size.
+- `protected override TextLine GetLastLine()`: The last line as laid out, within a line limit, as `TextNode.GetFirstLine` gives the first.
 - `protected override bool PerformSemanticAction(in SemanticActionRequest request)`: (Inherited documentation.)
 - `protected override void DescribeSemantics(SemanticsBuilder semantics)`: (Inherited documentation.)
 - `protected override void OnInheritedTextChanged()`: (Inherited documentation.)
@@ -6335,9 +6475,11 @@ None that is public or protected.
 
 - `(int Position, int Size) PositionInSet { get; }`: The item's position among its siblings, from 1, and their number (PositionInSet, SizeOfSet); (0, 0) once it has left.
 - `bool CanExpand { get; }`: Whether the item can be expanded: false for a leaf (ExpandCollapseState.LeafNode); tracked.
+- `bool IsCheckable { get; }`: Whether the item has a check box that goes with those under it; tracked.
 - `bool IsExpanded { get; }`: Whether the item is expanded (ExpandCollapse.ExpandCollapseState, `aria-expanded`); tracked.
 - `bool IsLoading { get; }`: Whether its children are loading (busy, `aria-busy`); tracked.
 - `bool IsSelected { get; }`: Whether the item is selected (SelectionItem.IsSelected); tracked.
+- `bool? IsChecked { get; }`: Whether the item is checked: `null` while only some of the items under it are (ToggleState.Indeterminate, `aria-checked="mixed"`); tracked. Only while `TreeViewItemSemantics.IsCheckable`.
 - `int Level { get; }`: The item's level, 1 for a root (UIA Level, `aria-level`).
 
 **Methods**
@@ -6366,6 +6508,7 @@ None that is public or protected.
 **Properties**
 
 - `ListPresenter ItemPresenter { get; set; }`: How the rows look: the design's (`Design.Lists`) unless set. Setting it builds the rows again.
+- `bool CascadesSelection { get; set; }`: Whether an item goes with those under it while a click adds or removes one (`SelectionMode.Toggle`): selecting it selects them, it is selected once they all are, and it is partly selected while only some are. WinUI's tree does so in its `Multiple` mode, and this one does by default.
 - `bool ShowsCheckBoxes { get; set; }`: Whether rows show a check box while a click adds or removes one item (`SelectionMode.Toggle`), as WinUI's tree does in its `Multiple` mode; they do by default.
 
 
@@ -6387,7 +6530,7 @@ None that is public or protected.
 
 - `(bool HasItem, TKey Key) CurrentItem { get; }`: The current item's key, if there is one; tracked.
 - `HierarchyListNode<T, TKey> Rows { get; }`: The list of visible rows inside the tree: its rows, scroll position and visible range.
-- `IReadOnlySet<TKey> SelectedKeys { get; }`: The selected items' keys; tracked.
+- `IReadOnlySet<TKey> SelectedKeys { get; }`: The selected items' keys; tracked. While `TreeViewNode.CascadesSelection` is in effect, a key stands for everything under its item: what the user selects adds the keys of the items under it that the tree has read, and children read later are selected without a key of their own.
 - `ItemNavigator<TKey> Navigator { get; }`: The selection and the current item, as a hierarchy list of the application's own rows has them.
 - `SelectionMode SelectionKind { get; set; }`: How many items can be selected.
 - `float ItemExtent { get; set; }`: The height of every row, `TreeViewNode.RowHeight` by default, or `Single.NaN` for rows as high as their content, and at least that.
@@ -6492,6 +6635,7 @@ Factory functions for asynchronous work: `Await`.
 - `static DropBetweenNode DropBetween(Node content, DataFormat format, Action<DropBetweenEventArgs> drop, Func<DropBetweenEventArgs, bool>? canDrop = null, DragEffects effects = DragEffects.Move)`: Lets what is dragged over a container be dropped between its children: a board's column of cards, a wall of photos, or a list that takes items from another one. A line marks the place, as in a list view that reorders, and what scrolls around it (or the list itself) does so while the drag is held near an end.
 - `static DynamicNode Dynamic(Func<Node?> content)`: A block of ordinary code (`if`/`else`, `switch`) that returns the subtree to show, run again whenever state it read changes. Each run destroys the previous subtree and creates the new one, even when the block takes the same branch, so focus, scroll position, input and animations inside it are lost; use it for coarse state such as the current page and `UI.Show` for fine-grained conditions. Returning the same instance as the previous run keeps it; see `Fuju.DynamicNode`.
 - `static ForNode<T, TKey> For<T, TKey>(Func<IEnumerable<T>> source, Func<T, TKey> key, Func<T, Node> template) where TKey : notnull`: One node per item of a tracked sequence, matched by key across changes.
+- `static FullScreenAreaNode FullScreenArea(Func<bool> isFullScreen, Action<bool> setFullScreen, Node content)`: Content that can fill the whole screen and come back to its place: an image viewer, a canvas, a chart, a presentation. While `isFullScreen` holds, the content is laid out over the whole window, above the rest of the page, and the window is full screen; when it no longer does, the content is back where it was and the window is as it was before.
 - `static GridLayout Grid(ReadOnlySpan<GridTrack> columns, ReadOnlySpan<GridTrack> rows, params scoped ReadOnlySpan<Node> children)`: A grid with declared columns and rows: `Grid(columns: [Auto, Star], rows: [Auto, Star], ...)`.
 - `static GridLayout Grid(ReadOnlySpan<GridTrack> columns, params scoped ReadOnlySpan<Node> children)`: A grid with declared columns and as many Auto rows as its children need: `Grid(columns: [Auto, Star, 2 * Star, 120], ...)`.
 - `static GridViewNode<T, TKey> GridView<T, TKey>(Func<IEnumerable<T>> items, Func<T, TKey> key, Func<T, Node> template, float itemWidth = 160f, float itemHeight = 120f, float spacing = 8f, SelectionMode selectionMode = SelectionMode.Single, Func<IReadOnlySet<TKey>>? selectedKeys = null, Action<IReadOnlySet<TKey>>? setSelectedKeys = null, Action<T>? onItemInvoked = null) where TKey : notnull`: A Fluent 2 / WinUI `GridView`: a vertically scrolling, virtualized grid of uniform tiles supporting keyed reuse across source updates, single or extended multi-selection, responsive column wrapping, and 2D keyboard navigation.
@@ -6577,8 +6721,10 @@ None that is public or protected.
 
 **Properties**
 
-- `DateTimeFormatInfo Format { get; }`: Read-only Gregorian format data for use with DateOnly and TimeOnly.
+- `DateTimeFormatInfo Format { get; }`: Read-only Gregorian format data for use with DateOnly, TimeOnly and DateTime. Every standard format that depends on a culture is the locale's: dates (`d`, `D`), a month and day (`M`), a year and month (`Y`), times without and with seconds (`t`, `T`), on the 12 or 24-hour clock in use, and both together (`f`, `F`, `g`, `G`). Digits are written as ASCII (`UiDateFormats.LocalizeDigits`).
 - `string AbbreviatedDatePattern { get; }`: A short, written date with the year, abbreviated month and day.
+- `string AbbreviatedMonthDayPattern { get; }`: A day of a year that is known from around it: the abbreviated month and the day, as on a chart's axis.
+- `string AbbreviatedYearMonthPattern { get; }`: A month with its year, the month abbreviated.
 - `string DayName { get; }`: The word for a day.
 - `string DayPeriodName { get; }`: The words for the part of the day a 12-hour clock says, AM or PM.
 - `string HourName { get; }`: The word for an hour.
@@ -6607,7 +6753,7 @@ Language and formatting preferences for a window or a subtree. Provide a choice 
 
 **Properties**
 
-- `NumberFormatInfo Numbers { get; }`: The region's decimal and group separators, read only, for use with `Double.ToString` and `Double.TryParse`. These work in invariant-globalization builds too. Digits are written as ASCII; `UiDateFormats.LocalizeDigits` replaces them with the region's.
+- `NumberFormatInfo Numbers { get; }`: How the region writes numbers, read only, for use with `Double.ToString` and `Double.TryParse`: the separators, the size of each group of digits (12,34,567 in India), the minus sign, and the place and spacing of the percent sign (`P`). These work in invariant-globalization builds too. Digits are written as ASCII: `UiLocale.FormatNumber` writes a number to show.
 - `UiDateFormats Dates { get; }`: The Gregorian date and time formats. These work in invariant-globalization builds too.
 - `bool IsRightToLeft { get; }`: Whether the language's script runs from right to left.
 - `bool Use24HourClock { get; }`: Whether to show a 24-hour clock.
@@ -6625,6 +6771,8 @@ Language and formatting preferences for a window or a subtree. Provide a choice 
 - `static UiLocale At(Node node)`: The resolved choice at a mounted node, including a popup's declaring subtree.
 - `static UiLocale FromPreferences(string[] languages, string? region = null, bool? use24HourClock = null, string? shortDatePattern = null)`: Captures the preferences reported by a platform, in order. The first language supplies the region when the platform cannot report one separately. The optional short date is a Gregorian numeric pattern in .NET custom date format notation.
 - `static string PluralCategory(string language, int count)`: The CLDR cardinal plural category of an integer in a translation's language.
+- `string FormatCompact(double value, int decimals = 1)`: Writes a large number briefly, with the unit the interface language abbreviates it by: 12.9K in English, 1.3万 in Chinese, 12,9 Mio. in German, for a chart's axis or a count beside an icon. A number below the first unit, and one the language has no unit for (12.900 in German), is written whole. The unit's word is the language's; separators and digits are the region's.
+- `string FormatNumber<T>(T value, string? format = null) where T : IFormattable`: Writes a number as the region does, in its digits: `UiLocale.Numbers` applied to a .NET format string (`N0` for 1,234, `P0` for 46%, `0.##`), without a separator where the region writes a short number without one (2500 but 10.000 in Spain), and a percent sign that stays on the number's line.
 - `string MatchLanguage(string[] supported, string fallback)`: Selects the first supported translation in the user's order of preference, trying the more specific tags first for each preference. Returns `fallback` if none matches.
 
 

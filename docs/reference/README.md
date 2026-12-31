@@ -15,20 +15,20 @@ It covers the assemblies an application uses directly: `Fuju` (the core), `Fuju.
 
 | Namespace | Assembly | Types |
 |---|---|---:|
-| [`Fuju`](Fuju.md) | Fuju, Fuju.Icons.Fluent | 282 |
+| [`Fuju`](Fuju.md) | Fuju, Fuju.Icons.Fluent | 287 |
 | [`Fuju.Accessibility`](Fuju.Accessibility.md) | Fuju | 19 |
 | [`Fuju.Animation`](Fuju.Animation.md) | Fuju | 11 |
 | [`Fuju.Editing`](Fuju.Editing.md) | Fuju | 6 |
-| [`Fuju.Fluent`](Fuju.Fluent.md) | Fuju.Fluent | 160 |
+| [`Fuju.Fluent`](Fuju.Fluent.md) | Fuju.Fluent | 168 |
 | [`Fuju.Generated`](Fuju.Generated.md) | Fuju | 1 |
 | [`Fuju.Generation`](Fuju.Generation.md) | Fuju | 1 |
-| [`Fuju.Graphics`](Fuju.Graphics.md) | Fuju | 80 |
+| [`Fuju.Graphics`](Fuju.Graphics.md) | Fuju | 82 |
 | [`Fuju.Imaging`](Fuju.Imaging.md) | Fuju | 16 |
 | [`Fuju.Input`](Fuju.Input.md) | Fuju | 16 |
-| [`Fuju.Platform`](Fuju.Platform.md) | Fuju | 85 |
-| [`Fuju.Styling`](Fuju.Styling.md) | Fuju | 6 |
+| [`Fuju.Platform`](Fuju.Platform.md) | Fuju | 86 |
+| [`Fuju.Styling`](Fuju.Styling.md) | Fuju | 7 |
 | [`Fuju.Testing`](Fuju.Testing.md) | Fuju.Testing | 32 |
 | [`Fuju.Theming`](Fuju.Theming.md) | Fuju | 29 |
-| [`Fuju.Typography`](Fuju.Typography.md) | Fuju | 30 |
+| [`Fuju.Typography`](Fuju.Typography.md) | Fuju | 32 |
 | [`Fuju.Typography.Rasterization`](Fuju.Typography.Rasterization.md) | Fuju | 3 |
 | [`Fuju.Typography.Unicode`](Fuju.Typography.Unicode.md) | Fuju | 11 |

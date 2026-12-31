@@ -52,10 +52,13 @@ Generated from Fuju.Fluent by `tools/docs/ApiReference.cs`; do not edit. [All na
 | [`ContentDialogOperation.Awaiter`](#contentdialogoperationawaiter) | What `await` uses. |
 | [`ContentDialogResult`](#contentdialogresult) | Which button closed a dialog: `ContentDialogResult.None`, `ContentDialogResult.Primary` or `ContentDialogResult.Secondary`. |
 | [`ContentDialogStyles`](#contentdialogstyles) | The looks of dialogs, from WinUI's `ContentDialog_themeresources.xaml`. |
+| [`DatePickerFlyoutOptions`](#datepickerflyoutoptions) | What a date picker flyout attached with `FluentModifiers.DatePickerFlyout` asks for and where it opens: WinUI's `DatePickerFlyout`. |
 | [`DatePickerNode`](#datepickernode) | A segmented Month \| Day \| Year date button that opens a three-column scrollable flyout with Accept and Dismiss actions: WinUI's `DatePicker`. Made by `FluentUI.DatePicker` or `FluentUI.DatePicker`. |
 | [`DatePickerStyles`](#datepickerstyles) | The Fluent 2 looks and geometry of `Fluent.DatePickerNode` and shared picker flyout columns. |
 | [`Dialog`](#dialog) | Modal dialogs inside a window: `var result = await Dialog.Show(new ContentDialog { ... })`. |
+| [`EditableComboBoxNode<T, TKey>`](#editablecomboboxnodet-tkey) | A drop-down selection whose box can be typed in, made by `FluentUI.EditableComboBox`: WinUI's `ComboBox` with `IsEditable`. |
 | [`ExpanderStyles`](#expanderstyles) | The looks of `FluentUI.Expander`, from WinUI's `Expander_themeresources.xaml`. |
+| [`FieldNode`](#fieldnode) | Any control with a title above it, a validation message and a description below it: Fluent 2's `Field`. Made by `FluentUI.Field`. |
 | [`FluentColors`](#fluentcolors) | The Fluent colour tokens, named after WinUI's resource keys (`Common_themeresources_any.xaml`), followed by the control-family tokens of buttons, which alias global tokens in light and dark and follow WinUI's high-contrast button brushes there. See `FluentTokens.md` for the sources. |
 | [`FluentDesign`](#fluentdesign) | Fluent Design 2 as a `Theming.Design`: WinUI's values for the core's tokens and Fluent's look for what the core draws. An application that changes part of it derives from it (and from the presenter it changes) and installs the result in `AppTheme.Design` at start-up. |
 | [`FluentElevation`](#fluentelevation) | The Fluent depths (the layering page): what casts which shadow. |
@@ -72,6 +75,7 @@ Generated from Fuju.Fluent by `tools/docs/ApiReference.cs`; do not edit. [All na
 | [`FlyoutStyles`](#flyoutstyles) | The looks shared by the overlay controls (flyouts, menus, drop-downs, tooltips): WinUI's `FlyoutPresenter` resources (`FlyoutPresenter_themeresources.xaml`) and the in-app acrylic brush they name (`AcrylicBrush_themeresources.xaml`). |
 | [`HsvColor`](#hsvcolor) | A colour as hue, saturation, value and alpha: what a colour spectrum and colour sliders work in, so that a hue is kept while the colour is grey or black. |
 | [`HyperlinkButtonStyles`](#hyperlinkbuttonstyles) | The look of `FluentUI.HyperlinkButton`, from `HyperlinkButton_themeresources.xaml`. |
+| [`IHeaderedControl`](#iheaderedcontrol) | A control that shows a title above its frame and a description below it, given with `.Header(...)` and `.HelpText(...)`: a combo box, a date or time picker, a `Fluent.FieldNode`. |
 | [`InfoBadgeNode`](#infobadgenode) | A compact status badge: WinUI's `InfoBadge`, shown as a dot, a numeric value (formatted as `"99+"` above `InfoBadgeNode.MaximumValue`, 99 by default, and hidden below zero), or an icon. Made by `FluentUI.InfoBadge` and its overloads. |
 | [`InfoBadgeSeverity`](#infobadgeseverity) | The urgency or status of an `Fluent.InfoBadgeNode`, which picks its background and foreground colours. |
 | [`InfoBadgeStyles`](#infobadgestyles) | The looks of `FluentUI.InfoBadge`, from WinUI's `InfoBadge_themeresources.xaml`. |
@@ -99,6 +103,7 @@ Generated from Fuju.Fluent by `tools/docs/ApiReference.cs`; do not edit. [All na
 | [`PersonPictureNode`](#personpicturenode) | A circular user avatar showing a profile picture, fallback initials, or a person silhouette glyph, with an optional `Fluent.InfoBadgeNode` overlaid at the bottom-end corner. Made by `FluentUI.PersonPicture` and its tracked overload. |
 | [`PersonPictureStyles`](#personpicturestyles) | The looks and metrics of `FluentUI.PersonPicture`, following Fluent 2 / WinUI's `PersonPicture_themeresources.xaml`. |
 | [`PickerColumnNode`](#pickercolumnnode) | A scrollable column of choices of which one is selected, the wheel of WinUI's `LoopingSelector` without the looping: what the flyouts of `Fluent.DatePickerNode` and `Fluent.TimePickerNode` are made of, for a picker of an application's own. Made by `FluentUI.PickerColumn`. |
+| [`PickerFlyoutBehaviour`](#pickerflyoutbehaviour) | The date, time or calendar flyout attached to a node: whether it is open, and how to open and close it from code. |
 | [`PipsPagerButtonVisibility`](#pipspagerbuttonvisibility) | When the previous and next navigation buttons of a `Fluent.PipsPagerNode` are shown. |
 | [`PipsPagerNode`](#pipspagernode) | A compact page-indicator strip displaying a sliding window of selectable pips with shrinking edge overflow pips and optional previous/next navigation buttons: WinUI's `PipsPager`. Made by `FluentUI.PipsPager` and its overloads. |
 | [`PipsPagerStyles`](#pipspagerstyles) | The looks, colours, and metrics of `FluentUI.PipsPager`, following Fluent 2 / WinUI's `PipsPager_themeresources.xaml`. |
@@ -109,6 +114,8 @@ Generated from Fuju.Fluent by `tools/docs/ApiReference.cs`; do not edit. [All na
 | [`ProgressTokens`](#progresstokens) | The colour tokens of the progress bar and the progress ring, from WinUI's `ProgressBar_themeresources.xaml` and `ProgressRing_themeresources.xaml`. Defined on first use: a progress bar alone defines these few, nothing else. |
 | [`RadioButtonStyles`](#radiobuttonstyles) | The looks of `FluentUI.RadioButton`, from WinUI's `RadioButton_themeresources.xaml`: the row, the circle unselected and selected, and the dot. The dot's sizes (12 px at rest, 14 under the pointer, 10 pressed; the pressed dot of an unselected button from 4 to 10) are drawn as paint-time scales of a 12 px dot, so they animate without layout. |
 | [`RadioButtonTokens`](#radiobuttontokens) | The radio button's colour tokens (`RadioButtonOuterEllipse*`, `RadioButtonCheckGlyphFill*`, `RadioButtonForeground*`). |
+| [`RadioButtonsNode`](#radiobuttonsnode) | A titled group of radio buttons in one or more columns: WinUI's `RadioButtons`. Made by `FluentUI.RadioButtons`. |
+| [`RadioButtonsOptions`](#radiobuttonsoptions) | What a group of radio buttons has beside its buttons: WinUI's `RadioButtons.Header` and `MaxColumns`. |
 | [`SegmentedItem`](#segmenteditem) | One segment of `FluentUI.Segmented`: its label, optional icon and enabled condition. |
 | [`SegmentedNode`](#segmentednode) | A Fluent 2 segmented control made by `FluentUI.Segmented`: a pill track of mutually exclusive segments with single-tab-stop roving focus and arrow-key navigation. |
 | [`SegmentedStyles`](#segmentedstyles) | The Fluent 2 looks of `FluentUI.Segmented`. |
@@ -152,6 +159,7 @@ Generated from Fuju.Fluent by `tools/docs/ApiReference.cs`; do not edit. [All na
 | [`TeachingTipTailVisibility`](#teachingtiptailvisibility) | Whether a targeted `Fluent.TeachingTipNode` displays a directional tail pointing towards its target. |
 | [`TextFieldStyles`](#textfieldstyles) | The Fluent text box style, from WinUI's `TextBox_themeresources.xaml` and `Common_themeresources_any.xaml`. |
 | [`TickPlacement`](#tickplacement) | Where a slider draws its tick marks. |
+| [`TimePickerFlyoutOptions`](#timepickerflyoutoptions) | What a time picker flyout attached with `FluentModifiers.TimePickerFlyout` offers and where it opens: WinUI's `TimePickerFlyout`. |
 | [`TimePickerNode`](#timepickernode) | A segmented Hour \| Minute (\| AM/PM) time button with a clock glyph that opens a scrollable column flyout with Accept and Dismiss actions: WinUI's `TimePicker`. Made by `FluentUI.TimePicker` or `FluentUI.TimePicker`. |
 | [`TimePickerStyles`](#timepickerstyles) | The Fluent 2 looks and geometry of `Fluent.TimePickerNode`. |
 | [`TitleBarNode`](#titlebarnode) | A custom window title bar: WinUI's `TitleBar`. Made by `FluentUI.TitleBar`. |
@@ -473,7 +481,7 @@ The Fluent button styles, as WinUI defines them in `Button_themeresources.xaml`:
 
 ## CalendarDatePickerNode
 
-`sealed class CalendarDatePickerNode : Layout, ISemanticBehaviour`
+`sealed class CalendarDatePickerNode : Layout, ISemanticBehaviour, IHeaderedControl`
 
 A button that shows a formatted date (or placeholder) and opens a `Fluent.CalendarViewNode` inside a light-dismissed popup: WinUI's `CalendarDatePicker`. Made by `FluentUI.CalendarDatePicker` or `FluentUI.CalendarDatePicker`.
 
@@ -483,6 +491,8 @@ None that is public or protected.
 
 **Properties**
 
+- `ContentSlot? DescriptionContent { get; set; }`: The description below the picker, which also describes it to assistive technologies; `null` for none.
+- `ContentSlot? HeaderContent { get; set; }`: The title above the picker, which also names it; `null` for none.
 - `DateOnly? Date { get; }`: The currently selected date, or `null` for none; tracked.
 - `DateOnly? MaxDate { get; }`: The latest selectable date, or `null` for none; tracked.
 - `DateOnly? MinDate { get; }`: The earliest selectable date, or `null` for none; tracked.
@@ -809,7 +819,7 @@ The shape of a colour spectrum: WinUI's `ColorSpectrumShape`.
 
 ## ComboBoxNode<T, TKey>
 
-`sealed class ComboBoxNode<T, TKey> : Layout, ISemanticBehaviour where TKey : notnull`
+`sealed class ComboBoxNode<T, TKey> : Layout, ISemanticBehaviour, IHeaderedControl where TKey : notnull`
 
 The drop-down selection made by `FluentUI.ComboBox`: the box, its drop-down, keyboard and type-ahead.
 
@@ -819,6 +829,8 @@ None that is public or protected.
 
 **Properties**
 
+- `ContentSlot? DescriptionContent { get; set; }`: The description below the box, which also describes it to assistive technologies: WinUI's `Description`; `null` for none.
+- `ContentSlot? HeaderContent { get; set; }`: The title above the box, which also names it: WinUI's `Header`; `null` for none.
 - `ContentSlot? PlaceholderContent { get; }`: What the box shows while nothing is selected, if anything.
 - `PopupNode Popup { get; }`: The drop-down's popup.
 - `ReadOnlySpan<Node> ItemRows { get; }`: The drop-down's item rows while it is open, for tests: those in or near view, the only ones there are.
@@ -1242,9 +1254,32 @@ The looks of dialogs, from WinUI's `ContentDialog_themeresources.xaml`.
 - `static Style SmokeLayer { get; }`: The smoke over the window.
 
 
+## DatePickerFlyoutOptions
+
+`sealed class DatePickerFlyoutOptions`
+
+What a date picker flyout attached with `FluentModifiers.DatePickerFlyout` asks for and where it opens: WinUI's `DatePickerFlyout`.
+
+**Constructors**
+
+- `DatePickerFlyoutOptions()`
+
+**Properties**
+
+- `FlyoutPlacement Placement { get; init; }`: Where to open; below the target, centred on it, by default.
+- `bool IsDayVisible { get; init; }`: Whether the day is asked for.
+- `bool IsMonthVisible { get; init; }`: Whether the month is asked for; a part left out keeps the value the date had.
+- `bool IsYearVisible { get; init; }`: Whether the year is asked for.
+- `int MaxYear { get; init; }`: The latest selectable year, 2100 by default.
+- `int MinYear { get; init; }`: The earliest selectable year, 1900 by default.
+- `string? DayFormat { get; init; }`: The .NET custom date format of the days, such as `dd ddd`; the day's number if `null`.
+- `string? MonthFormat { get; init; }`: The .NET custom date format of the months, such as `MM`; the month's name if `null`.
+- `string? YearFormat { get; init; }`: The .NET custom date format of the years, such as `yy`; the year's number if `null`.
+
+
 ## DatePickerNode
 
-`sealed class DatePickerNode : Layout, ISemanticBehaviour`
+`sealed class DatePickerNode : Layout, ISemanticBehaviour, IHeaderedControl`
 
 A segmented Month | Day | Year date button that opens a three-column scrollable flyout with Accept and Dismiss actions: WinUI's `DatePicker`. Made by `FluentUI.DatePicker` or `FluentUI.DatePicker`.
 
@@ -1254,6 +1289,8 @@ None that is public or protected.
 
 **Properties**
 
+- `ContentSlot? DescriptionContent { get; set; }`: The description below the picker, which also describes it to assistive technologies; `null` for none.
+- `ContentSlot? HeaderContent { get; set; }`: The title above the picker, which also names it; `null` for none.
 - `DateOnly Date { get; }`: The selected date, or today while none is selected; tracked.
 - `DateOnly? SelectedDate { get; }`: The selected date, or `null` while none is, when the segments say "month", "day" and "year", as WinUI's `DatePicker.SelectedDate`; tracked.
 - `PopupNode Popup { get; }`: The date picker flyout popup.
@@ -1318,6 +1355,37 @@ Modal dialogs inside a window: `var result = await Dialog.Show(new ContentDialog
 - `static ContentDialogOperation Show(Node node, ContentDialog dialog)`: Shows a dialog in the window a node is in.
 
 
+## EditableComboBoxNode<T, TKey>
+
+`sealed class EditableComboBoxNode<T, TKey> : Layout, ISemanticBehaviour, IHeaderedControl where TKey : notnull`
+
+A drop-down selection whose box can be typed in, made by `FluentUI.EditableComboBox`: WinUI's `ComboBox` with `IsEditable`.
+
+**Constructors**
+
+None that is public or protected.
+
+**Properties**
+
+- `ContentSlot? DescriptionContent { get; set; }`: (Inherited documentation.)
+- `ContentSlot? HeaderContent { get; set; }`: (Inherited documentation.)
+- `PopupNode Popup { get; }`: The drop-down's popup.
+- `ReadOnlySpan<Node> ItemRows { get; }`: The drop-down's item rows while it is open, for tests: those in or near view, the only ones there are.
+- `T? Selected { get; }`: The selected item, if any; tracked.
+- `TextEditorNode Field { get; }`: The text box, which has the keyboard focus.
+- `Validation ValidationStatus { get; set; }`: The box's validation, shown below it; `Validation.None` for none. It is the field's (`TextEditorNode.ValidationStatus`).
+- `bool IsDropDownOpen { get; }`: Whether the drop-down is open; tracked.
+- `float MaxDropDownHeight { get; set; }`: (Inherited documentation.)
+- `int HighlightedIndex { get; }`: The index of the item marked in the open drop-down, or -1; tracked.
+
+**Methods**
+
+- `protected override Size Arrange(LayoutChildren children, Constraints constraints)`: (Inherited documentation.)
+- `protected override void OnUnmount()`: (Inherited documentation.)
+- `void Close()`: Closes the drop-down and takes what the box says, as `Enter` does.
+- `void Open()`: Opens the drop-down, if there are items, and gives the box the keyboard focus.
+
+
 ## ExpanderStyles
 
 `static class ExpanderStyles`
@@ -1342,6 +1410,29 @@ The looks of `FluentUI.Expander`, from WinUI's `Expander_themeresources.xaml`.
 - `static Style Header { get; }`: The header: its fill, border and text colours in every state, the focus visual.
 - `static Style HeaderCollapsed { get; }`: The header while collapsed: rounded at every corner (at once, as in WinUI, while the content still slides away).
 - `static Style HeaderExpanded { get; }`: The header while expanded: rounded at the top only, the content below closing the card.
+
+
+## FieldNode
+
+`sealed class FieldNode : Layout, IHeaderedControl`
+
+Any control with a title above it, a validation message and a description below it: Fluent 2's `Field`. Made by `FluentUI.Field`.
+
+**Constructors**
+
+None that is public or protected.
+
+**Properties**
+
+- `ContentSlot? DescriptionContent { get; set; }`: (Inherited documentation.)
+- `ContentSlot? HeaderContent { get; set; }`: (Inherited documentation.)
+- `Node Control { get; }`: The control.
+- `Validation ValidationStatus { get; set; }`: The validation, shown below the control; `Validation.None` for none.
+- `protected override Rect FrameBounds { get; }`: The control itself, without what is around it.
+
+**Methods**
+
+- `protected override Size Arrange(LayoutChildren children, Constraints constraints)`: (Inherited documentation.)
 
 
 ## FluentColors
@@ -1597,6 +1688,14 @@ The modifiers of the Fluent controls: `group.RadioButton(...)`, `.TeachingTip(..
 - `static DatePickerNode Validation(this DatePickerNode node, Func<Validation> validation)`: Shows a validation message below the picker, after an icon of its state, and with an error turns the picker's border red, as a text box's `.Validation(...)` does; `Validation.None` removes it. The message describes the picker to assistive technologies, and an error marks it invalid.
 - `static DatePickerNode Validation(this DatePickerNode node, Signal<Validation> validation)`: Shows a validation message below the picker, after an icon of its state, and with an error turns the picker's border red, as a text box's `.Validation(...)` does; `Validation.None` removes it. The message describes the picker to assistive technologies, and an error marks it invalid.
 - `static DatePickerNode Validation(this DatePickerNode node, Validation validation)`: Shows a validation message below the picker, after an icon of its state, and with an error turns the picker's border red, as a text box's `.Validation(...)` does; `Validation.None` removes it. The message describes the picker to assistive technologies, and an error marks it invalid.
+- `static EditableComboBoxNode<T, TKey> ItemContainer<T, TKey>(this EditableComboBoxNode<T, TKey> box, Action<T, Node> configure) where TKey : notnull`: (Inherited documentation.)
+- `static EditableComboBoxNode<T, TKey> ItemTemplate<T, TKey>(this EditableComboBoxNode<T, TKey> box, Func<T, Node> template) where TKey : notnull`: Shows content of your own for each item in the list; its text stays what the box says, and its accessible name.
+- `static EditableComboBoxNode<T, TKey> Validation<T, TKey>(this EditableComboBoxNode<T, TKey> box, Func<Validation> validation) where TKey : notnull`: Shows a validation message below the box and, with an error, turns its border red; `Validation.None` removes it.
+- `static EditableComboBoxNode<T, TKey> Validation<T, TKey>(this EditableComboBoxNode<T, TKey> box, Signal<Validation> validation) where TKey : notnull`: Shows a validation message below the box and, with an error, turns its border red; `Validation.None` removes it.
+- `static EditableComboBoxNode<T, TKey> Validation<T, TKey>(this EditableComboBoxNode<T, TKey> box, Validation validation) where TKey : notnull`: Shows a validation message below the box and, with an error, turns its border red; `Validation.None` removes it.
+- `static FieldNode Validation(this FieldNode node, Func<Validation> validation)`: Shows a validation message below the control, after an icon of its state; `Validation.None` removes it.
+- `static FieldNode Validation(this FieldNode node, Signal<Validation> validation)`: Shows a validation message below the control, after an icon of its state; `Validation.None` removes it.
+- `static FieldNode Validation(this FieldNode node, Validation validation)`: Shows a validation message below the control, after an icon of its state; `Validation.None` removes it.
 - `static KeyedTabViewNode<T, TKey> ItemContainer<T, TKey>(this KeyedTabViewNode<T, TKey> tabs, Action<T, Node> configure) where TKey : notnull`: Reaches the header of every tab, those added later included, with any modifier: a context menu, a tooltip, a test identifier. `configure` gets the tab's item and its header, once for each key, after the tab's own `.ItemContainer(...)`; it is not tracked.
 - `static KeyedTabViewNode<T, TKey> OnTabDragCompleted<T, TKey>(this KeyedTabViewNode<T, TKey> tabs, Action<TabDragCompletedEventArgs<T>> handler) where TKey : notnull`: Calls `handler` when a tab's drag has ended, with what became of the tab: WinUI's `TabDragCompleted`. It lets tabs be dropped on other strips (`FluentModifiers.OnTabStripDrop`).
 - `static KeyedTabViewNode<T, TKey> OnTabDragStarting<T, TKey>(this KeyedTabViewNode<T, TKey> tabs, Action<TabDragStartingEventArgs<T>> handler) where TKey : notnull`: Calls `handler` when a tab is about to be dragged, which it can cancel: WinUI's `TabDragStarting`.
@@ -1607,6 +1706,7 @@ The modifiers of the Fluent controls: `group.RadioButton(...)`, `.TeachingTip(..
 - `static NavigationViewNode DimContentInOverlay(this NavigationViewNode node, Func<bool> dim)`: Dims the page while the navigation view's pane lies open over it, in compact and minimal mode; see `NavigationViewNode.DimContentInOverlay`.
 - `static NavigationViewNode DimContentInOverlay(this NavigationViewNode node, Signal<bool> dim)`: Dims the page while the navigation view's pane lies open over it, in compact and minimal mode; see `NavigationViewNode.DimContentInOverlay`.
 - `static NavigationViewNode DimContentInOverlay(this NavigationViewNode node, bool dim = true)`: Dims the page while the navigation view's pane lies open over it, in compact and minimal mode; see `NavigationViewNode.DimContentInOverlay`.
+- `static NavigationViewNode ItemPath<TKey>(this NavigationViewNode node, Func<TKey, IEnumerable<TKey>> path) where TKey : notnull`: Says which items of a navigation view with a `hasChildren` function another is under, so that a selected item shows there while they are closed; see `NavigationViewNode.SetItemPath`.
 - `static NavigationViewNode OpenPaneLength(this NavigationViewNode node, Func<float> length)`: Sets the width of the navigation view's open pane, in logical pixels.
 - `static NavigationViewNode OpenPaneLength(this NavigationViewNode node, Signal<float> length)`: Sets the width of the navigation view's open pane, in logical pixels.
 - `static NavigationViewNode OpenPaneLength(this NavigationViewNode node, float length)`: Sets the width of the navigation view's open pane, in logical pixels.
@@ -1686,7 +1786,7 @@ The modifiers of the Fluent controls: `group.RadioButton(...)`, `.TeachingTip(..
 - `static RowLayout RadioButton(this RadioGroup group, ContentSlot? label, Func<bool> isSelected, Action select, Func<bool>? isEnabled = null)`: A radio button in a group: `FluentUI.RadioButton`'s look and accessibility, with the group's keyboard behaviour.
 - `static SemanticZoomNode CanChangeViews(this SemanticZoomNode node, Func<bool> canChangeViews)`: Binds whether a `Fluent.SemanticZoomNode` can switch views to a tracked condition.
 - `static SemanticZoomNode CanChangeViews(this SemanticZoomNode node, bool canChangeViews)`: Sets whether the user can switch views interactively or programmatically on a `Fluent.SemanticZoomNode`.
-- `static SemanticZoomNode GroupAt(this SemanticZoomNode node, Func<SemanticZoomGroupRequest, object?> groupAt)`: Names the group a switch is about when it names none itself (a pinch, `Control`/`Command` + wheel, a shortcut, the toggle button, a change of the bound state): `groupAt` reads it from the view being left. The answer is the `SemanticZoomViewChangedEventArgs.Group` and `SemanticZoomNode.ActiveGroup`; scroll the view being shown to it in `FluentModifiers.OnViewChanged`.
+- `static SemanticZoomNode GroupAt(this SemanticZoomNode node, Func<SemanticZoomGroupRequest, object?> groupAt)`: Names the group a switch is about when it names none itself (a pinch, `Control`/`Command` + wheel, a shortcut, the toggle button, a change of the bound state): `groupAt` reads it from the view being left. The answer is the `SemanticZoomViewChangedEventArgs.Group` and `SemanticZoomNode.ActiveGroup`. It takes the place of what `FluentModifiers.ZoomGroup` finds; the view being shown scrolls to the node marked with it, or scroll it yourself in `FluentModifiers.OnViewChanged`.
 - `static SemanticZoomNode OnViewChangeStarted(this SemanticZoomNode node, Action<SemanticZoomViewChangedEventArgs> handler)`: Registers a handler invoked just before the active view of a `Fluent.SemanticZoomNode` changes.
 - `static SemanticZoomNode OnViewChanged(this SemanticZoomNode node, Action<SemanticZoomViewChangedEventArgs> handler)`: Registers a handler invoked once the active view of a `Fluent.SemanticZoomNode` has changed.
 - `static SemanticZoomNode ShowsZoomToggle(this SemanticZoomNode node, Func<bool> show)`: Sets whether the floating bottom-end zoom toggle button is shown while zoomed in.
@@ -1721,16 +1821,24 @@ The modifiers of the Fluent controls: `group.RadioButton(...)`, `.TeachingTip(..
 - `static SplitViewNode PanePlacement(this SplitViewNode node, SplitViewPanePlacement placement)`: Sets which edge holds the split view's pane.
 - `static SplitViewNode PaneResizable(this SplitViewNode node, float minimumLength = 200f, float maximumLength = 480f)`: Lets the user resize the split view's open pane by dragging its inner edge, or with the arrow keys on it, between two widths in logical pixels; see `SplitViewNode.MakePaneResizable`.
 - `static T AddButtonVisible<T>(this T tabs, Func<bool> visible) where T : TabViewBase`: Shows or hides the add button: WinUI's `IsAddTabButtonVisible`.
+- `static T CalendarFlyout<T>(this T node, Func<CalendarViewNode> calendar, FlyoutPlacement placement = FlyoutPlacement.Bottom) where T : Node`: Attaches a calendar to any node, as a `CalendarView` in a flyout: a click on the node opens it with the selected day focused, and choosing a date closes it, as a `CalendarDatePicker`'s does. A calendar that selects several dates stays open. Otherwise as `FluentModifiers.DatePickerFlyout`.
 - `static T CloseButtonMode<T>(this T tabs, TabViewCloseButtonMode mode) where T : TabViewBase`: Sets when closable tabs show their close button: WinUI's `CloseButtonOverlayMode`.
 - `static T CommandBarContextFlyout<T>(this T node, CommandBarEntry[] primaryCommands, CommandBarEntry[]? secondaryCommands = null, CommandBarFlyoutShowMode showMode = CommandBarFlyoutShowMode.Standard) where T : Node`: Attaches a `Fluent.CommandBarFlyoutBehaviour` as a context flyout on `node`, opened by a secondary click, long press, or keyboard context request.
 - `static T CommandBarContextFlyout<T>(this T node, Func<IEnumerable<CommandBarEntry>> primaryCommands, Func<IEnumerable<CommandBarEntry>>? secondaryCommands = null, CommandBarFlyoutShowMode showMode = CommandBarFlyoutShowMode.Standard) where T : Node`: Attaches a command bar context flyout whose commands follow state, also while it is open; otherwise as `FluentModifiers.CommandBarContextFlyout`.
 - `static T CommandBarFlyout<T>(this T node, CommandBarEntry[] primaryCommands, CommandBarEntry[]? secondaryCommands = null, FlyoutPlacement placement = FlyoutPlacement.Top, CommandBarFlyoutShowMode showMode = CommandBarFlyoutShowMode.Standard) where T : Node`: Attaches a `Fluent.CommandBarFlyoutBehaviour` to `node`: clicking opens a compact toolbar of primary commands above an optional expandable menu of secondary commands.
 - `static T CommandBarFlyout<T>(this T node, Func<IEnumerable<CommandBarEntry>> primaryCommands, Func<IEnumerable<CommandBarEntry>>? secondaryCommands = null, FlyoutPlacement placement = FlyoutPlacement.Top, CommandBarFlyoutShowMode showMode = CommandBarFlyoutShowMode.Standard) where T : Node`: Attaches a command bar flyout whose commands follow state, also while it is open; otherwise as `FluentModifiers.CommandBarFlyout`.
+- `static T DatePickerFlyout<T>(this T node, Func<DateOnly?> date, Action<DateOnly> setDate, DatePickerFlyoutOptions? options = null) where T : Node`: Attaches the flyout of a `DatePicker` to any node, as WinUI's `DatePickerFlyout`: a click on the node (or `Enter` or `Space` while it has focus) opens month, day and year columns, and accepting writes the date. The click is the flyout's, in place of one the node had.
+- `static T Header<T>(this T node, ContentSlot text) where T : Node, IHeaderedControl`: Shows a title above the control, as WinUI's `Header` and a text box's; it is also the control's accessible name.
+- `static T Header<T>(this T node, Func<string> text) where T : Node, IHeaderedControl`: Shows a title that follows a tracked function; empty for none.
+- `static T HelpText<T>(this T node, ContentSlot text) where T : Node, IHeaderedControl`: Shows a description below the control, under its validation message, as WinUI's `Description` and a text box's `.HelpText(...)`; it also describes the control to assistive technologies.
+- `static T HelpText<T>(this T node, Func<string> text) where T : Node, IHeaderedControl`: Shows a description that follows a tracked function; empty for none.
 - `static T OnAddTab<T>(this T tabs, Action add) where T : TabViewBase`: Shows an add button after the last tab, which calls `add`: WinUI's `AddTabButtonClick`.
 - `static T StripFooter<T>(this T tabs, Node content) where T : TabViewBase`: Puts content at the end of the strip, after the tabs and the add button: WinUI's `TabStripFooter`. With `.Grow()` it takes all the room the tabs leave, and at least its minimum width: a place to drag the window by.
 - `static T StripHeader<T>(this T tabs, Node content) where T : TabViewBase`: Puts content at the start of the strip, before the tabs: WinUI's `TabStripHeader`. The tabs share what it leaves of the strip's width.
 - `static T TabWidthMode<T>(this T tabs, TabViewWidthMode mode) where T : TabViewBase`: Sets how wide the tabs are: WinUI's `TabWidthMode`.
 - `static T TeachingTip<T>(this T target, ContentSlot? title = null, ContentSlot? subtitle = null, Node? heroContent = null, IconSlot? icon = null, ContentSlot? actionButtonContent = null, Action? onActionClick = null, ContentSlot? closeButtonContent = null, Action? onCloseClick = null, TeachingTipPlacement placement = TeachingTipPlacement.Auto, TeachingTipTailVisibility tailVisibility = TeachingTipTailVisibility.Auto, bool isLightDismissEnabled = false, Func<bool>? isOpen = null, Action? onClosed = null) where T : Node`: Attaches a `Fluent.TeachingTipNode` to `target`, mounted and unmounted with it without taking layout space. Retrieve it later with `TeachingTipNode.Of`.
+- `static T TimePickerFlyout<T>(this T node, Func<TimeOnly?> time, Action<TimeOnly> setTime, TimePickerFlyoutOptions? options = null) where T : Node`: Attaches the flyout of a `TimePicker` to any node, as WinUI's `TimePickerFlyout`: a click on the node opens hour and minute columns, and accepting writes the time. Otherwise as `FluentModifiers.DatePickerFlyout`.
+- `static T ZoomGroup<T>(this T node, object group) where T : Node`: Marks a node as a group's place in a view of a `Fluent.SemanticZoomNode`: its header in the zoomed-in view, its tile in the zoomed-out one. With the groups of both views marked, a switch keeps the place: it finds the group the user is at (a pinch's or the wheel's position, the focus, or what is at the top of the view), scrolls the view being shown to the node marked with an equal group, and gives it the focus the other view had.
 - `static TextEditorNode Suggestions<T>(this TextEditorNode field, Func<IEnumerable<T>> suggestions, Func<T, object> key, Func<T, string> itemText, Action<T> choose, bool atCaret = false, Func<T, Node>? itemTemplate = null, Action<T, Node>? itemContainer = null)`: Shows suggestions beside a text box while there are any and it has focus: people after an `@`, commands after a `/`, completions of a word. The text box keeps the keyboard: the up and down arrows move the highlight, which starts on the first suggestion, `Enter` or a click chooses, `Escape` hides the list until the text or the suggestions change.
 - `static TimePickerNode Validation(this TimePickerNode node, Func<Validation> validation)`: Shows a validation message below the picker, after an icon of its state, and with an error turns the picker's border red, as a text box's `.Validation(...)` does; `Validation.None` removes it. The message describes the picker to assistive technologies, and an error marks it invalid.
 - `static TimePickerNode Validation(this TimePickerNode node, Signal<Validation> validation)`: Shows a validation message below the picker, after an icon of its state, and with an error turns the picker's border red, as a text box's `.Validation(...)` does; `Validation.None` removes it. The message describes the picker to assistive technologies, and an error marks it invalid.
@@ -1784,6 +1892,8 @@ Fluent's popups: WinUI's flyout, menu and tooltip presenters, their materials an
 - `override float ShadowMargin { get; }`: (Inherited documentation.)
 - `override float TargetGap { get; }`: (Inherited documentation.)
 - `override float ToolTipShadowMargin { get; }`: (Inherited documentation.)
+- `virtual ColorToken TeachingTipTail { get; }`: The fill of a teaching tip's tail, which is painted beside the card: the colour `PopupPresenter.Surface` fills the card with. A design that changes the one changes the other.
+- `virtual ColorToken TeachingTipTailBorder { get; }`: The 1 px edge of a teaching tip's tail: the colour of the border `PopupPresenter.Surface` gives the card.
 
 **Methods**
 
@@ -1939,7 +2049,7 @@ The buttons with asynchronous handlers.
 - `static ColumnLayout RadioButtons<T, TKey>(Func<IEnumerable<T>> items, Func<T, TKey> key, Func<T, ContentSlot> label, Func<TKey?> selected, Action<TKey> select, Func<T, bool>? isEnabled = null, Action<T, Node>? itemContainer = null) where TKey : notnull`: A group of radio buttons over the application's own list, selecting by key: buttons come, go and change places as the list does, and one that stays keeps its focus. Otherwise as `FluentUI.RadioButtons`.
 - `static ColumnLayout ToggleSwitch(ContentSlot? header, Func<bool> isOn, Action<bool> setOn, ContentSlot? onContent = null, ContentSlot? offContent = null)`: A toggle switch: WinUI's `ToggleSwitch`, a 40 x 20 track whose knob slides between off and on, with an optional header above and the state's label after it.
 - `static ColumnLayout ToggleSwitch(Func<bool> isOn, Action<bool> setOn)`: A toggle switch bound to a value, with WinUI's default "On" and "Off" labels: `ToggleSwitch(() => Wifi, v => Wifi = v)`.
-- `static ComboBoxNode<T, TKey> ComboBox<T, TKey>(Func<T?> selected, Action<T> select, Func<IEnumerable<T>> items, Func<T, TKey> key, Func<T, string> text, ContentSlot? placeholder = null) where TKey : notnull`: A drop-down selection: WinUI's `ComboBox` (not editable). The box shows the selected item's text, or the placeholder; a click, `Enter`, `Space`, `F4` or `Alt`+`Down` opens the list.
+- `static ComboBoxNode<T, TKey> ComboBox<T, TKey>(Func<T?> selected, Action<T> select, Func<IEnumerable<T>> items, Func<T, TKey> key, Func<T, string> text, ContentSlot? placeholder = null) where TKey : notnull`: A drop-down selection: WinUI's `ComboBox`. The box shows the selected item's text, or the placeholder; a click, `Enter`, `Space`, `F4` or `Alt`+`Down` opens the list.
 - `static ComboBoxNode<string, string> ComboBox(Func<string?> selected, Action<string> select, string[] items, ContentSlot? placeholder = null)`: A drop-down selection of strings, bound to the selected string (`null` for none).
 - `static CommandBarNode CommandBar(CommandBarEntry[] primaryCommands, CommandBarEntry[]? secondaryCommands = null, Node? content = null, CommandBarLabelPosition labelPosition = CommandBarLabelPosition.Right)`: A Fluent 2 command toolbar: WinUI's `CommandBar`, with an optional start-side content slot, primary commands that overflow into a "More" menu when space is constrained, and optional secondary commands.
 - `static CommandBarNode CommandBar(Func<IEnumerable<CommandBarEntry>> primaryCommands, Func<IEnumerable<CommandBarEntry>>? secondaryCommands = null, Node? content = null, CommandBarLabelPosition labelPosition = CommandBarLabelPosition.Right)`: A Fluent 2 command toolbar whose commands follow state: WinUI's `CommandBar` with its observable `PrimaryCommands` and `SecondaryCommands`.
@@ -1947,6 +2057,9 @@ The buttons with asynchronous handlers.
 - `static DatePickerNode DatePicker(DateOnly initialDate, int minYear = 1900, int maxYear = 2100)`: An uncontrolled segmented date picker keeping its own date, starting at `initialDate`.
 - `static DatePickerNode DatePicker(Func<DateOnly> date, Action<DateOnly> setDate, int minYear = 1900, int maxYear = 2100)`: A segmented Month | Day | Year date picker button opening a scrollable three-column flyout: WinUI's `DatePicker`.
 - `static DatePickerNode DatePicker(Func<DateOnly?> date, Action<DateOnly?> setDate, int minYear = 1900, int maxYear = 2100)`: A date picker whose date may be unset: the segments then say "month", "day" and "year", and the flyout starts at today. Accepting writes a date.
+- `static EditableComboBoxNode<T, TKey> EditableComboBox<T, TKey>(Func<T?> selected, Action<T> select, Func<IEnumerable<T>> items, Func<T, TKey> key, Func<T, string> text, Func<string?>? customText = null, Action<string>? submitText = null, ContentSlot? placeholder = null) where TKey : notnull`: A drop-down selection whose box can be typed in: WinUI's `ComboBox` with `IsEditable`. Typing finds the first item that starts with the text and fills in the rest; the arrow, `F4`, `Up` or `Down` opens the list below the box.
+- `static EditableComboBoxNode<string, string> EditableComboBox(Func<string?> text, Action<string> setText, string[] items, ContentSlot? placeholder = null)`: A drop-down selection of strings whose box takes any other text too, bound to the text (`null` for none).
+- `static FieldNode Field(Node control)`: Puts a title, a validation message and a description around a control that shows none itself: Fluent 2's `Field`. Give them with `.Header(...)`, `.Validation(...)` and `.HelpText(...)`.
 - `static InfoBadgeNode InfoBadge(Func<int> value, InfoBadgeSeverity severity = InfoBadgeSeverity.Attention)`: A numeric info badge bound to a tracked value: automatically hidden while negative and formatted as `"99+"` above 99.
 - `static InfoBadgeNode InfoBadge(IconSlot icon, InfoBadgeSeverity severity = InfoBadgeSeverity.Attention)`: An icon info badge: a 16 x 16 pill holding a 10 x 10 icon.
 - `static InfoBadgeNode InfoBadge(InfoBadgeSeverity severity = InfoBadgeSeverity.Attention)`: A dot info badge: WinUI's `InfoBadge` in its 10 x 10 dot form.
@@ -1981,6 +2094,8 @@ The buttons with asynchronous handlers.
 - `static ProgressBarNode ProgressBar(Func<double> value, double minimum = 0, double maximum = 100, Func<bool>? showPaused = null, Func<bool>? showError = null)`: A determinate progress bar: WinUI's `ProgressBar` showing a value between a minimum and a maximum.
 - `static ProgressRingNode ProgressRing()`: An indeterminate progress ring: WinUI's `ProgressRing`, 32 px, an arc that grows to half the circle while it turns and shrinks from its tail, in a 2 s loop.
 - `static ProgressRingNode ProgressRing(Func<double> value, double minimum = 0, double maximum = 100)`: A determinate progress ring: an arc from twelve o'clock, clockwise, as long as the value's share of the range. An increase sweeps over 2 s per full ring, linearly; a decrease jumps, as WinUI's does.
+- `static RadioButtonsNode RadioButtons(Func<int> selectedIndex, Action<int> select, ContentSlot[] labels, RadioButtonsOptions options, Func<int, bool>? isEnabled = null)`: A titled group of radio buttons in one or more columns, selecting an index: WinUI's `RadioButtons` with its `Header` and `MaxColumns`. Otherwise as `FluentUI.RadioButtons`.
+- `static RadioButtonsNode RadioButtons<T, TKey>(Func<IEnumerable<T>> items, Func<T, TKey> key, Func<T, ContentSlot> label, Func<TKey?> selected, Action<TKey> select, RadioButtonsOptions options, Func<T, bool>? isEnabled = null, Action<T, Node>? itemContainer = null) where TKey : notnull`: A titled group of radio buttons in one or more columns over the application's own list, selecting by key: as `FluentUI.RadioButtons` with `Fluent.RadioButtonsOptions`.
 - `static RowLayout CheckBox(ContentSlot? label, Func<bool> isChecked, Action<bool> setChecked)`: A two-state checkbox with a label, bound to a value: `CheckBox("Done", () => Done, v => Done = v)`.
 - `static RowLayout CheckBox(ContentSlot? label, Func<bool?> state, Action<bool?> setState)`: A three-state checkbox bound to a nullable value: checked, unchecked or indeterminate (`null`). A click cycles unchecked, checked, indeterminate, as WinUI's `IsThreeState` checkbox does.
 - `static RowLayout CheckBox(Func<bool> isChecked, Action<bool> setChecked)`: A two-state checkbox without a label, bound to a value: `CheckBox(() => Done, v => Done = v)`.
@@ -1989,6 +2104,7 @@ The buttons with asynchronous handlers.
 - `static RowLayout PickerColumns(params PickerColumnNode[] columns)`: Puts picker columns side by side with a divider between them; each takes an equal share of the width.
 - `static RowLayout RadioButton(ContentSlot? label, Func<bool> isSelected, Action select)`: A radio button: WinUI's `RadioButton`, selected when `isSelected` says so and selecting with `select`. Radio buttons bound to one value form a group: `RadioButton("Red", () => Colour == Red, () => Colour = Red)`.
 - `static RowLayout Tag(ContentSlot label, IconSlot? icon = null, Action? onDismiss = null, TagAppearance appearance = TagAppearance.Filled)`: A compact Fluent 2 tag chip with a 12 px label, an optional 12 px leading icon, and an optional dismiss button.
+- `static RowLayout ToggleTag(ContentSlot label, Func<bool> isChecked, Action<bool> setChecked, Action onDismiss, IconSlot? icon = null, TagAppearance appearance = TagAppearance.Filled)`: A `FluentUI.ToggleTag` with a dismiss button at its end.
 - `static RowLayout ToggleTag(ContentSlot label, Func<bool> isChecked, Action<bool> setChecked, IconSlot? icon = null, TagAppearance appearance = TagAppearance.Filled)`: A toggleable Fluent 2 tag chip bound to a boolean value, transitioning smoothly to the accent look when checked.
 - `static SegmentedItem SegmentedItem(ContentSlot label, IconSlot? icon = null, Func<bool>? isEnabled = null)`: Creates an item for `FluentUI.Segmented`.
 - `static SegmentedNode Segmented(Func<int> selectedIndex, Action<int> select, params SegmentedItem[] items)`: A segmented control bound to `selectedIndex` and `select`: a single `Tab` stop with Left/Right and Home/End navigation (mirrored in right-to-left layout, `Control`+arrow moving focus without changing selection, disabled items skipped).
@@ -2145,6 +2261,18 @@ The look of `FluentUI.HyperlinkButton`, from `HyperlinkButton_themeresources.xam
 **Properties**
 
 - `static Style Standard { get; }`: The style: button padding (`ButtonPadding` plus the transparent 1 px border), radius 4, the pointing hand, the 83 ms background fade, the focus visual.
+
+
+## IHeaderedControl
+
+`interface IHeaderedControl`
+
+A control that shows a title above its frame and a description below it, given with `.Header(...)` and `.HelpText(...)`: a combo box, a date or time picker, a `Fluent.FieldNode`.
+
+**Properties**
+
+- `ContentSlot? DescriptionContent { get; set; }`: The description below the control, which also describes it to assistive technologies; `null` for none.
+- `ContentSlot? HeaderContent { get; set; }`: The title above the control, which also names it; `null` for none.
 
 
 ## InfoBadgeNode
@@ -2464,7 +2592,7 @@ None that is public or protected.
 - `Node ContentHost { get; }`: The frame around the page, for styling and tests.
 - `Node PaneHost { get; }`: The pane, or the bar in top mode, for styling and tests.
 - `Node? PaneResizeGrip { get; }`: The grip at the open pane's end edge that resizes it, once the pane is resizable; for tests and styling.
-- `bool DimContentInOverlay { get; set; }`: Whether the page is dimmed while the pane lies open over it, in compact and minimal mode; tracked. The dimming fades with the pane. Off at first, as WinUI's `LightDismissOverlayMode` is on a desktop; a click beside the pane closes it either way.
+- `bool DimContentInOverlay { get; set; }`: Whether the page is dimmed while the pane lies open over it, in compact and minimal mode; tracked. The dimming fades with the pane. Off at first, as WinUI's `LightDismissOverlayMode`, which is `Auto`, dims only on Xbox; a click beside the pane closes it either way.
 - `bool IsPaneOpen { get; set; }`: Whether the navigation pane is open; tracked.
 - `bool IsPaneToggleButtonVisible { get; set; }`: Whether the pane shows its own toggle button; tracked. Hidden, the pane opens and closes through `NavigationViewNode.TogglePane` or `NavigationViewNode.IsPaneOpen` alone, from a button elsewhere (a title bar's, say). A minimal pane's header strip, left with nothing in it, takes no room. Top mode has no toggle button.
 - `float CompactThreshold { get; }`: The minimum width for compact mode when `NavigationViewNode.PaneMode` is `NavigationPaneMode.Auto`.
@@ -2480,6 +2608,7 @@ None that is public or protected.
 - `void BringItemIntoView<TKey>(TKey key, ScrollAlignment alignment = ScrollAlignment.Nearest) where TKey : notnull`: Scrolls the pane so that an item with a key is in view, at the next layout, opening the items it is under. Its row need not have been made. Does nothing in top mode, whose bar does not scroll, and for an item the pane has not.
 - `void MakePaneResizable(float minimumLength, float maximumLength)`: Lets the user resize the open pane between two widths: a grip at its end edge shows the column resize cursor and is dragged, and takes focus, where the arrow keys move the edge by 8 px (left and right mirrored in right-to-left layout) and `Home` and `End` take it to the limits. The width is `NavigationViewNode.OpenPaneLength`. Call it again for other limits. Does nothing in top mode.
 - `void SetItemExpanded<TKey>(TKey key, bool expanded) where TKey : notnull`: Opens or closes an item with others under it, as a click on it does but without selecting it. Of the application's own items the view remembers it by key, also for an item that comes later or comes back.
+- `void SetItemPath<TKey>(Func<TKey, IEnumerable<TKey>> path) where TKey : notnull`: Says where items are whose parents never opened, for a view with a `hasChildren` function, which reads children only as their item opens: the selected item then shows on the item it is under, and `NavigationViewNode.BringItemIntoView` finds it.
 - `void TogglePane()`: Opens the pane when it is closed and closes it when it is open, as its toggle button does.
 
 
@@ -2765,6 +2894,29 @@ None that is public or protected.
 - `void ScrollToSelected()`: Scrolls the selected item to the middle of the column, as at the next layout.
 
 
+## PickerFlyoutBehaviour
+
+`sealed class PickerFlyoutBehaviour : ISemanticBehaviour`
+
+The date, time or calendar flyout attached to a node: whether it is open, and how to open and close it from code.
+
+**Constructors**
+
+None that is public or protected.
+
+**Properties**
+
+- `Node Target { get; }`: The node the flyout is attached to.
+- `PopupNode Popup { get; }`: The popup the flyout opens in.
+- `bool IsOpen { get; }`: Whether the flyout is open; tracked.
+
+**Methods**
+
+- `static PickerFlyoutBehaviour? Of(Node node)`: The picker flyout attached to a node, if any.
+- `void Close()`: Closes the flyout, leaving the value as it was.
+- `void Open()`: Opens the flyout, unless its target is disabled.
+
+
 ## PipsPagerButtonVisibility
 
 `enum PipsPagerButtonVisibility : byte`
@@ -2949,6 +3101,7 @@ The looks of `FluentUI.RadioButton`, from WinUI's `RadioButton_themeresources.xa
 **Fields**
 
 - `const float CircleSize = 20f`: The circle's diameter.
+- `const float ColumnSpacing = 7f`: The space between the columns of a group: `RadioButtonsColumnSpacing`.
 - `const float DotSize = 12f`: The dot's diameter at rest: `RadioButtonCheckGlyphSize`.
 - `const float MinHeight = 32f`: The row's minimum height: the 32 px cell of the circle.
 - `const float MinWidth = 120f`: A labelled radio button's minimum width.
@@ -2978,6 +3131,41 @@ The radio button's colour tokens (`RadioButtonOuterEllipse*`, `RadioButtonCheckG
 - `static readonly StateTokens Fill`: `RadioButtonOuterEllipseFill*`.
 - `static readonly StateTokens Glyph`: `RadioButtonCheckGlyphFill*`: the dot.
 - `static readonly StateTokens Stroke`: `RadioButtonOuterEllipseStroke*`.
+
+
+## RadioButtonsNode
+
+`sealed class RadioButtonsNode : Layout`
+
+A titled group of radio buttons in one or more columns: WinUI's `RadioButtons`. Made by `FluentUI.RadioButtons`.
+
+**Constructors**
+
+None that is public or protected.
+
+**Properties**
+
+- `int MaxColumns { get; set; }`: How many columns the buttons may take.
+
+**Methods**
+
+- `protected override Size Arrange(LayoutChildren children, Constraints constraints)`: (Inherited documentation.)
+
+
+## RadioButtonsOptions
+
+`sealed class RadioButtonsOptions`
+
+What a group of radio buttons has beside its buttons: WinUI's `RadioButtons.Header` and `MaxColumns`.
+
+**Constructors**
+
+- `RadioButtonsOptions()`
+
+**Properties**
+
+- `ContentSlot? Header { get; init; }`: The title above the buttons, which also names the group; none by default.
+- `int MaxColumns { get; init; }`: How many columns the buttons may take; 1 by default. Fewer are used where the width has no room for them.
 
 
 ## SegmentedItem
@@ -3093,6 +3281,7 @@ None that is public or protected.
 
 - `protected override Size Arrange(LayoutChildren children, Constraints constraints)`: (Inherited documentation.)
 - `protected override TextLine GetFirstLine()`: (Inherited documentation.)
+- `protected override TextLine GetLastLine()`: (Inherited documentation.)
 
 
 ## SelectorBarStyles
@@ -3169,7 +3358,7 @@ None that is public or protected.
 
 - `protected override Size Arrange(LayoutChildren children, Constraints constraints)`: (Inherited documentation.)
 - `void ToggleView(object? group = null)`: Toggles between the zoomed-in and zoomed-out views.
-- `void ZoomIn(object? group = null)`: Switches to the zoomed-in detail view, optionally passing a selected `group` for callers to scroll into view.
+- `void ZoomIn(object? group = null)`: Switches to the zoomed-in detail view, scrolled to `group` if a node in it is marked with it (`FluentModifiers.ZoomGroup`).
 - `void ZoomOut(object? group = null)`: Switches to the zoomed-out group index view, optionally recording the source `group`.
 
 
@@ -3215,7 +3404,7 @@ None that is public or protected.
 **Properties**
 
 - `bool IsSourceZoomedInView { get; }`: `true` when transitioning out from the zoomed-in items view to the zoomed-out index view; `false` when zooming back in to the items view.
-- `object? Group { get; }`: The group the switch is about, if any: the value passed to `SemanticZoomNode.ZoomOut`, `SemanticZoomNode.ZoomIn`, or `SemanticZoomNode.ToggleView`, or else the answer of `FluentModifiers.GroupAt`.
+- `object? Group { get; }`: The group the switch is about, if any: the value passed to `SemanticZoomNode.ZoomOut`, `SemanticZoomNode.ZoomIn`, or `SemanticZoomNode.ToggleView`, or else the answer of `FluentModifiers.GroupAt`, or the group marked with `FluentModifiers.ZoomGroup` where the user is.
 
 
 ## SeparatorNode
@@ -3934,9 +4123,26 @@ Where a slider draws its tick marks.
 - `Outside = 3`: On both sides.
 
 
+## TimePickerFlyoutOptions
+
+`sealed class TimePickerFlyoutOptions`
+
+What a time picker flyout attached with `FluentModifiers.TimePickerFlyout` offers and where it opens: WinUI's `TimePickerFlyout`.
+
+**Constructors**
+
+- `TimePickerFlyoutOptions()`
+
+**Properties**
+
+- `FlyoutPlacement Placement { get; init; }`: Where to open; below the target, centred on it, by default.
+- `bool? Use24HourClock { get; init; }`: Whether the hours are `00..23` instead of 12 with AM and PM; `null`, the default, follows the user's clock.
+- `int MinuteIncrement { get; init; }`: The step between the minutes, clamped to `1..59`; 1 by default.
+
+
 ## TimePickerNode
 
-`sealed class TimePickerNode : Layout, ISemanticBehaviour`
+`sealed class TimePickerNode : Layout, ISemanticBehaviour, IHeaderedControl`
 
 A segmented Hour | Minute (| AM/PM) time button with a clock glyph that opens a scrollable column flyout with Accept and Dismiss actions: WinUI's `TimePicker`. Made by `FluentUI.TimePicker` or `FluentUI.TimePicker`.
 
@@ -3946,6 +4152,8 @@ None that is public or protected.
 
 **Properties**
 
+- `ContentSlot? DescriptionContent { get; set; }`: The description below the picker, which also describes it to assistive technologies; `null` for none.
+- `ContentSlot? HeaderContent { get; set; }`: The title above the picker, which also names it; `null` for none.
 - `PopupNode Popup { get; }`: The time picker flyout popup.
 - `TimeOnly Time { get; }`: The selected time, or midnight while none is selected; tracked.
 - `TimeOnly? SelectedTime { get; }`: The selected time, or `null` while none is, when the segments say "hour" and "minute", as WinUI's `TimePicker.SelectedTime`; the flyout then starts at the time it is. Tracked.
@@ -4051,13 +4259,15 @@ Transient messages over a window that go away by themselves: `Toast.Show("Saved"
 
 **Properties**
 
-- `static ToastPosition Position { get; set; }`: Where toasts are shown, in every window; `ToastPosition.BottomEnd` by default.
+- `static ToastPosition Position { get; set; }`: Where toasts that say no place of their own are shown, in every window; `ToastPosition.BottomEnd` by default.
 - `static int Limit { get; set; }`: How many toasts a window shows at once; `Toast.MaxShown` by default.
 
 **Methods**
 
 - `static ToastHandle Show(ContentSlot message, InfoBarSeverity severity = InfoBarSeverity.Informational, int durationMilliseconds = 7000, bool closable = false, ContentSlot? body = null, ContentSlot? footer = null)`: Shows a toast in the window whose code is running (a click handler's).
+- `static ToastHandle Show(ContentSlot message, ToastPosition position, InfoBarSeverity severity = InfoBarSeverity.Informational, int durationMilliseconds = 7000, bool closable = false, ContentSlot? body = null, ContentSlot? footer = null)`: Shows a toast in the window whose code is running, at a place of its own instead of `Toast.Position`.
 - `static ToastHandle Show(Node node, ContentSlot message, InfoBarSeverity severity = InfoBarSeverity.Informational, int durationMilliseconds = 7000, bool closable = false, ContentSlot? body = null, ContentSlot? footer = null)`: Shows a toast in the window a node is in.
+- `static ToastHandle Show(Node node, ContentSlot message, ToastPosition position, InfoBarSeverity severity = InfoBarSeverity.Informational, int durationMilliseconds = 7000, bool closable = false, ContentSlot? body = null, ContentSlot? footer = null)`: Shows a toast in the window a node is in, at a place of its own instead of `Toast.Position`.
 
 
 ## ToastHandle

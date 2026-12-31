@@ -4,12 +4,39 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 
 | Type | Summary |
 |---|---|
+| [`BorderStyle`](#borderstyle) | How a node's border is drawn along its sides: whole, dashed, dotted, or by a `Graphics.DashPattern` of its own. |
 | [`ListViewStyles`](#listviewstyles) | The looks of `UI.ListView`'s items, matching WinUI's `ListViewItem` Fluent 2 style. |
 | [`StateTokens`](#statetokens) | A colour token for each of the four interaction states of one part of a control. |
 | [`Style`](#style) | A set of visual properties, each a value or a theme token, with optional state layers and transitions. Used in two ways: as the overrides of a state style, written in place (`.Hover(s => s.Background(...))`), and as a shared, named style built once and applied to many nodes with `.Style(...)`, which is how controls get their look (see `ButtonStyles`). |
 | [`StyleProperties`](#styleproperties) | The properties a `Styling.Style` can set, as flags: for transitions and for state styles. |
 | [`TableViewStyles`](#tableviewstyles) | The looks of `UI.TableView`'s rows, cells and header: WinUI's `TableView` (`controls/dev/TableView/TableView.xaml`) and its `TabularSurface*` brushes (`controls/dev/CommonStyles/TabularSurfaces_themeresources.xaml`), whose light and dark values are the WinUI tokens named in that file's comments; see `FluentTokens.md`, "Data controls". |
 | [`TreeViewStyles`](#treeviewstyles) | The looks of `UI.TreeView`'s items, from WinUI's `TreeView_themeresources.xaml`. |
+
+## BorderStyle
+
+`sealed class BorderStyle : IEquatable<BorderStyle>`
+
+How a node's border is drawn along its sides: whole, dashed, dotted, or by a `Graphics.DashPattern` of its own.
+
+**Constructors**
+
+- `BorderStyle(DashPattern pattern, StrokeCap cap = StrokeCap.Butt)`: A border drawn by a pattern. A pattern that `DashPattern.IsSolid` draws it whole.
+
+**Properties**
+
+- `DashPattern? Pattern { get; }`: The pattern of a border made with one, or `null`.
+- `StrokeCap Cap { get; }`: The shape of the ends of a pattern's dashes.
+- `bool IsSolid { get; }`: Whether the border is drawn whole.
+- `static BorderStyle Dashed { get; }`: Dashes of two or three times the border's width (CSS `dashed`).
+- `static BorderStyle Dotted { get; }`: Dots as wide as the border, their own width apart (CSS `dotted`): round ones, or square ones where the border is under three device pixels wide.
+- `static BorderStyle Solid { get; }`: A whole border; the default.
+
+**Methods**
+
+- `bool Equals(BorderStyle? other)`: (Inherited documentation.)
+- `override bool Equals(object? obj)`: (Inherited documentation.)
+- `override int GetHashCode()`: (Inherited documentation.)
+
 
 ## ListViewStyles
 
@@ -90,6 +117,8 @@ A set of visual properties, each a value or a theme token, with optional state l
 - `Style BorderColor(Color color)`: Sets the border colour.
 - `Style BorderColor(ColorToken token)`: Sets the border colour to a theme token.
 - `Style BorderColor(StrokeToken token)`: Sets the border to a theme stroke, such as Fluent's elevation borders.
+- `Style BorderStyle(BorderStyle style)`: Draws the border whole, dashed or dotted (CSS `border-style`), on every side that has a width, round the corners and in whatever colour it has.
+- `Style BorderStyle(ThemeToken<BorderStyle> token)`: Draws the border in a style the theme gives.
 - `Style BorderWidth(Insets widths)`: Sets a border width per side, in direction-relative terms (start and end follow the layout direction).
 - `Style BorderWidth(float width)`: Sets the same border width on every side. Borders are drawn inside the bounds and take no layout space.
 - `Style Color(Color color)`: Sets the text colour; the same as `Style.Foreground`.
@@ -116,7 +145,7 @@ A set of visual properties, each a value or a theme token, with optional state l
 - `Style Foreground(ColorToken token)`: Sets the foreground colour to a theme token.
 - `Style Hover(Action<Style> layer)`: Overrides paint properties while the pointer is over the node.
 - `Style Italic(bool italic = true)`: Sets whether text in the subtree is italic.
-- `Style Language(string? language)`: Sets the language of the text in the subtree, as a BCP 47 tag (`"ja"`, `"zh-Hans"`, `"en-GB"`); `null` means the language of the window (`Window.Language`). See `Modifiers.Language`.
+- `Style Language(string? language)`: Sets the language of the text in the subtree, as a BCP 47 tag (`"ja"`, `"zh-Hans"`, `"en-GB"`); `null` inherits it from the parent, and at the root from `Window.Language`. See `Modifiers.Language`.
 - `Style LetterSpacing(float em)`: Sets the space added after each character, in ems (fractions of the font size: 0.05 adds a twentieth of it), inherited by text in the subtree; negative tightens.
 - `Style LineHeight(float height)`: Sets the line height in logical pixels, inherited; `Single.NaN` for the font's own.
 - `Style Opacity(float opacity)`: Sets the opacity of the node and its subtree as one group, from 0 to 1: below one, the subtree is composited through an offscreen layer (see `Node.GroupOpacity`).
@@ -128,6 +157,7 @@ A set of visual properties, each a value or a theme token, with optional state l
 - `Style Scale(float scale)`: Scales the node and its subtree about its transform origin (its centre unless `Style.TransformOrigin` says otherwise), without layout: where it is drawn, hit and reported to accessibility.
 - `Style Scale(float x, float y)`: Scales the node and its subtree on each axis about its transform origin, without layout; a negative scale mirrors it. See `Style.Scale`.
 - `Style Shadow(Elevation elevation)`: Casts explicit shadows.
+- `Style TextEdges(TextTopEdge top, TextBottomEdge bottom)`: Sets where a text's box starts above its first line and ends below its last (the `.TextEdges(...)` modifier), inherited by text in the subtree.
 - `Style TextSpacingTrim(TextSpacingTrim trim)`: Sets whether adjacent full-width Chinese and Japanese punctuation marks give up the blank between them (`TextSpacingTrim.Normal`, the default), inherited by text in the subtree.
 - `Style TextStyle(TextStyleToken token)`: Sets an entry of the theme's type ramp, inherited, such as `FluentTextStyles.Body`.
 - `Style Transform(in AffineTransform matrix)`: Maps the node and its subtree by an affine matrix, after its scale and turn, about its transform origin, without layout: a skew, or a map given whole. A transition moves each of its six numbers on its own.
@@ -151,6 +181,7 @@ The properties a `Styling.Style` can set, as flags: for transitions and for stat
 - `Background = 1`: The background colour.
 - `BackgroundSizing = 1024`: Whether the background is drawn inside the border rather than under it.
 - `BorderColor = 2`: The border colour or brush.
+- `BorderStyle = 16384`: Whether the border is whole, dashed or dotted.
 - `BorderWidths = 4`: The border widths.
 - `Colors = 19`: The colours: background, border and foreground.
 - `CornerRadii = 8`: The corner radii.
@@ -173,7 +204,8 @@ The properties a `Styling.Style` can set, as flags: for transitions and for stat
 - `Rotation = 2048`: The turn of the node and its subtree about its transform origin, applied when painting and hit testing.
 - `Scale = 128`: The scale of the node and its subtree on each axis about its transform origin, applied when painting and hit testing.
 - `Shadow = 512`: The shadow.
-- `Text = 268369920`: The inherited text properties that change layout.
+- `Text = 536805376`: The inherited text properties that change layout.
+- `TextEdges = 268435456`: Where a text's box starts above its first line and ends below its last, inherited. Changes layout.
 - `TextSpacingTrim = 134217728`: Whether adjacent full-width punctuation marks give up the blank between them, inherited. Changes layout.
 - `TextStyle = 2097152`: A text style token (family, size, line height and weight at once), inherited. Changes layout.
 - `Transform = 14528`: Everything that transforms the node: translation, scale, turn, matrix and transform origin.

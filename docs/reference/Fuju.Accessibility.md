@@ -90,6 +90,7 @@ None that is public or protected.
 - `int TextStart { get; }`: For a text run: the index in the whole text of its first character; otherwise -1.
 - `string? Description { get; }`: The description: the text of the element named by `.DescribedBy` (see `AccessibleElement.DescribedBy`) when there is one, else the element's own (`.AccessibleDescription`).
 - `string? KeyboardShortcut { get; }`: The keyboard shortcut that activates it, as text, or `null`.
+- `string? Language { get; }`: The language a screen reader speaks the element in, as a BCP 47 tag: the one its text is drawn in (`.Language(...)`, `Window.Language`), or `null` when none is stated and it is the user's own.
 - `string? Name { get; }`: The name an assistive technology reads, as AccessKit computes it for the systems: the text of the element named by `.LabelledBy` (see `AccessibleElement.LabelledBy`) when there is one, else the element's own name (the text of a button, check box or other control that takes its name from its content, or `.AccessibleName`). A label's own text is its `AccessibleElement.Value`.
 - `string? Placeholder { get; }`: A field's hint.
 - `string? RoleDescription { get; }`: The role's name in place of the platform's ("toggle switch").
@@ -504,6 +505,7 @@ None that is public or protected.
 - `SemanticsBuilder Invalid(bool invalid = true)`: Marks a field's value as invalid.
 - `SemanticsBuilder KeyboardShortcut(string? shortcut)`: Sets the keyboard shortcut that activates the element, as text ("Ctrl+S").
 - `SemanticsBuilder LabelledBy(Node? label)`: The element is named by another's text (a label next to a field). Its own name, if set, wins.
+- `SemanticsBuilder Language(string? language)`: Sets the language of the element's name, value and description, as a BCP 47 tag: for an item (`Accessibility.SemanticItems`) or a control whose text is in another language than `.Language(...)` states for its node, which is the default.
 - `SemanticsBuilder Level(int level)`: Sets a heading's level (1 to 6), or a tree item's depth (1 for top-level items).
 - `SemanticsBuilder LiveRegion(LiveRegion live, bool atomic = false)`: Makes changes of the element announced while focus is elsewhere.
 - `SemanticsBuilder Modal(bool modal = true)`: Marks the element as modal: while it is shown, nothing outside it can be used (a dialog).

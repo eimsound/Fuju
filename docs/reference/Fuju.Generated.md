@@ -64,6 +64,7 @@ Optional application translations supplied by the FujuStrings generator.
 - `virtual string? Maximize(UiLocale __choice)`: Overrides Maximize, or returns null to use the component translation.
 - `virtual string? Minimize(UiLocale __choice)`: Overrides Minimize, or returns null to use the component translation.
 - `virtual string? More(UiLocale __choice)`: Overrides More, or returns null to use the component translation.
+- `virtual string? MovedToPosition(UiLocale __choice, int position, int count)`: Overrides MovedToPosition, or returns null to use the component translation.
 - `virtual string? NavigationToggle(UiLocale __choice)`: Overrides NavigationToggle, or returns null to use the component translation.
 - `virtual string? Next(UiLocale __choice)`: Overrides Next, or returns null to use the component translation.
 - `virtual string? Of(UiLocale __choice)`: Overrides Of, or returns null to use the component translation.
