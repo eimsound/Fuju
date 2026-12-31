@@ -51,13 +51,14 @@ internal static unsafe class Win32Settings
 
     /// <summary>
     /// The time in milliseconds and the distance in pixels of a pen's double tap, from the same place; zero for what the
-    /// user has not set, where the mouse's apply. Source: WPF, StylusLogic.ReadSystemConfig.
+    /// user has not set, where the mouse's apply. Source: the values the control panel's Pen and Touch writes; WPF reads the
+    /// same settings (StylusLogic.ReadSystemConfig) but spells their names DlbTime and DlbDist.
     /// </summary>
     internal static (uint Time, uint Distance) PenDoubleTap()
     {
         const string Key = @"Software\Microsoft\Wisp\Pen\SysEventParameters";
-        uint time = Advapi32.TryReadDword(Advapi32.HKEY_CURRENT_USER, Key, "DlbTime", out uint t) ? t : 0;
-        uint distance = Advapi32.TryReadDword(Advapi32.HKEY_CURRENT_USER, Key, "DlbDist", out uint d) ? d : 0;
+        uint time = Advapi32.TryReadDword(Advapi32.HKEY_CURRENT_USER, Key, "DblTime", out uint t) ? t : 0;
+        uint distance = Advapi32.TryReadDword(Advapi32.HKEY_CURRENT_USER, Key, "DblDist", out uint d) ? d : 0;
         return (Math.Min(time, 10000), Math.Min(distance, 1000));
     }
 
