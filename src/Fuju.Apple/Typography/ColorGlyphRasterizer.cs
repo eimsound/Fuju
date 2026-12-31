@@ -50,8 +50,9 @@ internal sealed unsafe class ColorGlyphRasterizer : IDisposable
     /// <param name="glyph">The glyph index.</param>
     /// <param name="scale">Device pixels per logical pixel; positive and finite.</param>
     /// <param name="subpixelX">The fraction of a device pixel the origin is offset by, in [0, 1).</param>
+    /// <param name="subpixelY">The fraction of a device pixel the origin is offset down by, in [0, 1).</param>
     /// <param name="foreground">The text colour, opaque.</param>
-    public ColorGlyphBitmap Rasterize(void* font, ushort glyph, float scale, float subpixelX, Color foreground)
+    public ColorGlyphBitmap Rasterize(void* font, ushort glyph, float scale, float subpixelX, float subpixelY, Color foreground)
     {
         CGRect bounds;
         CoreText.CTFontGetBoundingRectsForGlyphs(font, CoreText.kCTFontOrientationHorizontal, &glyph, &bounds, 1);
@@ -61,8 +62,8 @@ internal sealed unsafe class ColorGlyphRasterizer : IDisposable
         bool usesForeground = HasTable(font, ColrTag);
         double x0 = (bounds.Origin.X * scale) + subpixelX;
         double x1 = ((bounds.Origin.X + bounds.Size.Width) * scale) + subpixelX;
-        double y0 = bounds.Origin.Y * scale;
-        double y1 = (bounds.Origin.Y + bounds.Size.Height) * scale;
+        double y0 = (bounds.Origin.Y * scale) - subpixelY;
+        double y1 = ((bounds.Origin.Y + bounds.Size.Height) * scale) - subpixelY;
         for (int padding = InitialPadding; ; padding *= 4)
         {
             int left = (int)Math.Floor(x0) - padding;
@@ -84,7 +85,7 @@ internal sealed unsafe class ColorGlyphRasterizer : IDisposable
                 CoreGraphics.CGContextSaveGState(context);
                 CoreGraphics.CGContextSetRGBFillColor(context, foreground.R, foreground.G, foreground.B, 1);
                 CoreGraphics.CGContextScaleCTM(context, scale, scale);
-                var origin = new CGPoint(((double)subpixelX - left) / scale, -bottom / (double)scale);
+                var origin = new CGPoint(((double)subpixelX - left) / scale, (-(double)subpixelY - bottom) / scale);
                 CoreText.CTFontDrawGlyphs(font, &glyph, &origin, 1, context);
                 CoreGraphics.CGContextRestoreGState(context);
 

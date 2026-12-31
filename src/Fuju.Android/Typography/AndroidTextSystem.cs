@@ -41,12 +41,12 @@ public sealed class AndroidTextSystem : ITextSystem, IDisposable
     public void ShapeRun(ReadOnlySpan<char> text, in ShapingRun run, GlyphBuffer output) => _inner.ShapeRun(text, run, output);
 
     /// <inheritdoc/>
-    public GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX) =>
-        _inner.RasterizeGlyph(font, glyph, size, scale, subpixelX);
+    public GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY) =>
+        _inner.RasterizeGlyph(font, glyph, size, scale, subpixelX, subpixelY);
 
     /// <inheritdoc/>
-    public ColorGlyphBitmap RasterizeColorGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, Color foreground) =>
-        _inner.RasterizeColorGlyph(font, glyph, size, scale, subpixelX, foreground);
+    public ColorGlyphBitmap RasterizeColorGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY, Color foreground) =>
+        _inner.RasterizeColorGlyph(font, glyph, size, scale, subpixelX, subpixelY, foreground);
 
     /// <summary>Releases every face, font, buffer and fallback list.</summary>
     public void Dispose() => _inner.Dispose();

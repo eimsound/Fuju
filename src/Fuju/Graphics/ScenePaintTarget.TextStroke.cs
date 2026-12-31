@@ -10,8 +10,7 @@ internal sealed partial class ScenePaintTarget
 
     /// <summary>
     /// Strokes the outlines of glyphs (<see cref="ITextSystem.AppendGlyphOutline"/>) as one path, each glyph placed
-    /// where <see cref="FillGlyphs"/> puts its mask: its origin on the same quarter of a device pixel across and the
-    /// same whole pixel down, so that the stroke and the fill meet exactly. Glyphs without an outline are left out.
+    /// where <see cref="FillGlyphs"/> puts its mask or its filled outline, so that the stroke and the fill meet exactly. Glyphs without an outline are left out.
     /// </summary>
     private void StrokeGlyphs(in PaintGlyphRun run)
     {
@@ -27,13 +26,14 @@ internal sealed partial class ScenePaintTarget
         float s = Scale * _k;
         float originX = LocalX(baselineOrigin.X * s);
         float originY = LocalY(baselineOrigin.Y * s);
+        bool outlines = DrawsGlyphsAsOutlines;
         for (int i = 0; i < glyphs.Length; i++)
         {
             ref readonly ShapedGlyph glyph = ref glyphs[i];
             float gx = originX + glyph.X * s;
-            float pixel = MathF.Floor(gx);
-            float x = pixel + (MathF.Floor((gx - pixel) * GlyphAtlas.SubpixelSteps + 0.5f) / GlyphAtlas.SubpixelSteps);
-            float y = Snap(originY + glyph.Y * s);
+            float gy = originY + glyph.Y * s;
+            float x = outlines ? Quantize(gx) : (float)GlyphAtlas.StepOf(gx) / GlyphAtlas.SubpixelSteps;
+            float y = outlines ? Quantize(gy) : (float)GlyphAtlas.StepOf(gy) / GlyphAtlas.SubpixelSteps;
 
             // The path is in the node's logical pixels from its origin, which the stroke maps to _fx, _fy (and the whole
             // pixels _ix, _iy): this logical point lands on device x, y.

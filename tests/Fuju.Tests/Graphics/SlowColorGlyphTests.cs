@@ -36,19 +36,19 @@ public sealed class SlowColorGlyphTests
 
         public void ShapeRun(ReadOnlySpan<char> text, in ShapingRun run, GlyphBuffer output) => Inner.ShapeRun(text, run, output);
 
-        public GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX) =>
-            Inner.RasterizeGlyph(font, glyph, size, scale, subpixelX);
+        public GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY) =>
+            Inner.RasterizeGlyph(font, glyph, size, scale, subpixelX, subpixelY);
 
-        public ColorGlyphBitmap RasterizeColorGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, Color foreground)
+        public ColorGlyphBitmap RasterizeColorGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY, Color foreground)
         {
             AtOnce++;
-            return Inner.RasterizeColorGlyph(font, glyph, size, scale, subpixelX, foreground);
+            return Inner.RasterizeColorGlyph(font, glyph, size, scale, subpixelX, subpixelY, foreground);
         }
 
-        public Task<ColorGlyphBitmap>? RasterizeColorGlyphAsync(FontId font, ushort glyph, float size, float scale, float subpixelX, Color foreground)
+        public Task<ColorGlyphBitmap>? RasterizeColorGlyphAsync(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY, Color foreground)
         {
             var task = new TaskCompletionSource<ColorGlyphBitmap>();
-            Asked.Add((task, () => Inner.RasterizeColorGlyph(font, glyph, size, scale, subpixelX, foreground)));
+            Asked.Add((task, () => Inner.RasterizeColorGlyph(font, glyph, size, scale, subpixelX, subpixelY, foreground)));
             return task.Task;
         }
     }
@@ -102,7 +102,7 @@ public sealed class SlowColorGlyphTests
         Assert.AreEqual(20, ui.Host.Atlas!.Colors!.RasterizeCount, "each once");
         Assert.AreEqual(still, painted);
         foreach (PolySprite sprite in ui.Scene.PolySprites)
-            Assert.AreEqual(1u, sprite.Nearest, "at its own size");
+            Assert.AreEqual(sprite.Source.Size, sprite.Bounds.Size, "at its own size");
     }
 
     [TestMethod]
@@ -141,10 +141,9 @@ public sealed class SlowColorGlyphTests
         PolySprite standIn = ui.Scene.PolySprites[1];
         Assert.AreEqual(20, standIn.Source.Width);
         Assert.AreEqual(30, standIn.Bounds.Width);
-        Assert.AreEqual(0u, standIn.Nearest);
         text.Finish(1);
         ui.PumpUntil(() => ui.Scene.PolySprites[1].Source.Width == 30);
-        Assert.AreEqual(1u, ui.Scene.PolySprites[1].Nearest);
+        Assert.AreEqual(ui.Scene.PolySprites[1].Source.Size, ui.Scene.PolySprites[1].Bounds.Size);
     }
 
     [TestMethod]

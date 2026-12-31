@@ -103,8 +103,8 @@ public sealed class LinuxTextSystem : ITextSystem, IDisposable
 
     /// <inheritdoc/>
     /// <exception cref="ArgumentOutOfRangeException">The font is not from this text system, or the size or scale is not positive and finite.</exception>
-    public GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX) =>
-        _inner.RasterizeGlyph(font, glyph, size, scale, subpixelX);
+    public GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY) =>
+        _inner.RasterizeGlyph(font, glyph, size, scale, subpixelX, subpixelY);
 
     /// <inheritdoc/>
     /// <remarks>
@@ -112,8 +112,8 @@ public sealed class LinuxTextSystem : ITextSystem, IDisposable
     /// PNG strikes. Bitmap strikes are chosen for the device size and resampled to it.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The font is not from this text system, or the size or scale is not positive and finite.</exception>
-    public ColorGlyphBitmap RasterizeColorGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, Color foreground) =>
-        _inner.RasterizeColorGlyph(font, glyph, size, scale, subpixelX, foreground);
+    public ColorGlyphBitmap RasterizeColorGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY, Color foreground) =>
+        _inner.RasterizeColorGlyph(font, glyph, size, scale, subpixelX, subpixelY, foreground);
 
     /// <summary>The face behind a font, for tests: its file, index and the settings the font applies.</summary>
     internal (string? Path, int Index, float Weight, bool SyntheticBold, bool SyntheticItalic, bool ColourFace) Describe(FontId font) =>

@@ -20,13 +20,12 @@ internal static class DW
     public const int DWRITE_READING_DIRECTION_LEFT_TO_RIGHT = 0;
     public const int DWRITE_READING_DIRECTION_RIGHT_TO_LEFT = 1;
     public const int DWRITE_MEASURING_MODE_NATURAL = 0;
+    public const int DWRITE_PIXEL_GEOMETRY_FLAT = 0;
+    public const int DWRITE_RENDERING_MODE_DEFAULT = 0;
     public const int DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC = 5;
-    public const int DWRITE_GRID_FIT_MODE_DEFAULT = 0;
     public const int DWRITE_GRID_FIT_MODE_DISABLED = 1;
-    public const int DWRITE_GRID_FIT_MODE_ENABLED = 2;
     public const int DWRITE_TEXT_ANTIALIAS_MODE_GRAYSCALE = 1;
     public const int DWRITE_TEXTURE_ALIASED_1x1 = 0;
-    public const int DWRITE_OUTLINE_THRESHOLD_ANTIALIASED = 0;
     public const int DWRITE_INFORMATIONAL_STRING_FULL_NAME = 16;
     public const int DWRITE_INFORMATIONAL_STRING_POSTSCRIPT_NAME = 17;
     public const int DWRITE_GLYPH_IMAGE_FORMATS_TRUETYPE = 1;
@@ -46,7 +45,7 @@ internal static class DW
     public const int D2D1_ALPHA_MODE_PREMULTIPLIED = 1;
     public const int D2D1_ANTIALIAS_MODE_ALIASED = 1;
     public const int D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE = 2;
-    public const int D2D1_COLOR_BITMAP_GLYPH_SNAP_OPTION_DEFAULT = 0;
+    public const int D2D1_COLOR_BITMAP_GLYPH_SNAP_OPTION_DISABLE = 1;
     public const int SPI_GETNONCLIENTMETRICS = 41;
     public const int LOCALE_NAME_MAX_LENGTH = 85;
     public const int LF_FACESIZE = 32;

@@ -50,6 +50,9 @@ internal unsafe struct DWriteFactory
     public int TranslateColorGlyphRun(D2D1_POINT_2F origin, DWRITE_GLYPH_RUN* run, DWRITE_GLYPH_RUN_DESCRIPTION* description, int desiredFormats, int paintFeatureLevel, int measuringMode, DWRITE_MATRIX* transform, uint paletteIndex, void** layers) =>
         ((delegate* unmanaged[Stdcall]<DWriteFactory*, D2D1_POINT_2F, DWRITE_GLYPH_RUN*, DWRITE_GLYPH_RUN_DESCRIPTION*, int, int, int, DWRITE_MATRIX*, uint, void**, int>)_vtbl[Slots.IDWriteFactory8_TranslateColorGlyphRun])(Self, origin, run, description, desiredFormats, paintFeatureLevel, measuringMode, transform, paletteIndex, layers);
 
+    public int CreateCustomRenderingParams(float gamma, float enhancedContrast, float grayscaleEnhancedContrast, float clearTypeLevel, int pixelGeometry, int renderingMode, int gridFitMode, void** renderingParams) =>
+        ((delegate* unmanaged[Stdcall]<DWriteFactory*, float, float, float, float, int, int, int, void**, int>)_vtbl[Slots.IDWriteFactory2_CreateCustomRenderingParams])(Self, gamma, enhancedContrast, grayscaleEnhancedContrast, clearTypeLevel, pixelGeometry, renderingMode, gridFitMode, renderingParams);
+
     public int CreateGlyphRunAnalysis(DWRITE_GLYPH_RUN* run, DWRITE_MATRIX* transform, int renderingMode, int measuringMode, int gridFitMode, int antialiasMode, float originX, float originY, IDWriteGlyphRunAnalysis** analysis) =>
         ((delegate* unmanaged[Stdcall]<DWriteFactory*, DWRITE_GLYPH_RUN*, DWRITE_MATRIX*, int, int, int, int, float, float, IDWriteGlyphRunAnalysis**, int>)_vtbl[Slots.IDWriteFactory2_CreateGlyphRunAnalysis])(Self, run, transform, renderingMode, measuringMode, gridFitMode, antialiasMode, originX, originY, analysis);
 }
@@ -272,9 +275,6 @@ internal unsafe struct IDWriteFontFace5
 
     public int GetInformationalStrings(int id, IDWriteLocalizedStrings** strings, int* exists) =>
         ((delegate* unmanaged[Stdcall]<IDWriteFontFace5*, int, IDWriteLocalizedStrings**, int*, int>)_vtbl[Slots.IDWriteFontFace3_GetInformationalStrings])(Self, id, strings, exists);
-
-    public int GetRecommendedRenderingMode(float emSize, float dpiX, float dpiY, DWRITE_MATRIX* transform, int isSideways, int outlineThreshold, int measuringMode, void* renderingParams, int* renderingMode, int* gridFitMode) =>
-        ((delegate* unmanaged[Stdcall]<IDWriteFontFace5*, float, float, float, DWRITE_MATRIX*, int, int, int, void*, int*, int*, int>)_vtbl[Slots.IDWriteFontFace3_GetRecommendedRenderingMode])(Self, emSize, dpiX, dpiY, transform, isSideways, outlineThreshold, measuringMode, renderingParams, renderingMode, gridFitMode);
 
     public uint GetFontAxisValueCount() => ((delegate* unmanaged[Stdcall]<IDWriteFontFace5*, uint>)_vtbl[Slots.IDWriteFontFace5_GetFontAxisValueCount])(Self);
 

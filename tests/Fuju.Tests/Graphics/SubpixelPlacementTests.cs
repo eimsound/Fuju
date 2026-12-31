@@ -1,6 +1,7 @@
 using Fuju.Graphics;
 using Fuju.Styling;
 using Fuju.Tests.Fakes;
+using Fuju.Typography;
 
 namespace Fuju.Tests.Graphics;
 
@@ -49,5 +50,25 @@ public sealed class SubpixelPlacementTests
         Assert.AreEqual(new Rect(MathF.Floor(entry.Shape.X), MathF.Floor(entry.Shape.Y), MathF.Ceiling(entry.Shape.Right) - MathF.Floor(entry.Shape.X),
             MathF.Ceiling(entry.Shape.Bottom) - MathF.Floor(entry.Shape.Y)), entry.Bounds, "a clip's box is the pixels it touches");
         Assert.IsTrue(entry.NeedsShape, "which its shape covers in part");
+    }
+
+    [TestMethod]
+    public void AGlyphIsDrawnFromTheMaskOfTheStepNearestToItOnBothAxes()
+    {
+        (float X, float Y)[] at = [(8, 10), (8, 10.3f), (8.3f, 10), (7.9f, 9.9f)];
+        using var ui = Harness.Open(() => new TestCanvas(40, 40, c =>
+        {
+            ShapedGlyph[] glyph = [new ShapedGlyph { Glyph = 'a' }];
+            foreach ((float x, float y) in at)
+                c.DrawGlyphs(glyph, new Point(x, y), 14, Red);
+        }));
+
+        MonoSprite[] sprites = ui.Scene.MonoSprites.ToArray();
+        Assert.AreNotEqual(sprites[0].Source, sprites[1].Source, "down a quarter of a pixel is another mask");
+        Assert.AreEqual(sprites[0].Bounds, sprites[1].Bounds, "from the same whole pixel");
+        Assert.AreNotEqual(sprites[0].Source, sprites[2].Source, "and so is across");
+        Assert.AreNotEqual(sprites[1].Source, sprites[2].Source);
+        Assert.AreEqual(sprites[0].Source, sprites[3].Source, "nearer to the next pixel than to the last step");
+        Assert.AreEqual(sprites[0].Bounds, sprites[3].Bounds, "is that pixel's own mask, there");
     }
 }

@@ -9,15 +9,15 @@ namespace Fuju.Windows.Typography;
 /// <remarks>
 /// <para>
 /// <b>Rendering mode.</b> Always <c>DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC</c>: anti-aliased in both directions,
-/// with glyphs at their exact fractional horizontal position, in the natural (resolution-independent) measuring
+/// with glyphs at their exact fractional position on both axes, in the natural (resolution-independent) measuring
 /// mode that shaping uses. The user's ClearType choices do not change it. Outline mode, which DirectWrite
 /// recommends at large sizes, cannot produce a bitmap; aliased and GDI modes would not match natural advances.
 /// </para>
 /// <para>
-/// <b>Grid fitting.</b> As DirectWrite recommends for the face at the device size
-/// (<c>IDWriteFontFace3::GetRecommendedRenderingMode</c>, which reads the font's <c>gasp</c> table and the system
-/// rendering parameters). In the symmetric mode hinting acts vertically only, so it never disturbs horizontal
-/// subpixel positions, and the contract's whole-pixel baselines are what vertical hinting assumes.
+/// <b>Grid fitting.</b> Off (<c>DWRITE_GRID_FIT_MODE_DISABLED</c>), whatever the font's <c>gasp</c> table and the system
+/// recommend. In the symmetric mode hinting moves outlines vertically onto whole pixels: a glyph would keep its rows
+/// wherever its baseline falls inside a pixel, and change its height from one size to the next. Without it a glyph has
+/// the shape its outline has at its exact position, on both axes.
 /// </para>
 /// <para>
 /// <b>Anti-aliasing.</b> Grayscale only (<c>DWRITE_TEXT_ANTIALIAS_MODE_GRAYSCALE</c> with
@@ -43,6 +43,7 @@ internal sealed unsafe class GlyphRendering
 {
     public const int RenderingMode = DW.DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC;
     public const int MeasuringMode = DW.DWRITE_MEASURING_MODE_NATURAL;
+    public const int GridFitMode = DW.DWRITE_GRID_FIT_MODE_DISABLED;
 
     /// <summary>
     /// The colour glyph image formats other than COLRv1 paint graphs (<c>COLR_PAINT_TREE</c>, which the paint reader
@@ -55,13 +56,11 @@ internal sealed unsafe class GlyphRendering
     public const int TextureType = DW.DWRITE_TEXTURE_ALIASED_1x1;
 
     private readonly byte[] _correction = new byte[256];
-    private readonly void* _params;
 
     /// <summary>Reads the system rendering parameters and builds the coverage correction.</summary>
-    /// <param name="renderingParams">The system's <c>IDWriteRenderingParams1</c> (borrowed; must outlive this object).</param>
+    /// <param name="renderingParams">The system's <c>IDWriteRenderingParams1</c> (borrowed).</param>
     public GlyphRendering(IDWriteRenderingParams1* renderingParams)
     {
-        _params = renderingParams;
         Gamma = renderingParams->GetGamma();
         GrayscaleEnhancedContrast = renderingParams->GetGrayscaleEnhancedContrast();
         BuildCorrection(Gamma, GrayscaleEnhancedContrast, _correction);
@@ -75,15 +74,6 @@ internal sealed unsafe class GlyphRendering
 
     /// <summary>Maps linear coverage to the coverage the framework should blend in gamma space.</summary>
     public ReadOnlySpan<byte> Correct => _correction;
-
-    /// <summary>The grid-fit mode for a face at a size in device pixels.</summary>
-    public int GridFitMode(IDWriteFontFace5* face, float emSize)
-    {
-        int mode, gridFit;
-        int hr = face->GetRecommendedRenderingMode(
-            emSize, 96, 96, null, 0, DW.DWRITE_OUTLINE_THRESHOLD_ANTIALIASED, MeasuringMode, _params, &mode, &gridFit);
-        return hr < 0 ? DW.DWRITE_GRID_FIT_MODE_DEFAULT : gridFit;
-    }
 
     /// <summary>
     /// Fills the correction table: DirectWrite's grayscale enhanced contrast followed by its alpha correction,

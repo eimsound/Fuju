@@ -10,9 +10,9 @@ namespace Fuju.Windows.Typography;
 /// corrected coverage masks.
 /// </summary>
 /// <remarks>
-/// Coordinates: the analysis is created with the run's origin at device position <c>(subpixelX, 0)</c>, so the
-/// texture bounds DirectWrite reports are already the mask's offsets from the pixel containing the glyph origin and
-/// from the baseline, y down. The glyph is rasterised at an em size of <c>size * scale</c> device pixels with no
+/// Coordinates: the analysis is created with the run's origin at device position <c>(subpixelX, subpixelY)</c>, so the
+/// texture bounds DirectWrite reports are already the mask's offsets from the pixel containing the glyph origin, y
+/// down. The glyph is rasterised at an em size of <c>size * scale</c> device pixels with no
 /// transform. Glyphs too large for DirectWrite's texture limit are rasterised smaller and scaled up (see
 /// <see cref="Rasterize"/>).
 /// </remarks>
@@ -44,7 +44,8 @@ internal sealed unsafe class GlyphRasterizer : IDisposable
     /// <param name="glyph">The glyph index.</param>
     /// <param name="emSize">The em size in device pixels; positive and finite.</param>
     /// <param name="subpixelX">The fraction of a device pixel the origin is offset by, in [0, 1).</param>
-    public GlyphBitmap Rasterize(IDWriteFontFace5* face, ushort glyph, float emSize, float subpixelX)
+    /// <param name="subpixelY">The fraction of a device pixel the origin is offset down by, in [0, 1).</param>
+    public GlyphBitmap Rasterize(IDWriteFontFace5* face, ushort glyph, float emSize, float subpixelX, float subpixelY)
     {
         float advance = 0;
         var run = new DWRITE_GLYPH_RUN
@@ -56,7 +57,7 @@ internal sealed unsafe class GlyphRasterizer : IDisposable
             GlyphAdvances = &advance,
         };
 
-        if (RasterizeRun(&run, face, subpixelX, 0, out RECT bounds))
+        if (RasterizeRun(&run, subpixelX, subpixelY, out RECT bounds))
         {
             return Cut(_buffer, bounds.Right - bounds.Left, bounds.Bottom - bounds.Top, bounds.Left, bounds.Top);
         }
@@ -67,7 +68,7 @@ internal sealed unsafe class GlyphRasterizer : IDisposable
         for (float factor = 2; emSize / factor >= MinReducedEmSize; factor *= 2)
         {
             run.FontEmSize = emSize / factor;
-            if (RasterizeRun(&run, face, subpixelX / factor, 0, out bounds))
+            if (RasterizeRun(&run, subpixelX / factor, subpixelY / factor, out bounds))
             {
                 return Upscale(bounds, (int)factor);
             }
@@ -78,8 +79,9 @@ internal sealed unsafe class GlyphRasterizer : IDisposable
 
     /// <summary>
     /// Scales the texture in the buffer up by an integer factor with bilinear filtering and cuts out the mask.
-    /// A device pixel centred at <c>x + 0.5</c> samples the reduced texture at <c>(x + 0.5) / factor</c>: the glyph
-    /// origin sits at <c>subpixelX</c> in device pixels and at <c>subpixelX / factor</c> in the reduced texture.
+    /// A device pixel centred at <c>x + 0.5</c> samples the reduced texture at <c>(x + 0.5) / factor</c>, on either axis:
+    /// the glyph origin sits at the subpixel offset in device pixels and at that offset over <c>factor</c> in the reduced
+    /// texture.
     /// </summary>
     private GlyphBitmap Upscale(RECT reduced, int factor)
     {
@@ -152,18 +154,17 @@ internal sealed unsafe class GlyphRasterizer : IDisposable
     /// high, rows tightly packed. Returns false if the run has no ink. The buffer stays valid until the next call.
     /// </summary>
     /// <param name="run">The run, with its em size, advances and offsets in device pixels.</param>
-    /// <param name="face">The run's face, for the grid-fit recommendation (borrowed).</param>
     /// <param name="originX">The run's origin in device pixels.</param>
     /// <param name="originY">The run's baseline in device pixels.</param>
     /// <param name="bounds">The texture's bounds in device pixels relative to the coordinate origin.</param>
     /// <param name="transform">An optional transform from the run's coordinates to device pixels.</param>
-    internal bool RasterizeRun(DWRITE_GLYPH_RUN* run, IDWriteFontFace5* face, float originX, float originY, out RECT bounds, DWRITE_MATRIX* transform = null)
+    internal bool RasterizeRun(DWRITE_GLYPH_RUN* run, float originX, float originY, out RECT bounds, DWRITE_MATRIX* transform = null)
     {
         bounds = default;
         IDWriteGlyphRunAnalysis* analysis;
         Com.Check(
             _factory->CreateGlyphRunAnalysis(
-                run, transform, GlyphRendering.RenderingMode, GlyphRendering.MeasuringMode, _rendering.GridFitMode(face, run->FontEmSize),
+                run, transform, GlyphRendering.RenderingMode, GlyphRendering.MeasuringMode, GlyphRendering.GridFitMode,
                 GlyphRendering.AntialiasMode, originX, originY, &analysis),
             "IDWriteFactory2::CreateGlyphRunAnalysis");
         try

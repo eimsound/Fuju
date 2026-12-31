@@ -38,15 +38,13 @@ public sealed class ColorGlyphTests
     [TestMethod]
     [DataRow(1f)]
     [DataRow(1.5f)]
-    public void AtEveryWindowScaleAnEmojiIsRasterisedAtItsDrawnSizeOnAWholePixel(float scale)
+    public void AtEveryWindowScaleAnEmojiIsRasterisedAtItsDrawnSize(float scale)
     {
         using Harness ui = Open(() => Column(Text("ab" + Grin).FontSize(13)), scale);
         PolySprite emoji = ui.Scene.PolySprites[0];
         Assert.AreEqual(MathF.Ceiling(13 * scale), emoji.Bounds.Width);
         Assert.AreEqual(MathF.Ceiling(13 * 0.8f * scale), emoji.Bounds.Height);
-        Assert.AreEqual(MathF.Round(emoji.Bounds.X), emoji.Bounds.X, "on a whole pixel");
-        Assert.AreEqual(emoji.Bounds.Size, emoji.Source.Size, "copied, not scaled");
-        Assert.AreEqual(1u, emoji.Nearest);
+        Assert.AreEqual(emoji.Bounds.Size, emoji.Source.Size, "not scaled");
     }
 
     [TestMethod]

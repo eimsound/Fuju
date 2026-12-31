@@ -85,7 +85,7 @@ public sealed class FallbackGlyphTests
 
         public FontMetrics Metrics(in FallbackFont font, float size) => new(Ascent, 3, 0, 2, 1, 5, 1);
 
-        public GlyphBitmap Rasterize(in FallbackGlyph glyph, float size, float scale, float subpixelX)
+        public GlyphBitmap Rasterize(in FallbackGlyph glyph, float size, float scale, float subpixelX, float subpixelY)
         {
             _last = glyph.Text;
             LastFont = glyph.Font;
@@ -93,11 +93,11 @@ public sealed class FallbackGlyphTests
             return new GlyphBitmap(1, 1, 0, -1, [255]);
         }
 
-        public ColorGlyphBitmap RasterizeColor(in FallbackGlyph glyph, float size, float scale, float subpixelX) => default;
+        public ColorGlyphBitmap RasterizeColor(in FallbackGlyph glyph, float size, float scale, float subpixelX, float subpixelY) => default;
 
         public string Rasterized(HarfRustTextSystem text, ShapedGlyph glyph)
         {
-            text.RasterizeGlyph(glyph.Font, glyph.Glyph, Size, 1, 0);
+            text.RasterizeGlyph(glyph.Font, glyph.Glyph, Size, 1, 0, 0);
             return _last;
         }
     }

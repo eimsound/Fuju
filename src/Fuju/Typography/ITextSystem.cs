@@ -400,11 +400,10 @@ public interface ITextSystem
     /// <summary>Rasterises one glyph to a coverage mask.</summary>
     /// <remarks>
     /// <para>
-    /// Placement convention: for a glyph whose origin falls at device x position <c>X</c>, pass
-    /// <c>subpixelX = X - floor(X)</c> and put the mask's left edge at <c>floor(X) + Left</c>.
-    /// There is no vertical subpixel position: round the baseline (plus the glyph's own
-    /// <see cref="ShapedGlyph.Y"/>) to a whole device pixel <c>B</c> and put the mask's top edge at
-    /// <c>B + Top</c>. Glyphs that have no ink return an empty bitmap.
+    /// Placement convention: for a glyph whose origin falls at the device position <c>(X, Y)</c>, y down, pass
+    /// <c>subpixelX = X - floor(X)</c> and <c>subpixelY = Y - floor(Y)</c>, and put the mask's left edge at
+    /// <c>floor(X) + Left</c> and its top edge at <c>floor(Y) + Top</c>. The mask is of the outline at that exact
+    /// position: hinting that would move it onto whole pixels stays off. Glyphs that have no ink return an empty bitmap.
     /// </para>
     /// <para>
     /// A colour glyph (an sbix or CBDT bitmap, a COLR glyph, an SVG document) returns <see cref="GlyphBitmap.ColorGlyph"/>
@@ -419,7 +418,8 @@ public interface ITextSystem
     /// <param name="size">The font size, in logical pixels.</param>
     /// <param name="scale">The device pixels per logical pixel of the target surface.</param>
     /// <param name="subpixelX">The horizontal position of the glyph origin within a device pixel, from 0 up to but not including 1.</param>
-    GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX);
+    /// <param name="subpixelY">The vertical position, y down, of the glyph origin within a device pixel, from 0 up to but not including 1.</param>
+    GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY);
 
     /// <summary>
     /// Rasterises a colour glyph, one for which <see cref="RasterizeGlyph"/> returned <see cref="GlyphBitmap.ColorGlyph"/>,
@@ -429,8 +429,8 @@ public interface ITextSystem
     /// <para>
     /// Placement is <see cref="RasterizeGlyph"/>'s. The core draws a colour glyph in its own colours at full opacity,
     /// as Core Text and Direct2D do whatever the alpha of the text colour, ordered with the run's other glyphs, and caches
-    /// the result per face, glyph, size and scale; it places colour glyphs on whole device pixels and passes a
-    /// <paramref name="subpixelX"/> of zero.
+    /// the result per face, glyph, size and scale; it draws that one image at the glyph's exact position, filtered, and passes a
+    /// <paramref name="subpixelX"/> and a <paramref name="subpixelY"/> of zero.
     /// </para>
     /// <para>
     /// <paramref name="foreground"/> is the text colour, opaque, for the parts of a glyph drawn in "the text colour";
@@ -443,8 +443,9 @@ public interface ITextSystem
     /// <param name="size">The font size, in logical pixels.</param>
     /// <param name="scale">The device pixels per logical pixel to rasterise at.</param>
     /// <param name="subpixelX">The horizontal position of the glyph origin within a device pixel, from 0 up to but not including 1.</param>
+    /// <param name="subpixelY">The vertical position, y down, of the glyph origin within a device pixel, from 0 up to but not including 1.</param>
     /// <param name="foreground">The text colour, for glyphs that use it; opaque.</param>
-    ColorGlyphBitmap RasterizeColorGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, Color foreground) => default;
+    ColorGlyphBitmap RasterizeColorGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY, Color foreground) => default;
 
     /// <summary>
     /// Rasterises a colour glyph on another thread, with the pixels of <see cref="RasterizeColorGlyph"/>; for a system
@@ -460,12 +461,13 @@ public interface ITextSystem
     /// <param name="size">The font size, in logical pixels.</param>
     /// <param name="scale">The device pixels per logical pixel to rasterise at.</param>
     /// <param name="subpixelX">The horizontal position of the glyph origin within a device pixel, from 0 up to but not including 1.</param>
+    /// <param name="subpixelY">The vertical position, y down, of the glyph origin within a device pixel, from 0 up to but not including 1.</param>
     /// <param name="foreground">The text colour, for glyphs that use it; opaque.</param>
     /// <returns>
     /// The glyph; or <see langword="null"/>, the default, where <see cref="RasterizeColorGlyph"/> is quick enough to be
     /// called for every glyph.
     /// </returns>
-    Task<ColorGlyphBitmap>? RasterizeColorGlyphAsync(FontId font, ushort glyph, float size, float scale, float subpixelX, Color foreground) => null;
+    Task<ColorGlyphBitmap>? RasterizeColorGlyphAsync(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY, Color foreground) => null;
 
     /// <summary>
     /// Appends a glyph's outline to a path: the shape <see cref="RasterizeGlyph"/> fills, as contours, for stroking it

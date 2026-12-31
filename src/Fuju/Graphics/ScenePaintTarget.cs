@@ -229,24 +229,16 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         {
             ref readonly ShapedGlyph glyph = ref glyphs[i];
             float gx = originX + glyph.X * s;
-            float pixel = MathF.Floor(gx);
-            int subpixel = (int)MathF.Floor((gx - pixel) * GlyphAtlas.SubpixelSteps + 0.5f);
-            if (subpixel == GlyphAtlas.SubpixelSteps)
-            {
-                pixel += 1;
-                subpixel = 0;
-            }
-
-            if (outlines && FillGlyphOutline(glyph, fontSize, s, pixel + ((float)subpixel / GlyphAtlas.SubpixelSteps), Snap(originY + glyph.Y * s), mono))
+            float gy = originY + glyph.Y * s;
+            if (outlines && FillGlyphOutline(glyph, fontSize, s, gx, gy, mono))
                 continue;
 
-            pixel += _ix;
-            float baseline = _iy + Snap(originY + glyph.Y * s);
-            GlyphEntry entry = _atlas!.Get(glyph.Font, glyph.Glyph, fontSize, s, subpixel);
+            int stepX = GlyphAtlas.StepOf(gx), stepY = GlyphAtlas.StepOf(gy);
+            GlyphEntry entry = _atlas!.Get(glyph.Font, glyph.Glyph, fontSize, s, GlyphAtlas.SubpixelOf(stepX, stepY));
             if (entry.Width == 0)
             {
                 if (entry.IsColor && run.DrawsColorGlyphs && ColorGlyphSupport.IsSupported)
-                    DrawColorGlyph(glyph, gx, baseline, fontSize, s, color, opacity);
+                    DrawColorGlyph(glyph, gx, gy, fontSize, s, color, opacity);
                 continue;
             }
 
@@ -254,7 +246,8 @@ internal sealed partial class ScenePaintTarget : PaintTarget
             {
                 Clip = _clip.Index,
                 Texture = entry.Texture,
-                Bounds = new Rect(pixel + entry.Left, baseline + entry.Top, entry.Width, entry.Height),
+                Bounds = new Rect(
+                    _ix + (stepX >> GlyphAtlas.SubpixelBits) + entry.Left, _iy + (stepY >> GlyphAtlas.SubpixelBits) + entry.Top, entry.Width, entry.Height),
                 Color = mono,
                 Source = entry.Source,
             });
@@ -1608,9 +1601,6 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         float bottom = _iy + Quantize(LocalY((bounds.Y + bounds.Height) * s));
         return new Rect(left, top, right - left, bottom - top);
     }
-
-    /// <summary>To the nearest whole pixel: a line of text's baseline, which glyph masks are rasterised on.</summary>
-    private static float Snap(float value) => MathF.Floor(value + 0.5f);
 
     // The steps a pixel is divided into for what is placed in it.
     private const float PlaceSteps = 256;

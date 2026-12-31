@@ -10,8 +10,8 @@ namespace Fuju.Apple.Typography;
 /// <remarks>
 /// <para>
 /// Coordinates: Core Graphics is y-up with the origin at the bottom-left of the context; the mask is
-/// y-down. The glyph is drawn with its origin at device position <c>(-left + subpixelX, -bottom)</c> from
-/// the bottom-left of a box of the context, where <c>left</c> and <c>bottom</c> are the integer device
+/// y-down. The glyph is drawn with its origin at device position
+/// <c>(-left + subpixelX, -bottom - subpixelY)</c> from the bottom-left of a box of the context, where <c>left</c> and <c>bottom</c> are the integer device
 /// offsets of the box's edges from the pixel containing the glyph origin. Because the box is the bottom
 /// rows of the context, box row <c>r</c> (top to bottom) is context memory row <c>contextHeight - h + r</c>.
 /// </para>
@@ -44,7 +44,8 @@ internal sealed unsafe class GlyphRasterizer : IDisposable
     /// <param name="glyph">The glyph index.</param>
     /// <param name="scale">Device pixels per logical pixel; positive and finite.</param>
     /// <param name="subpixelX">The fraction of a device pixel the origin is offset by, in [0, 1).</param>
-    public GlyphBitmap Rasterize(void* font, ushort glyph, float scale, float subpixelX)
+    /// <param name="subpixelY">The fraction of a device pixel the origin is offset down by, in [0, 1).</param>
+    public GlyphBitmap Rasterize(void* font, ushort glyph, float scale, float subpixelX, float subpixelY)
     {
         CGRect bounds;
         CoreText.CTFontGetBoundingRectsForGlyphs(font, CoreText.kCTFontOrientationHorizontal, &glyph, &bounds, 1);
@@ -55,8 +56,8 @@ internal sealed unsafe class GlyphRasterizer : IDisposable
 
         double x0 = (bounds.Origin.X * scale) + subpixelX;
         double x1 = ((bounds.Origin.X + bounds.Size.Width) * scale) + subpixelX;
-        double y0 = bounds.Origin.Y * scale;
-        double y1 = (bounds.Origin.Y + bounds.Size.Height) * scale;
+        double y0 = (bounds.Origin.Y * scale) - subpixelY;
+        double y1 = ((bounds.Origin.Y + bounds.Size.Height) * scale) - subpixelY;
 
         // The outline bounds do not include anti-aliasing and smoothing dilation, and are not guaranteed
         // tight for every font, so draw into a padded box and grow the padding if ink touches its edge.
@@ -81,7 +82,7 @@ internal sealed unsafe class GlyphRasterizer : IDisposable
 
                 CoreGraphics.CGContextSaveGState(context);
                 CoreGraphics.CGContextScaleCTM(context, scale, scale);
-                var origin = new CGPoint(((double)subpixelX - left) / scale, -bottom / (double)scale);
+                var origin = new CGPoint(((double)subpixelX - left) / scale, (-(double)subpixelY - bottom) / scale);
                 CoreText.CTFontDrawGlyphs(font, &glyph, &origin, 1, context);
                 CoreGraphics.CGContextRestoreGState(context);
 

@@ -16,10 +16,10 @@ internal interface IFallbackGlyphSource
     FontMetrics Metrics(in FallbackFont font, float size);
 
     /// <summary>Rasterises <paramref name="glyph"/> as <see cref="ITextSystem.RasterizeGlyph"/> does.</summary>
-    GlyphBitmap Rasterize(in FallbackGlyph glyph, float size, float scale, float subpixelX);
+    GlyphBitmap Rasterize(in FallbackGlyph glyph, float size, float scale, float subpixelX, float subpixelY);
 
     /// <summary>Rasterises a glyph that <see cref="Rasterize"/> reported in colour, as <see cref="ITextSystem.RasterizeColorGlyph"/> does.</summary>
-    ColorGlyphBitmap RasterizeColor(in FallbackGlyph glyph, float size, float scale, float subpixelX);
+    ColorGlyphBitmap RasterizeColor(in FallbackGlyph glyph, float size, float scale, float subpixelX, float subpixelY);
 }
 
 /// <summary>What the platform is asked to draw text in: the requested face's family, weight and slant, and the language.</summary>

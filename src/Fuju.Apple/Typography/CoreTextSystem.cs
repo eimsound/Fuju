@@ -30,12 +30,11 @@ namespace Fuju.Apple.Typography;
 /// those of the line, which include fallback fonts, and are never less than those of the requested font.
 /// </para>
 /// <para>
-/// <b>Rasterisation and the subpixel convention.</b> For a glyph whose origin falls at device x position
-/// <c>X</c>, call <see cref="RasterizeGlyph"/> with <c>subpixelX = X - floor(X)</c> and place the mask's
-/// left edge at <c>floor(X) + Left</c>. Vertically there is no subpixel offset: the caller rounds the
-/// baseline (plus <see cref="ShapedGlyph.Y"/>) to a whole device pixel <c>B</c> and places the mask's top
-/// edge at <c>B + Top</c>. Masks are tight: their first and last rows and columns contain ink.
-/// Values of <c>subpixelX</c> outside [0, 1), such as the 1.0 that float rounding can produce, are clamped.
+/// <b>Rasterisation and the subpixel convention.</b> For a glyph whose origin falls at the device position
+/// <c>(X, Y)</c>, y down, call <see cref="RasterizeGlyph"/> with <c>subpixelX = X - floor(X)</c> and
+/// <c>subpixelY = Y - floor(Y)</c>, and place the mask's left edge at <c>floor(X) + Left</c> and its top edge at
+/// <c>floor(Y) + Top</c>. Masks are tight: their first and last rows and columns contain ink. Offsets
+/// outside [0, 1), such as the 1.0 that float rounding can produce, are clamped.
 /// See <see cref="GlyphRendering"/> for anti-aliasing and font smoothing.
 /// </para>
 /// <para>
@@ -340,7 +339,7 @@ public sealed unsafe class CoreTextSystem : ITextSystem, IDisposable
     /// The font is not from this text system, the size or scale is not positive and finite, or the
     /// subpixel offset is not a number.
     /// </exception>
-    public GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX)
+    public GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ValidatePositive(size, nameof(size));
@@ -348,6 +347,11 @@ public sealed unsafe class CoreTextSystem : ITextSystem, IDisposable
         if (float.IsNaN(subpixelX))
         {
             throw new ArgumentOutOfRangeException(nameof(subpixelX), subpixelX, "The subpixel offset must be a number.");
+        }
+
+        if (float.IsNaN(subpixelY))
+        {
+            throw new ArgumentOutOfRangeException(nameof(subpixelY), subpixelY, "The subpixel offset must be a number.");
         }
 
         if (_fonts.IsColor(font))
@@ -357,7 +361,7 @@ public sealed unsafe class CoreTextSystem : ITextSystem, IDisposable
 
         using var pool = AutoreleasePool.Push();
         SizedFont sized = _fonts.GetSized(font, size);
-        return _rasterizer.Rasterize(sized.Font, glyph, scale, Math.Clamp(subpixelX, 0f, LargestBelowOne));
+        return _rasterizer.Rasterize(sized.Font, glyph, scale, Math.Clamp(subpixelX, 0f, LargestBelowOne), Math.Clamp(subpixelY, 0f, LargestBelowOne));
     }
 
     /// <inheritdoc/>
@@ -365,7 +369,7 @@ public sealed unsafe class CoreTextSystem : ITextSystem, IDisposable
     /// The font is not from this text system, the size or scale is not positive and finite, or the
     /// subpixel offset is not a number.
     /// </exception>
-    public ColorGlyphBitmap RasterizeColorGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, Color foreground)
+    public ColorGlyphBitmap RasterizeColorGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY, Color foreground)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ValidatePositive(size, nameof(size));
@@ -375,10 +379,15 @@ public sealed unsafe class CoreTextSystem : ITextSystem, IDisposable
             throw new ArgumentOutOfRangeException(nameof(subpixelX), subpixelX, "The subpixel offset must be a number.");
         }
 
+        if (float.IsNaN(subpixelY))
+        {
+            throw new ArgumentOutOfRangeException(nameof(subpixelY), subpixelY, "The subpixel offset must be a number.");
+        }
+
         using var pool = AutoreleasePool.Push();
         SizedFont sized = _fonts.GetSized(font, size);
         return (_colorRasterizer ??= new ColorGlyphRasterizer()).Rasterize(
-            sized.Font, glyph, scale, Math.Clamp(subpixelX, 0f, LargestBelowOne), foreground);
+            sized.Font, glyph, scale, Math.Clamp(subpixelX, 0f, LargestBelowOne), Math.Clamp(subpixelY, 0f, LargestBelowOne), foreground);
     }
 
     /// <inheritdoc/>

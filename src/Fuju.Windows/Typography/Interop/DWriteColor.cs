@@ -92,6 +92,9 @@ internal unsafe struct ID2D1RenderTarget
     public void SetTextAntialiasMode(int mode) =>
         ((delegate* unmanaged[Stdcall]<ID2D1RenderTarget*, int, void>)_vtbl[Slots.ID2D1RenderTarget_SetTextAntialiasMode])(Self, mode);
 
+    public void SetTextRenderingParams(void* renderingParams) =>
+        ((delegate* unmanaged[Stdcall]<ID2D1RenderTarget*, void*, void>)_vtbl[Slots.ID2D1RenderTarget_SetTextRenderingParams])(Self, renderingParams);
+
     public void PushAxisAlignedClip(D2D_RECT_F* clip, int antialiasMode) =>
         ((delegate* unmanaged[Stdcall]<ID2D1RenderTarget*, D2D_RECT_F*, int, void>)_vtbl[Slots.ID2D1RenderTarget_PushAxisAlignedClip])(Self, clip, antialiasMode);
 

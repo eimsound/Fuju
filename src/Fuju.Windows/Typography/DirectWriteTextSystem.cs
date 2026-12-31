@@ -43,11 +43,10 @@ namespace Fuju.Windows.Typography;
 /// height.
 /// </para>
 /// <para>
-/// <b>Rasterisation and the subpixel convention.</b> For a glyph whose origin falls at device x position
-/// <c>X</c>, call <see cref="RasterizeGlyph"/> with <c>subpixelX = X - floor(X)</c> and place the mask's left edge
-/// at <c>floor(X) + Left</c>. Vertically there is no subpixel offset: the caller rounds the baseline (plus
-/// <see cref="ShapedGlyph.Y"/>) to a whole device pixel <c>B</c> and places the mask's top edge at <c>B + Top</c>.
-/// Masks are tight: their first and last rows and columns contain ink. Values of <c>subpixelX</c> outside [0, 1)
+/// <b>Rasterisation and the subpixel convention.</b> For a glyph whose origin falls at the device position
+/// <c>(X, Y)</c>, y down, call <see cref="RasterizeGlyph"/> with <c>subpixelX = X - floor(X)</c> and
+/// <c>subpixelY = Y - floor(Y)</c>, and place the mask's left edge at <c>floor(X) + Left</c> and its top edge at
+/// <c>floor(Y) + Top</c>. Masks are tight: their first and last rows and columns contain ink. Offsets outside [0, 1)
 /// are clamped. See <see cref="GlyphRendering"/> for the rendering mode, grid fitting, anti-aliasing, gamma and
 /// contrast.
 /// </para>
@@ -92,7 +91,6 @@ public sealed unsafe class DirectWriteTextSystem : ITextSystem, IDisposable
     private IDWriteInMemoryFontFileLoader* _memoryLoader;
     private nint[]? _appFiles;                          // IDWriteFontFile*, one per added font; made on first use.
     private int _appFileCount;
-    private IDWriteRenderingParams1* _renderingParams;
     private void* _renderer;
     private readonly FontTable _fonts;
     private readonly GlyphRendering _rendering;
@@ -142,14 +140,15 @@ public sealed unsafe class DirectWriteTextSystem : ITextSystem, IDisposable
 
             void* renderingParams;
             Com.Check(factory->CreateRenderingParams(&renderingParams), "IDWriteFactory::CreateRenderingParams");
-            _renderingParams = (IDWriteRenderingParams1*)Com.Query(renderingParams, Iids.IDWriteRenderingParams1);
+            var renderingParams1 = (IDWriteRenderingParams1*)Com.Query(renderingParams, Iids.IDWriteRenderingParams1);
             Com.Release(renderingParams);
-            if (_renderingParams == null)
+            if (renderingParams1 == null)
             {
                 throw new COMException("The rendering parameters do not implement IDWriteRenderingParams1.", DW.E_NOINTERFACE);
             }
 
-            _rendering = new GlyphRendering(_renderingParams);
+            _rendering = new GlyphRendering(renderingParams1);
+            Com.Release(renderingParams1);
             _rasterizer = new GlyphRasterizer(factory, _rendering);
             _fonts = new FontTable(factory, collection, CreateSystemFamily(factory, collection), UserLocale());
             _shaper = new LineShaper(_fonts);
@@ -410,7 +409,7 @@ public sealed unsafe class DirectWriteTextSystem : ITextSystem, IDisposable
     /// The font is not from this text system, the size or scale is not positive and finite, or the subpixel offset
     /// is not a number.
     /// </exception>
-    public GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX)
+    public GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ValidatePositive(size, nameof(size));
@@ -418,6 +417,11 @@ public sealed unsafe class DirectWriteTextSystem : ITextSystem, IDisposable
         if (float.IsNaN(subpixelX))
         {
             throw new ArgumentOutOfRangeException(nameof(subpixelX), subpixelX, "The subpixel offset must be a number.");
+        }
+
+        if (float.IsNaN(subpixelY))
+        {
+            throw new ArgumentOutOfRangeException(nameof(subpixelY), subpixelY, "The subpixel offset must be a number.");
         }
 
         ref FontTable.Face face = ref _fonts.FaceAt(font);
@@ -432,7 +436,7 @@ public sealed unsafe class DirectWriteTextSystem : ITextSystem, IDisposable
             return GlyphBitmap.ColorGlyph;
         }
 
-        return _rasterizer.Rasterize(face.FontFace, glyph, em, Math.Clamp(subpixelX, 0f, LargestBelowOne));
+        return _rasterizer.Rasterize(face.FontFace, glyph, em, Math.Clamp(subpixelX, 0f, LargestBelowOne), Math.Clamp(subpixelY, 0f, LargestBelowOne));
     }
 
     /// <inheritdoc/>
@@ -440,10 +444,10 @@ public sealed unsafe class DirectWriteTextSystem : ITextSystem, IDisposable
     /// The font is not from this text system, the size or scale is not positive and finite, or the subpixel offset
     /// is not a number.
     /// </exception>
-    public ColorGlyphBitmap RasterizeColorGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, Color foreground)
+    public ColorGlyphBitmap RasterizeColorGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY, Color foreground)
     {
-        IDWriteFontFace5* face = ColorFace(font, size, scale, subpixelX, out float em);
-        return ColorRasterizer.Rasterize(face, font.Value, glyph, em, Math.Clamp(subpixelX, 0f, LargestBelowOne), foreground);
+        IDWriteFontFace5* face = ColorFace(font, size, scale, subpixelX, subpixelY, out float em);
+        return ColorRasterizer.Rasterize(face, font.Value, glyph, em, Math.Clamp(subpixelX, 0f, LargestBelowOne), Math.Clamp(subpixelY, 0f, LargestBelowOne), foreground);
     }
 
     /// <inheritdoc/>
@@ -451,17 +455,17 @@ public sealed unsafe class DirectWriteTextSystem : ITextSystem, IDisposable
     /// The font is not from this text system, the size or scale is not positive and finite, or the subpixel offset
     /// is not a number.
     /// </exception>
-    public Task<ColorGlyphBitmap>? RasterizeColorGlyphAsync(FontId font, ushort glyph, float size, float scale, float subpixelX, Color foreground)
+    public Task<ColorGlyphBitmap>? RasterizeColorGlyphAsync(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY, Color foreground)
     {
-        IDWriteFontFace5* face = ColorFace(font, size, scale, subpixelX, out float em);
+        IDWriteFontFace5* face = ColorFace(font, size, scale, subpixelX, subpixelY, out float em);
         if (!DrawsColorGlyphsInBackground)
             return null;
-        _colorQueue ??= new ColorGlyphQueue(new ColorGlyphRasterizer(_factory, _factory8, _withoutDeviceContext7));
-        return _colorQueue.Rasterize(face, font.Value, glyph, em, Math.Clamp(subpixelX, 0f, LargestBelowOne), foreground);
+        _colorQueue ??= new ColorGlyphQueue(new ColorGlyphRasterizer(_factory, _factory8, _rendering, _withoutDeviceContext7));
+        return _colorQueue.Rasterize(face, font.Value, glyph, em, Math.Clamp(subpixelX, 0f, LargestBelowOne), Math.Clamp(subpixelY, 0f, LargestBelowOne), foreground);
     }
 
     /// <summary>The face a colour glyph is rasterised from (borrowed, the font table's until it is disposed) and its em size in device pixels.</summary>
-    private IDWriteFontFace5* ColorFace(FontId font, float size, float scale, float subpixelX, out float em)
+    private IDWriteFontFace5* ColorFace(FontId font, float size, float scale, float subpixelX, float subpixelY, out float em)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ValidatePositive(size, nameof(size));
@@ -469,6 +473,11 @@ public sealed unsafe class DirectWriteTextSystem : ITextSystem, IDisposable
         if (float.IsNaN(subpixelX))
         {
             throw new ArgumentOutOfRangeException(nameof(subpixelX), subpixelX, "The subpixel offset must be a number.");
+        }
+
+        if (float.IsNaN(subpixelY))
+        {
+            throw new ArgumentOutOfRangeException(nameof(subpixelY), subpixelY, "The subpixel offset must be a number.");
         }
 
         ref FontTable.Face face = ref _fonts.FaceAt(font);
@@ -561,7 +570,6 @@ public sealed unsafe class DirectWriteTextSystem : ITextSystem, IDisposable
         }
 
         Com.Release(ref _factory5);
-        Com.Release(ref _renderingParams);
         Com.Release(ref _collection);
         Com.Release(ref _factory);
     }
@@ -735,7 +743,7 @@ public sealed unsafe class DirectWriteTextSystem : ITextSystem, IDisposable
     }
 
     /// <summary>The colour glyph rasteriser, created with the first colour face's first glyph.</summary>
-    private ColorGlyphRasterizer ColorRasterizer => _colorRasterizer ??= new ColorGlyphRasterizer(_factory, _factory8, _withoutDeviceContext7);
+    private ColorGlyphRasterizer ColorRasterizer => _colorRasterizer ??= new ColorGlyphRasterizer(_factory, _factory8, _rendering, _withoutDeviceContext7);
 
     /// <summary>For tests: the HRESULT of <c>TranslateColorGlyphRun</c> for one glyph in every colour format (<c>S_OK</c> for a colour glyph, <c>DWRITE_E_NOCOLOR</c> for an outline).</summary>
     internal int TranslateColorGlyph(IDWriteFontFace5* face, ushort glyph, float emSize) =>

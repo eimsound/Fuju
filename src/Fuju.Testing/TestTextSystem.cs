@@ -139,7 +139,7 @@ public sealed class TestTextSystem : ITextSystem
     }
 
     /// <inheritdoc/>
-    public GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX)
+    public GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY)
     {
         RasterizeCalls++;
         if (font == ColorFont)
@@ -177,7 +177,7 @@ public sealed class TestTextSystem : ITextSystem
 
     /// <inheritdoc/>
     /// <remarks>See <see cref="ColorGlyphs"/> for what a colour glyph looks like.</remarks>
-    public ColorGlyphBitmap RasterizeColorGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, Color foreground)
+    public ColorGlyphBitmap RasterizeColorGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY, Color foreground)
     {
         if (font != ColorFont)
             return default;

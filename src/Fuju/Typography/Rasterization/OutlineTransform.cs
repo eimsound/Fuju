@@ -2,7 +2,7 @@ namespace Fuju.Typography.Rasterization;
 
 /// <summary>
 /// An affine map from outline coordinates to the rasteriser's device space: x to the right and y down,
-/// in device pixels, with the glyph origin (on the baseline) at <c>(subpixelX, 0)</c>.
+/// in device pixels, with the glyph origin (on the baseline) at <c>(subpixelX, subpixelY)</c>.
 /// </summary>
 /// <remarks>
 /// A point <c>(x, y)</c> maps to <c>(M11 * x + M21 * y + OffsetX, M12 * x + M22 * y + OffsetY)</c>.
@@ -54,15 +54,17 @@ public readonly struct OutlineTransform : IEquatable<OutlineTransform>
     /// <param name="size">The font size, in logical pixels per em.</param>
     /// <param name="scale">The device pixels per logical pixel.</param>
     /// <param name="subpixelX">The glyph origin's position inside its device pixel, from 0 up to but not including 1.</param>
-    public static OutlineTransform ForFontUnits(float unitsPerEm, float size, float scale, float subpixelX)
+    /// <param name="subpixelY">The glyph origin's position inside its device pixel, from 0 up to but not including 1.</param>
+    public static OutlineTransform ForFontUnits(float unitsPerEm, float size, float scale, float subpixelX, float subpixelY)
     {
         float s = size * scale / unitsPerEm;
-        return new OutlineTransform(s, 0, 0, -s, subpixelX, 0);
+        return new OutlineTransform(s, 0, 0, -s, subpixelX, subpixelY);
     }
 
     /// <summary>The transform for an outline already scaled to device pixels with y up, as font outlines are.</summary>
     /// <param name="subpixelX">The glyph origin's position inside its device pixel, from 0 up to but not including 1.</param>
-    public static OutlineTransform ForPixelsYUp(float subpixelX) => new(1, 0, 0, -1, subpixelX, 0);
+    /// <param name="subpixelY">The glyph origin's position inside its device pixel, from 0 up to but not including 1.</param>
+    public static OutlineTransform ForPixelsYUp(float subpixelX, float subpixelY) => new(1, 0, 0, -1, subpixelX, subpixelY);
 
     /// <inheritdoc/>
     public bool Equals(OutlineTransform other) =>

@@ -12,13 +12,14 @@ namespace Fuju.Graphics;
 /// <para>
 /// <b>Keys.</b> A colour glyph is cached per face, glyph index, font size and rasterisation scale, and, only for a glyph
 /// whose pixels use the text colour (<see cref="ColorGlyphBitmap.UsesForeground"/>), per colour. It has no subpixel
-/// variants: colour glyphs are placed on the nearest whole device pixel, as GPUI does, which costs a quarter of the
-/// memory and rasterisations of four positions and moves a picture by at most half a pixel, where a mask's stems would show it.
+/// variants: its pixels are those of the glyph with its origin on a whole device pixel, and it is drawn where it falls,
+/// filtered to the fraction. What filtering softens shows in a mask's stems and not in a picture,
+/// and one image takes a sixteenth of the memory of a mask's positions.
 /// </para>
 /// <para>
 /// <b>Scale.</b> At the window's own scale (no paint-time scale, see <see cref="RasterScale"/>) a glyph is rasterised at
-/// exactly the size it is drawn, so it matches the platform's own rendering pixel for pixel and is copied, not
-/// filtered. Under a paint-time scale it is rasterised at the next step of a ladder of quarter octaves and drawn
+/// exactly the size it is drawn, so on whole pixels it matches the platform's own rendering pixel for
+/// pixel. Under a paint-time scale it is rasterised at the next step of a ladder of quarter octaves and drawn
 /// filtered at up to 16 % below that size, so that a scale animation rasterises each emoji a few times rather than once
 /// per frame; within that range bilinear filtering needs no mipmaps.
 /// </para>
@@ -235,7 +236,7 @@ internal sealed class ColorGlyphAtlas : IDisposable, IAtlasClient
             int running = RunningRequests();
             if (running >= MaxRequests)
                 return false;
-            if ((_drewAtOnce || running > 0) && _textSystem.RasterizeColorGlyphAsync(key.Font, key.Glyph, key.Size, key.Scale, 0, opaque) is { } task)
+            if ((_drewAtOnce || running > 0) && _textSystem.RasterizeColorGlyphAsync(key.Font, key.Glyph, key.Size, key.Scale, 0, 0, opaque) is { } task)
             {
                 (_requests ??= [])[key] = new Request(task, foreground);
                 task.ContinueWith(
@@ -256,7 +257,7 @@ internal sealed class ColorGlyphAtlas : IDisposable, IAtlasClient
         }
 
         RasterizeCount++;
-        bitmap = _textSystem.RasterizeColorGlyph(key.Font, key.Glyph, key.Size, key.Scale, 0, opaque);
+        bitmap = _textSystem.RasterizeColorGlyph(key.Font, key.Glyph, key.Size, key.Scale, 0, 0, opaque);
         return true;
     }
 

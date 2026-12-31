@@ -12,8 +12,8 @@ namespace Fuju.HarfRust;
 /// sizes on low-resolution screens.
 /// </para>
 /// <para>
-/// <b>Subpixel positioning.</b> Glyphs are rasterised at the exact fractional origin requested; the core's glyph atlas
-/// asks for quarter pixels, as on macOS and Windows. Vertically, baselines are whole device pixels.
+/// <b>Subpixel positioning.</b> Glyphs are rasterised at the exact fractional origin requested, on both axes; the core's
+/// glyph atlas chooses the positions it asks for, as on macOS and Windows.
 /// </para>
 /// <para>
 /// <b>Gamma and contrast.</b> The rasteriser's coverage is linear in area. The framework blends in gamma space

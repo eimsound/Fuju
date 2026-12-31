@@ -62,7 +62,7 @@ public sealed class AppFontTests
         Assert.AreEqual(1, contours, "one contour, not the outline twice");
 
         // The mask is that outline filled: as wide as it, to the pixel.
-        GlyphBitmap mask = text.RasterizeGlyph(bold, buffer.Glyphs[0].Glyph, 20, 1, 0);
+        GlyphBitmap mask = text.RasterizeGlyph(bold, buffer.Glyphs[0].Glyph, 20, 1, 0, 0);
         Assert.AreEqual(MathF.Ceiling((450 * unit) + heavier) - MathF.Floor(50 * unit), mask.Width, 1f);
     }
 

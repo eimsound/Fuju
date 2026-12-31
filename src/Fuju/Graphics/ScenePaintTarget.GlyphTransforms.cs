@@ -39,25 +39,16 @@ internal sealed partial class ScenePaintTarget
     {
         float scale = s * t.M11;
         float gx = LocalX(t.OffsetX * s);
-        float pixel = MathF.Floor(gx);
-        int subpixel = (int)MathF.Floor((gx - pixel) * GlyphAtlas.SubpixelSteps + 0.5f);
-        if (subpixel == GlyphAtlas.SubpixelSteps)
-        {
-            pixel += 1;
-            subpixel = 0;
-        }
-
-        float baselineOffset = LocalY((t.OffsetY + t.M22 * glyph.Y) * s);
-        if (DrawsGlyphsAsOutlines && FillGlyphOutline(in glyph, fontSize, scale, pixel + ((float)subpixel / GlyphAtlas.SubpixelSteps), Snap(baselineOffset), color))
+        float gy = LocalY((t.OffsetY + t.M22 * glyph.Y) * s);
+        if (DrawsGlyphsAsOutlines && FillGlyphOutline(in glyph, fontSize, scale, gx, gy, color))
             return;
 
-        pixel += _ix;
-        float baseline = _iy + Snap(baselineOffset);
-        GlyphEntry entry = _atlas!.Get(glyph.Font, glyph.Glyph, fontSize, scale, subpixel);
+        int stepX = GlyphAtlas.StepOf(gx), stepY = GlyphAtlas.StepOf(gy);
+        GlyphEntry entry = _atlas!.Get(glyph.Font, glyph.Glyph, fontSize, scale, GlyphAtlas.SubpixelOf(stepX, stepY));
         if (entry.Width == 0)
         {
             if (entry.IsColor && ColorGlyphSupport.IsSupported)
-                DrawColorGlyph(in glyph, gx, baseline, fontSize, scale, color, 1);
+                DrawColorGlyph(in glyph, gx, gy, fontSize, scale, color, 1);
             return;
         }
 
@@ -65,7 +56,8 @@ internal sealed partial class ScenePaintTarget
         {
             Clip = _clip.Index,
             Texture = entry.Texture,
-            Bounds = new Rect(pixel + entry.Left, baseline + entry.Top, entry.Width, entry.Height),
+            Bounds = new Rect(
+                _ix + (stepX >> GlyphAtlas.SubpixelBits) + entry.Left, _iy + (stepY >> GlyphAtlas.SubpixelBits) + entry.Top, entry.Width, entry.Height),
             Color = color,
             Source = entry.Source,
         });

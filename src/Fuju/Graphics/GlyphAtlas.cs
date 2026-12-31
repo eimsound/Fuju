@@ -9,9 +9,9 @@ namespace Fuju.Graphics;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A glyph is cached per font, glyph index, font size, device scale and horizontal subpixel bucket.
-/// Glyph origins are placed on whole device pixels vertically and on quarter pixels horizontally, so
-/// that text at fractional positions keeps its spacing without one rasterisation per position.
+/// A glyph is cached per font, glyph index, font size, device scale and the step inside a device pixel, across and down,
+/// that its origin falls nearest to (<see cref="StepOf"/>): text is drawn within half a step of its position, without one
+/// rasterisation per position.
 /// </para>
 /// <para>
 /// Pages are square, <see cref="PreferredPageSize"/> texels on a side or the renderer's maximum if that
@@ -38,8 +38,13 @@ internal sealed class GlyphAtlas : IDisposable, IAtlasClient
     /// <summary>The memory the masks may take unless set otherwise: sixteen full pages.</summary>
     public const long DefaultBudgetBytes = 16L * PreferredPageSize * PreferredPageSize;
 
-    /// <summary>The number of horizontal subpixel positions a glyph is rasterised at.</summary>
-    public const int SubpixelSteps = 4;
+    /// <summary>The number of positions inside a device pixel a glyph is rasterised at, on either axis: 1 &lt;&lt; <see cref="SubpixelBits"/>.</summary>
+    public const int SubpixelSteps = 1 << SubpixelBits;
+
+    /// <summary>
+    /// How many low bits of a position in steps are the step inside the pixel; those above are the whole pixel.
+    /// </summary>
+    public const int SubpixelBits = 2;
 
     private readonly ITextSystem _textSystem;
     private readonly Dictionary<GlyphKey, GlyphEntry> _entries = [];
@@ -112,16 +117,27 @@ internal sealed class GlyphAtlas : IDisposable, IAtlasClient
             Colors?.BeginFrame(previous);
     }
 
+    /// <summary>
+    /// The position a glyph is drawn at for an exact one, in steps: the nearest, at most half a step away. Its whole pixel is
+    /// this over <see cref="SubpixelSteps"/>, rounded down (<c>&gt;&gt; SubpixelBits</c>).
+    /// </summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static int StepOf(float position) => (int)MathF.Floor(position * SubpixelSteps + 0.5f);
+
+    /// <summary>The steps inside the pixel of a position in steps on both axes, as <see cref="Get"/> takes them.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static byte SubpixelOf(int stepX, int stepY) => (byte)((stepX & (SubpixelSteps - 1)) | ((stepY & (SubpixelSteps - 1)) << SubpixelBits));
+
     /// <summary>Looks a glyph up, rasterising and uploading it on first use.</summary>
     /// <param name="font">The font the glyph comes from.</param>
     /// <param name="glyph">The glyph index.</param>
     /// <param name="size">The font size, in logical pixels.</param>
     /// <param name="scale">Device pixels per logical pixel.</param>
-    /// <param name="subpixel">The horizontal subpixel bucket, from 0 to <see cref="SubpixelSteps"/> - 1.</param>
+    /// <param name="subpixel">The steps inside the pixel, across and down, that its origin is at (<see cref="SubpixelOf"/>).</param>
     /// <returns>The entry; one with zero width for glyphs without ink or too large for any texture.</returns>
-    public GlyphEntry Get(FontId font, ushort glyph, float size, float scale, int subpixel)
+    public GlyphEntry Get(FontId font, ushort glyph, float size, float scale, byte subpixel)
     {
-        var key = new GlyphKey(font, glyph, size, scale, (byte)subpixel);
+        var key = new GlyphKey(font, glyph, size, scale, subpixel);
         ref GlyphEntry entry = ref CollectionsMarshal.GetValueRefOrNullRef(_entries, key);
         if (!System.Runtime.CompilerServices.Unsafe.IsNullRef(ref entry))
         {
@@ -173,7 +189,8 @@ internal sealed class GlyphAtlas : IDisposable, IAtlasClient
     private GlyphEntry Add(in GlyphKey key)
     {
         GlyphBitmap bitmap = _textSystem.RasterizeGlyph(
-            key.Font, key.Glyph, key.Size, key.Scale, key.Subpixel / (float)SubpixelSteps);
+            key.Font, key.Glyph, key.Size, key.Scale,
+            (key.Subpixel & (SubpixelSteps - 1)) / (float)SubpixelSteps, (key.Subpixel >> SubpixelBits) / (float)SubpixelSteps);
 
         if (ColorGlyphSupport.IsSupported && bitmap.IsColor)
             return GlyphEntry.Color; // without colour glyphs, a blank entry (the bitmap has no mask)
@@ -194,7 +211,7 @@ internal sealed class GlyphAtlas : IDisposable, IAtlasClient
 }
 
 /// <summary>
-/// The key of a cached glyph: face, glyph index, font size, scale, subpixel bucket and, for a colour glyph that uses the
+/// The key of a cached glyph: face, glyph index, font size, scale, step inside the pixel and, for a colour glyph that uses the
 /// text colour, that colour. One type for masks and colour glyphs, so that both caches share one dictionary instantiation.
 /// </summary>
 internal readonly struct GlyphKey(FontId font, ushort glyph, float size, float scale, byte subpixel, uint color = 0) : IEquatable<GlyphKey>

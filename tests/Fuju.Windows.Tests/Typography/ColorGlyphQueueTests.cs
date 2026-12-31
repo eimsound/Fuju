@@ -17,7 +17,7 @@ public sealed class ColorGlyphQueueTests
         var glyphs = new List<ShapedGlyph>();
         foreach (ShapedGlyph glyph in output.Glyphs)
         {
-            if (text.RasterizeGlyph(glyph.Font, glyph.Glyph, 20, 1.5f, 0).IsColor)
+            if (text.RasterizeGlyph(glyph.Font, glyph.Glyph, 20, 1.5f, 0, 0).IsColor)
                 glyphs.Add(glyph);
         }
 
@@ -30,10 +30,10 @@ public sealed class ColorGlyphQueueTests
     {
         using var text = new DirectWriteTextSystem { DrawsColorGlyphsInBackground = true };
         List<ShapedGlyph> glyphs = Emoji(text);
-        Task<ColorGlyphBitmap>[] tasks = [.. glyphs.Select(g => text.RasterizeColorGlyphAsync(g.Font, g.Glyph, 20, 1.5f, 0, Color.Black)!)];
+        Task<ColorGlyphBitmap>[] tasks = [.. glyphs.Select(g => text.RasterizeColorGlyphAsync(g.Font, g.Glyph, 20, 1.5f, 0, 0, Color.Black)!)];
         for (int i = 0; i < tasks.Length; i++)
         {
-            ColorGlyphBitmap here = text.RasterizeColorGlyph(glyphs[i].Font, glyphs[i].Glyph, 20, 1.5f, 0, Color.Black);
+            ColorGlyphBitmap here = text.RasterizeColorGlyph(glyphs[i].Font, glyphs[i].Glyph, 20, 1.5f, 0, 0, Color.Black);
             ColorGlyphBitmap there = await tasks[i].WaitAsync(TimeSpan.FromSeconds(30));
             Assert.AreEqual((here.Width, here.Height, here.Left, here.Top, here.UsesForeground), (there.Width, there.Height, there.Left, there.Top, there.UsesForeground));
             CollectionAssert.AreEqual(here.Pixels, there.Pixels);
@@ -44,7 +44,7 @@ public sealed class ColorGlyphQueueTests
     public void DisposingTheTextSystemEndsWhatIsWaiting()
     {
         var text = new DirectWriteTextSystem { DrawsColorGlyphsInBackground = true };
-        Task<ColorGlyphBitmap>[] tasks = [.. Emoji(text).Select(g => text.RasterizeColorGlyphAsync(g.Font, g.Glyph, 20, 1.5f, 0, Color.Black)!)];
+        Task<ColorGlyphBitmap>[] tasks = [.. Emoji(text).Select(g => text.RasterizeColorGlyphAsync(g.Font, g.Glyph, 20, 1.5f, 0, 0, Color.Black)!)];
         text.Dispose();
         foreach (Task<ColorGlyphBitmap> task in tasks)
             Assert.IsTrue(task.IsCompletedSuccessfully || task.IsCanceled);
@@ -55,6 +55,6 @@ public sealed class ColorGlyphQueueTests
     {
         using var text = new DirectWriteTextSystem();
         ShapedGlyph glyph = Emoji(text)[0];
-        Assert.IsNull(text.RasterizeColorGlyphAsync(glyph.Font, glyph.Glyph, 20, 1, 0, Color.Black));
+        Assert.IsNull(text.RasterizeColorGlyphAsync(glyph.Font, glyph.Glyph, 20, 1, 0, 0, Color.Black));
     }
 }

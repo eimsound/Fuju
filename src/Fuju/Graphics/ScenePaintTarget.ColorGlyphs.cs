@@ -36,13 +36,13 @@ internal sealed partial class ScenePaintTarget
     /// sprite as its tint's alpha.
     /// </summary>
     /// <param name="glyph">The glyph.</param>
-    /// <param name="x">The device x position of its origin, without the origin's whole pixels.</param>
-    /// <param name="baseline">The device baseline, on a whole pixel.</param>
+    /// <param name="x">The device x position of its origin, without the whole pixels of the node's.</param>
+    /// <param name="y">The device y position of its origin, likewise.</param>
     /// <param name="fontSize">The font size, in logical pixels.</param>
     /// <param name="scale">Device pixels per logical pixel, paint-time scale included.</param>
     /// <param name="color">The text colour, for the parts of glyphs that use it.</param>
     /// <param name="opacity">The opacity of a text effect, from 0 to 1; 1 for text drawn as it is.</param>
-    private void DrawColorGlyph(in ShapedGlyph glyph, float x, float baseline, float fontSize, float scale, Color color, float opacity)
+    private void DrawColorGlyph(in ShapedGlyph glyph, float x, float y, float fontSize, float scale, Color color, float opacity)
     {
         bool paintScaled = _k != 1;
         float rasterScale = ColorGlyphAtlas.RasterScale(scale, paintScaled);
@@ -52,28 +52,16 @@ internal sealed partial class ScenePaintTarget
         if (entry.Width == 0)
             return;
 
-        Rect bounds;
-        bool exact = !paintScaled && stretch == 1;
-        if (exact)
-        {
-            // Rasterised at the drawn size: placed on the nearest whole pixel and copied texel for texel.
-            float pixel = _ix + Snap(x);
-            bounds = new Rect(pixel + entry.Left, baseline + entry.Top, entry.Width, entry.Height);
-        }
-        else
-        {
-            float f = scale / rasterScale * stretch;
-            bounds = new Rect(_ix + Quantize(x + entry.Left * f), baseline + Quantize(entry.Top * f), entry.Width * f, entry.Height * f);
-        }
-
+        // The pixels are those of the glyph with its origin on a whole pixel: where that is where it falls they are copied
+        // texel for texel, and elsewhere filtered to the fraction, as Core Text and Direct2D filter a bitmap glyph's strike.
+        float f = scale / rasterScale * stretch;
         _scene.Add(new PolySprite
         {
             Clip = _clip.Index,
             Texture = entry.Texture,
-            Bounds = bounds,
+            Bounds = new Rect(_ix + Quantize(x + entry.Left * f), _iy + Quantize(y + entry.Top * f), entry.Width * f, entry.Height * f),
             Source = entry.Source,
             Tint = opacity >= 1 ? Color.White : new Color(1, 1, 1, opacity), // A colour glyph draws its own colours: no tint but an effect's opacity.
-            Nearest = exact ? 1u : 0u,
         });
     }
 }

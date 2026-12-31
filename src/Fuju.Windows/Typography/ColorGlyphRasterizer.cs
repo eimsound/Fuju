@@ -35,9 +35,10 @@ namespace Fuju.Windows.Typography;
 /// </para>
 /// <para>
 /// <b>Geometry.</b> The glyph is drawn at an em size of <c>size * scale</c> device pixels (the target's DPI is 96, so
-/// a DIP is a pixel), with its origin at <c>(left + subpixelX, baseline)</c> of a box with a margin of half an em (more
-/// if ink touches the edge), and the ink is cut out tight; offsets are from the pixel containing the origin and from
-/// the baseline, y down, as for masks. Text anti-aliasing is grayscale.
+/// a DIP is a pixel), with its origin at <c>(left + subpixelX, baseline + subpixelY)</c> of a box with a margin of half an em (more
+/// if ink touches the edge), and the ink is cut out tight; offsets are from the pixel containing the origin,
+/// y down, as for masks. Text anti-aliasing is grayscale, and neither the outlines of a
+/// layer nor a bitmap is moved onto whole pixels.
 /// </para>
 /// <para>
 /// <b>Colour.</b> Direct2D blends in sRGB-encoded premultiplied BGRA; the bytes are reordered to RGBA. The text colour
@@ -77,6 +78,7 @@ internal sealed unsafe class ColorGlyphRasterizer : IDisposable
     private const byte RouteUnknown = 0, RouteRenderTarget = 1, RouteDeviceContext4 = 4, RouteDeviceContext7 = 7;
 
     private readonly DWriteFactory* _factory;
+    private readonly GlyphRendering _rendering;
     private readonly bool _factory8;
     private readonly bool _withoutDeviceContext7;
     private ID2D1Factory1* _d2d;
@@ -92,10 +94,12 @@ internal sealed unsafe class ColorGlyphRasterizer : IDisposable
 
     /// <param name="factory">The DirectWrite factory (borrowed).</param>
     /// <param name="factory8">Whether <paramref name="factory"/> is an <c>IDWriteFactory8</c>.</param>
+    /// <param name="rendering">The rendering decisions.</param>
     /// <param name="withoutDeviceContext7">Draws as where the system has no <c>ID2D1DeviceContext7</c>, for tests.</param>
-    public ColorGlyphRasterizer(DWriteFactory* factory, bool factory8, bool withoutDeviceContext7 = false)
+    public ColorGlyphRasterizer(DWriteFactory* factory, bool factory8, GlyphRendering rendering, bool withoutDeviceContext7 = false)
     {
         _factory = factory;
+        _rendering = rendering;
         _factory8 = factory8;
         _withoutDeviceContext7 = withoutDeviceContext7;
     }
@@ -153,8 +157,9 @@ internal sealed unsafe class ColorGlyphRasterizer : IDisposable
     /// <param name="glyph">The glyph index.</param>
     /// <param name="emSize">The em size in device pixels.</param>
     /// <param name="subpixelX">The origin's offset within its pixel, in [0, 1).</param>
+    /// <param name="subpixelY">The origin's offset within its pixel, in [0, 1).</param>
     /// <param name="foreground">The text colour.</param>
-    public ColorGlyphBitmap Rasterize(IDWriteFontFace5* face, int faceId, ushort glyph, float emSize, float subpixelX, Color foreground)
+    public ColorGlyphBitmap Rasterize(IDWriteFontFace5* face, int faceId, ushort glyph, float emSize, float subpixelX, float subpixelY, Color foreground)
     {
         float advance = 0;
         var run = new DWRITE_GLYPH_RUN
@@ -185,14 +190,14 @@ internal sealed unsafe class ColorGlyphRasterizer : IDisposable
                 _brush->SetColor(&color);
                 var clip = new D2D_RECT_F { Right = width, Bottom = height };
                 var clear = default(D2D1_COLOR_F);
-                var origin = new D2D1_POINT_2F { X = left + subpixelX, Y = top };
+                var origin = new D2D1_POINT_2F { X = left + subpixelX, Y = top + subpixelY };
                 _target->BeginDraw();
                 _target->PushAxisAlignedClip(&clip, DW.D2D1_ANTIALIAS_MODE_ALIASED);
                 _target->Clear(&clear);
                 if (paintTree)
                     ((ID2D1DeviceContext7*)_target)->DrawPaintGlyphRun(origin, &run, _brush, 0, GlyphRendering.MeasuringMode);
                 else if (_route == RouteDeviceContext7)
-                    ((ID2D1DeviceContext7*)_target)->DrawGlyphRunWithColorSupport(origin, &run, null, _brush, null, 0, GlyphRendering.MeasuringMode, DW.D2D1_COLOR_BITMAP_GLYPH_SNAP_OPTION_DEFAULT);
+                    ((ID2D1DeviceContext7*)_target)->DrawGlyphRunWithColorSupport(origin, &run, null, _brush, null, 0, GlyphRendering.MeasuringMode, DW.D2D1_COLOR_BITMAP_GLYPH_SNAP_OPTION_DISABLE);
                 else
                     DrawLayers(origin, &run, color);
                 _target->PopAxisAlignedClip();
@@ -348,7 +353,7 @@ internal sealed unsafe class ColorGlyphRasterizer : IDisposable
                 if (format is DW.DWRITE_GLYPH_IMAGE_FORMATS_PNG or DW.DWRITE_GLYPH_IMAGE_FORMATS_JPEG or DW.DWRITE_GLYPH_IMAGE_FORMATS_TIFF or DW.DWRITE_GLYPH_IMAGE_FORMATS_PREMULTIPLIED_B8G8R8A8)
                 {
                     if (context4 != null)
-                        context4->DrawColorBitmapGlyphRun(format, at, &layer->GlyphRun, layer->MeasuringMode, DW.D2D1_COLOR_BITMAP_GLYPH_SNAP_OPTION_DEFAULT);
+                        context4->DrawColorBitmapGlyphRun(format, at, &layer->GlyphRun, layer->MeasuringMode, DW.D2D1_COLOR_BITMAP_GLYPH_SNAP_OPTION_DISABLE);
                 }
                 else if (format == DW.DWRITE_GLYPH_IMAGE_FORMATS_SVG)
                 {
@@ -445,6 +450,14 @@ internal sealed unsafe class ColorGlyphRasterizer : IDisposable
         _target = Narrow(target);
         Com.Release(target);
         _target->SetTextAntialiasMode(DW.D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+        void* parameters;
+        Com.Check(
+            _factory->CreateCustomRenderingParams(
+                _rendering.Gamma, _rendering.GrayscaleEnhancedContrast, _rendering.GrayscaleEnhancedContrast, 0, DW.DWRITE_PIXEL_GEOMETRY_FLAT,
+                DW.DWRITE_RENDERING_MODE_DEFAULT, GlyphRendering.GridFitMode, &parameters),
+            "IDWriteFactory2::CreateCustomRenderingParams");
+        _target->SetTextRenderingParams(parameters);
+        Com.Release(parameters);
         var black = new D2D1_COLOR_F { A = 1 };
         ID2D1SolidColorBrush* brush;
         Com.Check(_target->CreateSolidColorBrush(&black, null, &brush), "ID2D1RenderTarget::CreateSolidColorBrush");

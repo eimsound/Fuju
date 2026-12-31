@@ -28,13 +28,14 @@ internal sealed unsafe class ColorGlyphQueue(ColorGlyphRasterizer rasterizer) : 
         public ushort Glyph;
         public float EmSize;
         public float SubpixelX;
+        public float SubpixelY;
         public Color Foreground;
     }
 
     /// <summary>Rasterises a glyph after those asked for before; see <see cref="ColorGlyphRasterizer.Rasterize"/>. The task is cancelled if the queue is disposed first.</summary>
-    public Task<ColorGlyphBitmap> Rasterize(IDWriteFontFace5* face, int faceId, ushort glyph, float emSize, float subpixelX, Color foreground)
+    public Task<ColorGlyphBitmap> Rasterize(IDWriteFontFace5* face, int faceId, ushort glyph, float emSize, float subpixelX, float subpixelY, Color foreground)
     {
-        var item = new Item { Face = (nint)face, FaceId = faceId, Glyph = glyph, EmSize = emSize, SubpixelX = subpixelX, Foreground = foreground };
+        var item = new Item { Face = (nint)face, FaceId = faceId, Glyph = glyph, EmSize = emSize, SubpixelX = subpixelX, SubpixelY = subpixelY, Foreground = foreground };
         lock (_items)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
@@ -66,7 +67,7 @@ internal sealed unsafe class ColorGlyphQueue(ColorGlyphRasterizer rasterizer) : 
 
             try
             {
-                item.Completion.SetResult(rasterizer.Rasterize((IDWriteFontFace5*)item.Face, item.FaceId, item.Glyph, item.EmSize, item.SubpixelX, item.Foreground));
+                item.Completion.SetResult(rasterizer.Rasterize((IDWriteFontFace5*)item.Face, item.FaceId, item.Glyph, item.EmSize, item.SubpixelX, item.SubpixelY, item.Foreground));
             }
             catch (Exception e)
             {

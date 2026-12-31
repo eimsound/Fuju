@@ -554,20 +554,10 @@ internal sealed unsafe class ClientDecorations : WaylandListener, IDisposable
             ref readonly ShapedGlyph glyph = ref glyphs[i];
             float gx = textLeft + glyph.X * scale;
             float gy = baselineY + glyph.Y * scale;
-            int originX = (int)MathF.Floor(gx);
-            float subpixelX = gx - originX;
-            if (subpixelX >= 1f)
-            {
-                originX++;
-                subpixelX = 0f;
-            }
-            else if (subpixelX < 0f)
-            {
-                subpixelX = 0f;
-            }
-            int originY = (int)MathF.Floor(gy + 0.5f);
+            int originX = (int)MathF.Floor(gx), originY = (int)MathF.Floor(gy);
+            float subpixelX = gx - originX, subpixelY = gy - originY;
 
-            GlyphBitmap bitmap = textSystem.RasterizeGlyph(glyph.Font, glyph.Glyph, TitleFontSize, scale, subpixelX);
+            GlyphBitmap bitmap = textSystem.RasterizeGlyph(glyph.Font, glyph.Glyph, TitleFontSize, scale, subpixelX, subpixelY);
             if (!bitmap.IsColor)
             {
                 if (bitmap.Width > 0 && bitmap.Height > 0 && bitmap.Coverage.Length >= bitmap.Width * bitmap.Height)
@@ -579,7 +569,7 @@ internal sealed unsafe class ClientDecorations : WaylandListener, IDisposable
             else if (ColorGlyphsSupported)
             {
                 Color foreground = colorForeground ??= Color.Rgb((byte)(ink >> 16), (byte)(ink >> 8), (byte)ink);
-                ColorGlyphBitmap colorBitmap = textSystem.RasterizeColorGlyph(glyph.Font, glyph.Glyph, TitleFontSize, scale, subpixelX, foreground);
+                ColorGlyphBitmap colorBitmap = textSystem.RasterizeColorGlyph(glyph.Font, glyph.Glyph, TitleFontSize, scale, subpixelX, subpixelY, foreground);
                 if (colorBitmap.Width > 0 && colorBitmap.Height > 0 && colorBitmap.Pixels is { } srcPixels &&
                     srcPixels.Length >= colorBitmap.Width * colorBitmap.Height * 4)
                 {

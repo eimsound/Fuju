@@ -33,7 +33,7 @@ internal sealed partial class ScenePaintTarget
         if (mesh is null)
             return false;
         if (!mesh.Points.IsEmpty)
-            AddPath(mesh.Bounds, x, y, color, mesh.Pieces, mesh.Points);
+            AddPath(mesh.Bounds, Quantize(x), Quantize(y), color, mesh.Pieces, mesh.Points);
         return true;
     }
 

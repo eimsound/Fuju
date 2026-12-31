@@ -47,12 +47,12 @@ public sealed class WebTextSystem : ITextSystem, IDisposable
         _inner.ShapeRun(text, run, output);
 
     /// <inheritdoc/>
-    public GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX) =>
-        _inner.RasterizeGlyph(font, glyph, size, scale, subpixelX);
+    public GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY) =>
+        _inner.RasterizeGlyph(font, glyph, size, scale, subpixelX, subpixelY);
 
     /// <inheritdoc/>
-    public ColorGlyphBitmap RasterizeColorGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, Color foreground) =>
-        _inner.RasterizeColorGlyph(font, glyph, size, scale, subpixelX, foreground);
+    public ColorGlyphBitmap RasterizeColorGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY, Color foreground) =>
+        _inner.RasterizeColorGlyph(font, glyph, size, scale, subpixelX, subpixelY, foreground);
 
     /// <summary>Releases all native HarfRust font, buffer, and painter resources.</summary>
     public void Dispose() => _inner.Dispose();

@@ -41,6 +41,7 @@ internal static class Slots
     public const int IDWriteFactory_CreateTypography = 16;
     public const int IDWriteFactory_GetGdiInterop = 17;
     public const int IDWriteFactory_CreateTextLayout = 18;
+    public const int IDWriteFactory2_CreateCustomRenderingParams = 29; // overload HRESULT(FLOAT, FLOAT, FLOAT, FLOAT, DWRITE_PIXEL_GEOMETRY, DWRITE_RENDERING_MODE, DWRITE_GRID_FIT_MODE, IDWriteRenderingParams2**)
     public const int IDWriteFactory2_CreateGlyphRunAnalysis = 30; // overload HRESULT(DWRITE_GLYPH_RUN const*, DWRITE_MATRIX const*, DWRITE_RENDERING_MODE, DWRITE_MEASURING_MODE, DWRITE_GRID_FIT_MODE, DWRITE_TEXT_ANTIALIAS_MODE, FLOAT, FLOAT, IDWriteGlyphRunAnalysis**)
     public const int IDWriteFactory_RegisterFontFileLoader = 13;
     public const int IDWriteFactory_UnregisterFontFileLoader = 14;
@@ -88,7 +89,6 @@ internal static class Slots
     public const int IDWriteFontFace3_GetStyle = 39;
     public const int IDWriteFontFace3_GetFamilyNames = 40;
     public const int IDWriteFontFace3_GetInformationalStrings = 42;
-    public const int IDWriteFontFace3_GetRecommendedRenderingMode = 44; // overload HRESULT(FLOAT, FLOAT, FLOAT, DWRITE_MATRIX const*, BOOL, DWRITE_OUTLINE_THRESHOLD, DWRITE_MEASURING_MODE, IDWriteRenderingParams*, DWRITE_RENDERING_MODE1*, DWRITE_GRID_FIT_MODE*)
     public const int IDWriteFontFace5_GetFontAxisValueCount = 53;
     public const int IDWriteFontFace5_GetFontAxisValues = 54;
     public const int IDWriteFontFace5_HasVariations = 55;
@@ -142,6 +142,7 @@ internal static class Slots
     public const int ID2D1Factory_CreateWicBitmapRenderTarget = 13; // overload HRESULT(IWICBitmap*, D2D1_RENDER_TARGET_PROPERTIES const*, ID2D1RenderTarget**)
     public const int ID2D1RenderTarget_CreateSolidColorBrush = 8; // overload HRESULT(D2D1_COLOR_F const*, D2D1_BRUSH_PROPERTIES const*, ID2D1SolidColorBrush**)
     public const int ID2D1RenderTarget_SetTextAntialiasMode = 34;
+    public const int ID2D1RenderTarget_SetTextRenderingParams = 36;
     public const int ID2D1RenderTarget_PushAxisAlignedClip = 45; // overload void(D2D1_RECT_F const*, D2D1_ANTIALIAS_MODE)
     public const int ID2D1RenderTarget_PopAxisAlignedClip = 46;
     public const int ID2D1RenderTarget_Clear = 47; // overload void(D2D1_COLOR_F const*)
