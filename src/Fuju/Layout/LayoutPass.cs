@@ -52,12 +52,21 @@ public sealed class LayoutPass
     /// <summary>Whether the node being measured lays out right to left: start is on the right.</summary>
     public bool IsRightToLeft => RightToLeft;
 
+    /// <summary>
+    /// Whether a container is measuring a child again in a size that came from its children's own (a grid's Auto track, a
+    /// wrapping container's line). A node whose size is fixed only by that is no relayout boundary: a change inside it
+    /// can change the size it asks for, so it must reach the container. One that was a boundary when the child was
+    /// measured for its own size stays one.
+    /// </summary>
+    internal bool IsMeasuringAgain;
+
     /// <summary>Lays out a subtree from its root under the given constraints, as one pass.</summary>
     /// <remarks>The root inherits the direction its ancestors (or its window) had at their last layout.</remarks>
     internal void Run(Node root, in Constraints constraints)
     {
         Id = ++s_nextId;
         _top = 0;
+        IsMeasuringAgain = false;
         RightToLeft = Node.InheritedRightToLeft(root);
         root.Measure(this, constraints);
         _host?.ContentMoved();

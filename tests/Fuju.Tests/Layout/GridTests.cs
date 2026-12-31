@@ -71,11 +71,10 @@ public sealed class GridTests
     }
 
     [TestMethod]
-    public void EveryChildIsMeasuredOnce()
+    public void TracksAndSpansOfEveryKindAreSizedTogether()
     {
         GridLayout grid = null!;
         Node a = null!, b = null!, c = null!, d = null!, e = null!;
-        // The debug check throws on a second measurement; this mixes every kind of track and span.
         using var ui = Harness.Open(
             () => grid = Grid([Auto, Star, 40], [Auto, Star],
                 a = Box(10, 10),

@@ -67,7 +67,8 @@ protected override Size Arrange(LayoutChildren children, Constraints constraints
   pass throws (`Node.CheckMeasuredOnce`, `[Conditional("DEBUG")]`). Release builds, and so the published packages, do not check,
   so a container that breaks the rule fails only when Fuju itself is built in Debug. A clean child measured again
   under the same constraints and direction returns its cached size, but the call still counts as its one
-  measurement. `Grid` (`EveryChildIsMeasuredOnce`), `Wrap` and `List` are written to this rule; see each below.
+  measurement. `List` is written to this rule; `Grid` and `Wrap` measure again only the children that stretch to a size
+  their siblings decided (`ChildMeasures`, below).
 - `Place(x, y)` is relative to the content's *start* edge (see "Direction").
 - **A node reports its first line of text** (`Node.FirstLine`, a `TextLine`: the baseline and the middle of the
   letters, down from the node's top; `src/Fuju/Layout/TextLine.cs`), as of its last layout, for a parent to align by
@@ -191,11 +192,18 @@ shares the rest, `2 * Star` weighs a share, and `.AtLeast`/`.AtMost` limit a tra
 `.Span(columns, rows)`; explicit cells are placed first, the rest fill free cells row by row; rows beyond those given
 are `Auto`.
 
-To measure each child once, tracks are sized in a fixed order (`GridLayout.cs`): fixed tracks; `Auto` columns from the
+To measure most children once, tracks are sized in a fixed order (`GridLayout.cs`): fixed tracks; `Auto` columns from the
 children that span no `Star` column; `Star` columns share what is left; the remaining children outside `Star` rows
 are measured with their final widths and size the `Auto` rows; `Star` rows share the height and their children are
-measured last. A child stretches only along axes whose tracks were final when it was measured; otherwise it sits at
-the start of its cell, which is why children of `Auto` tracks keep their content size.
+measured last. A child that stretches across an `Auto` column is measured again at the column's width before the rows
+are sized, and one that stretches down an `Auto` row at the row's height last (CSS Grid's order).
+
+`ChildMeasures` (`src/Fuju/Layout/ChildMeasures.cs`, shared with `Wrap`) keeps each child's own size and its size at the
+settled width, so that a child that has not changed is not measured again to size the tracks: a steady layout measures
+nothing and allocates nothing. The second measurement gives a child a fixed size that came from its siblings, which
+must not make it, or a node inside it, a relayout boundary: a change inside would no longer reach the grid and its row
+would not grow. `LayoutPass.IsMeasuringAgain` therefore keeps only the boundaries that measuring the child for its own size
+made. Tests: `tests/Fuju.Tests/Layout/StretchedTrackTests.cs`.
 
 Vertically, the children aligned `Align.Baseline` whose cells start in a row form that row's `BaselineGroup`; a child
 spanning several rows joins the group of its first row (CSS Grid's start-most row). Their first lines are read once, when
@@ -209,9 +217,10 @@ top. Tests: `tests/Fuju.Tests/Layout/GridTests.cs`, `GridTests.EachRowAlignsItsC
 ### Wrap
 
 `WrapLayout` flows children along an axis and starts a new line when the next one does not fit
-(`src/Fuju/Layout/WrapLayout.cs`). Each child is measured once, with at most the main-axis maximum; a child too long
-for any line gets a line of its own; an unbounded axis gives one line. `Stretch` acts as `Start`, because a line's
-thickness is known only after its children are measured, and grow factors are ignored. In a horizontal flow, the
+(`src/Fuju/Layout/WrapLayout.cs`). Each child is measured with at most the main-axis maximum; a child too long
+for any line gets a line of its own; an unbounded axis gives one line. As CSS's `flex-wrap`, a line's growing children
+then share what it has left on top of their own sizes, and those that `Stretch` are measured again as thick as the
+line, both through `ChildMeasures`; lines are not stretched to a thicker container. In a horizontal flow, the
 children of a line aligned `Align.Baseline` form a `BaselineGroup` once the line's children are known; the line is at
 least as thick as the group, which is centred in a thicker line as in a row. Tests: `WrapTests.cs`,
 `WrapTests.EachLineAlignsItsChildrenByBaselineAndCentresTheGroupInATallerLine`.

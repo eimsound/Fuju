@@ -300,10 +300,13 @@ public static Node Settings() =>
 ```
 <!-- endsnippet -->
 
-Columns count from the start edge, so the first column is on the right in right-to-left layout. A child is
-stretched only along an axis whose tracks were already sized when it was measured: in practice children stretch
-across `Star` and fixed tracks and keep their own size in `Auto` tracks, which they size. The order in which a grid
-resolves its tracks is described on `GridLayout` (`src/Fuju/Layout/GridLayout.cs`).
+Columns count from the start edge, so the first column is on the right in right-to-left layout.
+
+A stretched child fills its cell on both axes, as in CSS Grid and WinUI. The children's own sizes decide how large an
+`Auto` track is; the smaller ones are then stretched to it, so cards in one row are equally tall. A child with a
+`.Width(...)`, `.Height(...)` or `.AspectRatio(...)` of its own keeps its size in an `Auto` track, and
+`.AlignSelf(Align.Start)` lets any child keep its own. The order in which a grid resolves its tracks is described on
+`GridLayout` (`src/Fuju/Layout/GridLayout.cs`).
 
 Vertically, `Align.Baseline` lines up each row's children by their first line of text, as a
 [row](#aligning-by-the-first-line-of-text) does: a form whose labels and fields have different font sizes has each
@@ -346,8 +349,17 @@ public static Node Tags(string[] tags) =>
 <!-- endsnippet -->
 
 A wrapping container needs a bounded width to wrap at; with an unbounded one everything stays on one line.
-`Align.Stretch` acts as `Start` across a line, because a line's height is known only after its children are
-measured. Grow factors are not used. In a horizontal flow, `Align.Baseline` aligns the children of each line as a
+
+Within a line, growing and stretching follow CSS's `flex-wrap`:
+
+- **`.Grow(factor)`** gives a child a share of the space its line has left, on top of the child's own size (in a `Row`
+  the share is the whole size). The children's own sizes decide where lines break, a `.MaxWidth(...)` limits the
+  growth, and the last line grows too. A growing child makes the container fill its width.
+- **`.AlignItems(Align.Stretch)`**, or `.AlignSelf(Align.Stretch)` on a child, makes children as tall as their line,
+  unless they have a height or an aspect ratio of their own. Lines themselves are not stretched: they follow each
+  other from the top.
+
+In a horizontal flow, `Align.Baseline` aligns the children of each line as a
 [row](#aligning-by-the-first-line-of-text) does: the line is at least as tall as the group, and a line made taller by
 another child centres it.
 
@@ -730,7 +742,8 @@ The rules:
   Fuju throws an `InvalidOperationException` when a child is measured twice. The Fuju packages an application
   references are Release builds, which do not check, so in an application nothing reports the mistake. If a child's size
   depends on another's, measure the one that decides first, as `Row` measures its fixed children before it shares
-  the rest between the growing ones.
+  the rest between the growing ones. (`Grid` and `Wrap` measure a child again only where it stretches to a size its
+  siblings decided.)
 - **The constraints are for the content**: the container's padding has already been taken off, and positions are
   relative to the content's top start corner. The size you return is clamped to the constraints afterwards.
 - **Results are whole device pixels without your help**: `Measure` rounds the constraints you pass to the nearest device

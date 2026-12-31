@@ -144,6 +144,17 @@ public readonly ref struct LayoutChild
     /// </summary>
     public Size Measure(Constraints constraints) => Node.Measure(_pass, constraints);
 
+    /// <summary>Measures the child once more, in a size its container took from its children's own sizes.</summary>
+    internal Size MeasureAgain(in Constraints constraints)
+    {
+        _pass.AllowRemeasure();
+        bool before = _pass.IsMeasuringAgain;
+        _pass.IsMeasuringAgain = true;
+        Size size = Node.Measure(_pass, constraints);
+        _pass.IsMeasuringAgain = before;
+        return size;
+    }
+
     /// <summary>
     /// Places the child's start-top corner relative to the content's start-top corner: <paramref name="x"/>
     /// is the distance from the start edge (see <see cref="Layout"/> on direction). The position is rounded to the

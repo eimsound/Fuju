@@ -408,6 +408,9 @@ public abstract partial class Node : Observable
 
     internal bool NeedsLayout => (_flags & NodeFlags.NeedsLayout) != 0;
 
+    /// <summary>Whether the node has been laid out and has not changed since.</summary>
+    internal bool HasCurrentLayout => (_flags & (NodeFlags.NeedsLayout | NodeFlags.HasLayout)) == NodeFlags.HasLayout;
+
     internal Constraints LastConstraints => _constraints;
 
     internal Interaction? InteractionState => _extras?.Interaction;
@@ -834,8 +837,10 @@ public abstract partial class Node : Observable
         _size = size;
         _host?.ActiveSemantics?.OnMeasured(this);
 
+        // A size its container took from its content does not make a node a boundary (LayoutPass.IsMeasuringAgain).
+        bool boundary = own.IsTight && !IsFragment && (!pass.IsMeasuringAgain || (_flags & NodeFlags.LayoutBoundary) != 0);
         _flags = (_flags & ~(NodeFlags.NeedsLayout | NodeFlags.LayoutBoundary)) | NodeFlags.HasLayout;
-        if (own.IsTight && !IsFragment)
+        if (boundary)
             _flags |= NodeFlags.LayoutBoundary;
         return size;
     }

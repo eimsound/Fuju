@@ -13,8 +13,8 @@ namespace Fuju;
 /// declared are added as needed and are <see cref="GridTrack.Auto"/>.
 /// </para>
 /// <para>
-/// <b>Track sizing.</b> Each child is measured once, so the tracks are resolved in an order that lets
-/// as many children as possible be measured after the size of their cell is known:
+/// <b>Track sizing.</b> The tracks are resolved in an order that lets as many children as possible be measured after
+/// the size of their cell is known:
 /// </para>
 /// <list type="number">
 /// <item>Fixed tracks take their size, clamped to their limits; other tracks start at their minimum.</item>
@@ -41,10 +41,12 @@ namespace Fuju;
 /// </item>
 /// </list>
 /// <para>
-/// A child is stretched (<see cref="Align.Stretch"/>, the default) only along an axis whose tracks were
-/// final when it was measured; otherwise it keeps its own size there and sits at the start of the cell.
-/// In practice children stretch across Fixed and Star tracks and keep their content size in Auto tracks,
-/// which they size. Alignment is the child's own (<c>.AlignSelf</c>) else the grid's (<c>.AlignItems</c>).
+/// A child is stretched (<see cref="Align.Stretch"/>, the default) to its cell on both axes, as in CSS Grid and WinUI. An
+/// Auto track is sized by its children's own sizes first; a child that stretches and is not as large as the track is
+/// then measured again in it: across Auto columns once they are settled, so that the rows are as tall as the children
+/// are at their final widths, and down Auto rows last. A child with a size of its own on an axis, or with an aspect
+/// ratio, keeps its size in an Auto track and sits at the start of the cell. Only a layout in which a child or its cell
+/// changed measures it again. Alignment is the child's own (<c>.AlignSelf</c>) else the grid's (<c>.AlignItems</c>).
 /// </para>
 /// <para>
 /// <b>Baseline.</b> Vertically, the children aligned by <see cref="Align.Baseline"/> whose cells start in the same row
@@ -76,6 +78,7 @@ public sealed class GridLayout : Layout
     private const byte Measured = 1 << 4;
     private const byte AlignsBaseline = 1 << 5;
     private const byte Grouped = 1 << 6;
+    private const byte AutoWidth = 1 << 7; // Measured before its columns were settled.
 
     private GridTrack[] _columns;
     private GridTrack[] _rows;
@@ -99,6 +102,8 @@ public sealed class GridLayout : Layout
     private int[] _columnSpan = [];
     private int[] _rowSpan = [];
     private byte[] _state = [];
+    private bool[] _autoHeight = []; // Per child: measured before its rows were settled.
+    private readonly ChildMeasures _measures = new();
     private bool[] _occupied = [];
     private float[] _weights = [];
     private float[] _mins = [];
@@ -215,6 +220,7 @@ public sealed class GridLayout : Layout
         EnsureChildScratch(count);
         for (int i = 0; i < count; i++)
             _currentChildren[i] = children[i].Node;
+        _measures.Begin(children);
         try
         {
             return ArrangeTracks(children, constraints, columns);
@@ -274,10 +280,13 @@ public sealed class GridLayout : Layout
             }
         }
 
-        // Every column is final now. Children outside Star rows are measured with their cell width.
+        // Every column is final now. The children that stretch across one they sized take its width, and with it the height
+        // the rows are sized by. Children outside Star rows are measured with their cell width.
         for (int i = 0; i < count; i++)
         {
-            if ((_state[i] & (SpansStarRow | Measured)) == 0)
+            if ((_state[i] & AutoWidth) != 0)
+                StretchAcross(children[i], i);
+            else if ((_state[i] & (SpansStarRow | Measured)) == 0)
                 MeasureChild(children[i], i, constraints, columnsFinal: true, rowsFinal: RowsFixed(i));
         }
 
@@ -319,11 +328,12 @@ public sealed class GridLayout : Layout
         {
             LayoutChild child = children[i];
             Node node = child.Node;
+            FitDown(child, i);
             float x = Offset(columnSizes, _cgap, _cellColumn[i]);
             float y = Offset(rowSizes, _rgap, _cellRow[i]);
             float cellWidth = Span(columnSizes, _cgap, _cellColumn[i], _columnSpan[i]);
             float cellHeight = Span(rowSizes, _rgap, _cellRow[i], _rowSpan[i]);
-            Size size = child.Size;
+            Size size = _measures.SizeOf(i);
             float top = (_state[i] & AlignsBaseline) != 0
                 ? _groupTops[_cellRow[i]] + _groups[_cellRow[i]].TopOf(_lines[i], size.Height)
                 : LinearLayout.AlignOffset(node.VerticalSelfAlignment ?? _alignY, cellHeight, size.Height);
@@ -501,6 +511,7 @@ public sealed class GridLayout : Layout
             }
 
             _state[i] = state;
+            _autoHeight[i] = false;
         }
 
         return baselines;
@@ -517,8 +528,9 @@ public sealed class GridLayout : Layout
             if ((_state[i] & (AlignsBaseline | Measured | Grouped)) != (AlignsBaseline | Measured))
                 continue;
             LayoutChild child = children[i];
+            _measures.Settle(child, i); // The line is read from its layout.
             TextLine line = _lines[i] = LinearLayout.LineOf(child.Node, child.Node.VerticalSelfAlignment ?? _alignY);
-            _groups[_cellRow[i]].Add(line, child.Size.Height);
+            _groups[_cellRow[i]].Add(line, _measures.SizeOf(i).Height);
             _state[i] |= Grouped;
         }
     }
@@ -536,7 +548,7 @@ public sealed class GridLayout : Layout
             if ((_state[i] & AlignsBaseline) == 0 || _rowSpan[i] != 1)
                 continue;
             int r = _cellRow[i];
-            float bottom = _groups[r].TopOf(_lines[i], ChildNode(i).Size.Height) + ChildNode(i).Size.Height;
+            float bottom = _groups[r].TopOf(_lines[i], _measures.SizeOf(i).Height) + _measures.SizeOf(i).Height;
             _groupBottoms[r] = float.IsNaN(_groupBottoms[r]) ? bottom : MathF.Max(_groupBottoms[r], bottom);
         }
 
@@ -548,7 +560,7 @@ public sealed class GridLayout : Layout
             if ((_state[i] & AlignsBaseline) == 0 || _rowSpan[i] == 1)
                 continue;
             int r = _cellRow[i];
-            float height = ChildNode(i).Size.Height;
+            float height = _measures.SizeOf(i).Height;
             float room = Span(_rowSizes, _rgap, r, _rowSpan[i]) - _groups[r].TopOf(_lines[i], height) - height;
             _groupTops[r] = MathF.Max(0, MathF.Min(_groupTops[r], room));
         }
@@ -568,7 +580,7 @@ public sealed class GridLayout : Layout
     }
 
     /// <summary>
-    /// Measures a child once. Along an axis whose tracks are final it gets its cell's size, forced when it
+    /// Measures a child. Along an axis whose tracks are final it gets its cell's size, forced when it
     /// stretches; along the others it gets at most what the tracks could become and the grid allows.
     /// </summary>
     private void MeasureChild(LayoutChild child, int i, in Constraints constraints, bool columnsFinal, bool rowsFinal)
@@ -584,6 +596,7 @@ public sealed class GridLayout : Layout
         }
         else
         {
+            _state[i] |= AutoWidth;
             maxW = MathF.Min(constraints.MaxWidth, PotentialSpan(_columns, _columnSizes, _cgap, _cellColumn[i], _columnSpan[i]));
         }
 
@@ -597,11 +610,41 @@ public sealed class GridLayout : Layout
         }
         else
         {
+            _autoHeight[i] = true;
             maxH = MathF.Min(constraints.MaxHeight, PotentialSpan(_rows, _rowSizes, _rgap, _cellRow[i], _rowSpan[i]));
         }
 
-        child.Measure(new Constraints(minW, maxW, minH, maxH));
+        _measures.Measure(child, i, new Constraints(minW, maxW, minH, maxH));
         _state[i] |= Measured;
+    }
+
+    /// <summary>Gives a child measured before its columns were settled their width, if it stretches.</summary>
+    private void StretchAcross(LayoutChild child, int i)
+    {
+        if ((child.Node.HorizontalSelfAlignment ?? _alignX) != Align.Stretch)
+            return;
+        float width = Span(_columnSizes, _cgap, _cellColumn[i], _columnSpan[i]);
+        if (!_measures.Stretches(i, horizontal: true, width))
+            return;
+        Constraints before = _measures.ConstraintsOf(i);
+        _measures.Resize(child, i, new Constraints(width, width, before.MinHeight, before.MaxHeight));
+    }
+
+    /// <summary>Gives a child measured before its rows were settled their height, if it stretches, and ends its layout.</summary>
+    private void FitDown(LayoutChild child, int i)
+    {
+        if (_autoHeight[i] && (child.Node.VerticalSelfAlignment ?? _alignY) == Align.Stretch)
+        {
+            float height = Span(_rowSizes, _rgap, _cellRow[i], _rowSpan[i]);
+            if (_measures.Stretches(i, horizontal: false, height))
+            {
+                Constraints before = _measures.ConstraintsOf(i);
+                _measures.Fit(child, i, new Constraints(before.MinWidth, before.MaxWidth, height, height));
+                return;
+            }
+        }
+
+        _measures.Settle(child, i);
     }
 
     /// <summary>The largest a span could become: fixed tracks as they are, others up to their maximum.</summary>
@@ -643,10 +686,10 @@ public sealed class GridLayout : Layout
                 largest = Math.Max(largest, spans[i]);
                 if (spans[i] != span)
                     continue;
-                Node node = ChildNode(i);
-                float needed = horizontal ? node.Size.Width : node.Size.Height;
+                Size own = _measures.SizeOf(i);
+                float needed = horizontal ? own.Width : own.Height;
                 if (!horizontal && (state & Grouped) != 0)
-                    needed += _groups[starts[i]].TopOf(_lines[i], node.Size.Height); // Its place in the row's group.
+                    needed += _groups[starts[i]].TopOf(_lines[i], own.Height); // Its place in the row's group.
                 Spread(tracks, sizes, starts[i], span, needed - Span(sizes, gap, starts[i], span), _grid);
             }
 
@@ -743,10 +786,10 @@ public sealed class GridLayout : Layout
                     other += sizes[t];
             }
 
-            Node node = ChildNode(i);
-            float needed = (horizontal ? node.Size.Width : node.Size.Height) - other;
+            Size own = _measures.SizeOf(i);
+            float needed = (horizontal ? own.Width : own.Height) - other;
             if (!horizontal && (_state[i] & Grouped) != 0)
-                needed += _groups[starts[i]].TopOf(_lines[i], node.Size.Height);
+                needed += _groups[starts[i]].TopOf(_lines[i], own.Height);
             perWeight = MathF.Max(perWeight, needed / weight);
         }
 
@@ -803,6 +846,7 @@ public sealed class GridLayout : Layout
         _columnSpan = new int[size];
         _rowSpan = new int[size];
         _state = new byte[size];
+        _autoHeight = new bool[size];
         _currentChildren = new Node[size];
     }
 
