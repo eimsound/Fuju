@@ -341,7 +341,8 @@ internal sealed class PathMesh
 
     /// <summary>Whether the mesh was made for a scale, mirroring and stroke of a half width in device pixels.</summary>
     public bool Matches(float scale, bool mirrored, in StrokeStyle stroke, float halfWidth) =>
-        Scale == scale && Mirrored == mirrored && Stroke.Equals(stroke) && HalfWidth == halfWidth;
+        Scale == scale && Mirrored == mirrored && HalfWidth == halfWidth &&
+        (stroke.Width > 0 ? Stroke.Equals(stroke) : !(Stroke.Width > 0)); // Fills are alike whatever else their strokes say.
 
     /// <summary>
     /// Places the triangles of a stroke kept with its anchors (<see cref="Set"/>) at another scale and half width in device
