@@ -249,6 +249,21 @@ public sealed class ControlSemanticsTests
     }
 
     [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void ATabViewsNameNamesItsListOfTabs(bool keyed)
+    {
+        var name = new Signal<string>("Open files");
+        using var ui = Fuju.Testing.UITest.Mount(() => Column(keyed
+            ? TabView(() => new[] { "One", "Two" }, static s => s, static s => TabViewItem(s, () => Text(s)), () => "Two", static _ => { }).AccessibleName(() => name.Value)
+            : TabView(() => 0, static _ => { }, TabViewItem("One", () => Text("One"))).AccessibleName(() => name.Value)), new Size(500, 200));
+        _ = ui.FindAccessible(SemanticRole.TabList, "Open files");
+        name.Value = "Files";
+        ui.RunUntilIdle();
+        _ = ui.FindAccessible(SemanticRole.TabList, "Files");
+    }
+
+    [TestMethod]
     public void APagersPagesAreRadioButtonsCheckedForTheCurrentPage()
     {
         var page = new Signal<int>(2);

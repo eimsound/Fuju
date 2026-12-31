@@ -870,9 +870,11 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
         node.SemanticsDataOrNull?.Apply(builder);
         if (properties.Name is null && properties.First(SemanticRelation.LabelledBy) is null)
             properties.Name = builder.FallbackName;
-        if (properties.Name is null && properties.First(SemanticRelation.LabelledBy) is null && interaction?.Semantics is Node owner && owner != node &&
-            owner.IsAncestorOrSelf(node) && owner.SemanticsDataOrNull is { } ownerData && IsTextField(properties.Role))
+        if (properties.Name is null && properties.First(SemanticRelation.LabelledBy) is null &&
+            (IsTextField(properties.Role) ? interaction?.Semantics as Node : properties.Role == SemanticRole.TabList ? node.StandsInFor : null) is { } owner &&
+            owner != node && owner.IsAncestorOrSelf(node) && owner.SemanticsDataOrNull is { } ownerData)
         {
+            // A tab view's tab list, which stands for it, is named as the tab view is.
             // A text field that is part of a control (a number box's, whose behaviour the control is) and has no name of
             // its own is named as the control is: the field takes the focus and the typing, and the name or label the
             // application gave went on the control's node.
