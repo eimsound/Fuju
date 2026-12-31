@@ -94,12 +94,14 @@ public static class GridViewStyles
     public static readonly ColorToken SelectionBadgeDisabledForeground =
         CustomTokens.DefineAlias(ThemeColors.OnAccentDisabled, HighContrastRole.GrayText);
 
-    /// <summary>The shared style of an unselected grid tile: subtle hover/pressed fills, radius 4, and focus visual.</summary>
+    /// <summary>
+    /// The shared style of an unselected grid tile: subtle hover/pressed fills, radius 4, and focus visual. The fills change at
+    /// once, as those of WinUI's <c>GridViewItem</c>, which has no background transition, and of a list's rows do.
+    /// </summary>
     public static Style Tile => s_tile ??= Freeze(new Style()
         .Background(TileBackground.Rest)
         .CornerRadius(ThemeMetrics.CornerRadius)
         .Cursor(CursorShape.Arrow)
-        .Transition(StyleProperties.Background, ThemeMotion.StateChange)
         .Hover(static s => s.Background(TileBackground.Hover))
         .Pressed(static s => s.Background(TileBackground.Pressed))
         .Disabled(static s => s.Background(TileBackground.Disabled))
@@ -112,7 +114,6 @@ public static class GridViewStyles
         .BackgroundInsideBorder(true)
         .CornerRadius(ThemeMetrics.CornerRadius)
         .Cursor(CursorShape.Arrow)
-        .Transition(StyleProperties.Background, ThemeMotion.StateChange)
         .Hover(static s => s.Background(TileSelectedBackground.Hover).BorderColor(SelectionBorder.Hover))
         .Pressed(static s => s.Background(TileSelectedBackground.Pressed).BorderColor(SelectionBorder.Pressed))
         .Disabled(static s => s.Background(TileSelectedBackground.Disabled).BorderColor(SelectionBorder.Disabled))

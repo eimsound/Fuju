@@ -476,6 +476,22 @@ public sealed class GridViewOptionTests
     }
 
     [TestMethod]
+    public void ATilesFillChangesAtOnceUnderThePointer()
+    {
+        List<Photo> photos = Photos(6);
+        var (ui, _) = Open(() => photos);
+        using (ui)
+        {
+            Node tile = Tile(ui, "P1");
+            Point center = UITest.CenterOf(tile);
+            ui.Window.Move(center.X, center.Y);
+            Tick(ui);
+            Color fill = ui.Host.Theme.Get(GridViewStyles.TileBackground.Hover);
+            Assert.IsTrue(ui.Scene.Quads.ToArray().Any(q => q.Background == fill && q.Bounds.Width == 100), "as a list's row does");
+        }
+    }
+
+    [TestMethod]
     public void TilesThatCanBeDraggedAreClickedAndTakeTheSelectionAlong()
     {
         List<Photo> photos = Photos(6);
