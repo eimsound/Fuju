@@ -1,3 +1,6 @@
+using Fuju.Input;
+using Fuju.Platform;
+
 namespace Fuju;
 
 public static partial class Modifiers
@@ -55,8 +58,36 @@ public static partial class Modifiers
     {
         ArgumentNullException.ThrowIfNull(list);
         ArgumentNullException.ThrowIfNull(reorder);
-        list.Reorder ??= new TreeReorderController<T, TKey>(list, list, static () => Theming.AppTheme.Design.Lists) { Selection = list.ItemSelection };
+        list.Reorder ??= new TreeReorderController<T, TKey>(list, list, static () => Theming.AppTheme.Design.Lists);
         list.Reorder.UpdateHandlers(reorder, canDrag, canDrop);
+        return list;
+    }
+
+    /// <summary>
+    /// Lets the items of a hierarchy list be dragged out of it, to another control, window or application: every selected
+    /// one when the item under the pointer is one of several selected, else that item alone (WinUI's
+    /// <c>TreeView.DragItemsStarting</c>).
+    /// </summary>
+    /// <param name="list">The list. A row that starts a drag of its own keeps it, and the row of children loading starts none.</param>
+    /// <param name="content">
+    /// What a drag of these items offers, or <see langword="null"/> not to drag them out: called when the drag starts, with
+    /// the selected items that have a row, in the order of the rows; one under a collapsed item is not among them, and an
+    /// item and one under it both are if both are selected. The row under the pointer is the picture dragged, unless the
+    /// content has another.
+    /// </param>
+    /// <param name="ended">
+    /// Called when the drag ends, with the items and what the drop did: after <see cref="DragEffects.Move"/> the application
+    /// removes them. With <c>.OnReorder(...)</c> the same drag also puts the items elsewhere in the hierarchy, if its content
+    /// allows a move; that ends as a drag that nothing took, since the items are still there.
+    /// </param>
+    public static HierarchyListNode<T, TKey> DragItems<T, TKey>(this HierarchyListNode<T, TKey> list, Func<IReadOnlyList<T>, DragContent?> content,
+        Action<IReadOnlyList<T>, DragResult>? ended = null)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(list);
+        ArgumentNullException.ThrowIfNull(content);
+        list.Drag.Content = content;
+        list.Drag.Ended = ended;
         return list;
     }
 }

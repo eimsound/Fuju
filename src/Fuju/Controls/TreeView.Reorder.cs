@@ -207,7 +207,6 @@ internal sealed class TreeReorderController<T, TKey> : IAnimator
     private readonly DragScroller _scroller;
     private readonly TreeDragPayload _payload;
     private readonly TreeViewReorderEventArgs<T> _hoverArgs = new();
-    private readonly Action<DragResult> _dragEndedDelegate;
 
     private Action<TreeViewReorderEventArgs<T>> _reorder = null!;
     private Func<T, bool>? _canDrag;
@@ -228,7 +227,6 @@ internal sealed class TreeReorderController<T, TKey> : IAnimator
         _indicator = new TreeDropIndicator(presenter);
         _scroller = new DragScroller(list);
         _payload = new TreeDragPayload(this);
-        _dragEndedDelegate = OnDragEnded;
 
         _list.SetOverlay(_indicator);
         _list
@@ -238,18 +236,9 @@ internal sealed class TreeReorderController<T, TKey> : IAnimator
             .OnDragLeave(StopHover)
             .OnDrop(OnDrop);
         _list.SetAfterMeasure(OnListMeasured);
-        _list.AddItemPrepared((row, index) =>
-        {
-            // Selection lives on Interaction.Click, so attaching DragSource to Interaction.Tracker leaves click selection
-            // intact. A drag the row's own node starts comes first.
-            T item = _list[index].Item;
-            if (!_list[index].IsPlaceholder && row.InteractionState?.Tracker is null)
-                row.DragSource(() => StartDrag(item), _dragEndedDelegate);
-        });
+        _list.Drag.Reorder = Payload;
+        _list.Drag.ReorderEnded = StopHover;
     }
-
-    /// <summary>The selection a dragged item takes with it when it is part of it.</summary>
-    public ItemSelection<TKey>? Selection { get; set; }
 
     public void UpdateHandlers(
         Action<TreeViewReorderEventArgs<T>> reorder,
@@ -261,7 +250,7 @@ internal sealed class TreeReorderController<T, TKey> : IAnimator
         _canDrop = canDrop;
     }
 
-    private DragContent? StartDrag(T item)
+    private (DataFormat, object)? Payload(T item)
     {
         if (!_control.IsEffectivelyEnabled || (_canDrag is not null && !_canDrag(item)))
             return null;
@@ -271,12 +260,8 @@ internal sealed class TreeReorderController<T, TKey> : IAnimator
             return null;
 
         _payload.Key = key;
-        var content = new DragContent { AllowedEffects = DragEffects.Move };
-        content.Add(TreeDragPayload.Format, () => _payload);
-        return content;
+        return (TreeDragPayload.Format, _payload);
     }
-
-    private void OnDragEnded(DragResult _) => StopHover();
 
     private void StopHover()
     {
@@ -410,6 +395,7 @@ internal sealed class TreeReorderController<T, TKey> : IAnimator
         var dropArgs = new TreeViewReorderEventArgs<T>();
         dropArgs.CopyFrom(_hoverArgs);
         SetItems(dropArgs);
+        _list.Drag.Reordered = true;
         _reorder(dropArgs);
     }
 
@@ -427,7 +413,7 @@ internal sealed class TreeReorderController<T, TKey> : IAnimator
     /// </summary>
     private void SetItems(TreeViewReorderEventArgs<T> args)
     {
-        if (Selection is not { AllowsMultiple: true } selection ||
+        if (_list.ItemSelection is not { AllowsMultiple: true } selection ||
             Reactive.Untracked(() => selection.Keys) is not { Count: > 1 } keys || !keys.Contains(_list.KeyOf(args.Item)))
         {
             args.SetItems([args.Item], args.TargetIndex);

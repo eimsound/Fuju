@@ -175,6 +175,27 @@ public sealed class HierarchyListNode<T, TKey> : ListNode
     /// <summary>The selection of the items, once they have one: a dragged item takes it along.</summary>
     internal ItemSelection<TKey>? ItemSelection { get; set; }
 
+    private ItemDrag<T>? _drag;
+
+    /// <summary>The drags of the items; asking for it makes the rows drag sources.</summary>
+    internal ItemDrag<T> Drag
+    {
+        get
+        {
+            if (_drag is { } existing)
+                return existing;
+            var drag = _drag = new ItemDrag<T>(this, item => Fuju.ItemDrag.Together(ItemSelection, item, _key(item), Count, KeyAt, i => _rows[i].Item, i => !_rows[i].IsPlaceholder));
+            AddItemPrepared((row, index) =>
+            {
+                T item = _rows[index].Item;
+                // A drag the row's own node starts comes first.
+                if (row.InteractionState?.Tracker is null && !_rows[index].IsPlaceholder)
+                    drag.Attach(row, () => item);
+            });
+            return drag;
+        }
+    }
+
     /// <summary>
     /// Told when loading an item's children failed, with the item and what was thrown; the item is collapsed again.
     /// Without it the application's handler of unobserved errors is told.

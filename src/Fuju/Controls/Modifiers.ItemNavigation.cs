@@ -81,8 +81,6 @@ public static partial class Modifiers
             source.Text = text;
         list.ItemsTakePresses = true;
         list.ItemSelection = navigator.Selection;
-        if (list.Reorder is { } reorder)
-            reorder.Selection = navigator.Selection;
         navigator.Attach(list, source);
         list.AddItemPrepared((node, index) =>
         {

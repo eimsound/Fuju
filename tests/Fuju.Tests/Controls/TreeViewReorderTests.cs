@@ -105,6 +105,56 @@ public sealed class TreeViewReorderTests
         return (drag, data, start);
     }
 
+    // ---- Dragging out ----
+
+    [TestMethod]
+    public void TheSelectedItemsAreDraggedOutTogetherAndStillReorder()
+    {
+        (string Items, DragEffects Effect)? ended = null;
+        TreeViewReorderEventArgs<MutableFolder>? moved = null;
+        var (ui, tree, _) = OpenMutable(t => t.Selects(SelectionMode.Multiple)
+            .DragItems(items => new DragContent { Text = () => string.Join(' ', items.Select(f => f.Name)) },
+                (items, result) => ended = (string.Join(' ', items.Select(f => f.Name)), result.Effect))
+            .OnReorder(e => moved = e));
+        using (ui)
+        {
+            ui.Window.Click(RowOf(tree, "Pictures"));
+            Finish(ui);
+            Point first = RowPoint(tree, "Documents", 0.5f);
+            foreach (PointerEventKind kind in new[] { PointerEventKind.Down, PointerEventKind.Up })
+                ui.Window.Events.OnPointer(new PointerEvent(kind, first, PointerButton.Primary) { ClickCount = 1, Modifiers = ui.Host.Input.PrimaryModifier });
+            Finish(ui);
+
+            IPlatformDragSource drag = StartRowDrag(ui, RowOf(tree, "Pictures")).Drag;
+            Assert.AreEqual("Documents Pictures", drag.Provide(DataFormat.Text));
+            ui.Window.EndDrag(DragEffects.Copy);
+            Assert.AreEqual(("Documents Pictures", DragEffects.Copy), ended);
+
+            (drag, TestDragData data, Point start) = StartRowDrag(ui, RowOf(tree, "Music"));
+            Assert.AreEqual("Music", drag.Provide(DataFormat.Text), "not one of those selected");
+            ui.Window.DragEnter(data, start, drag.AllowedEffects);
+            ui.Window.EndDrag(ui.Window.DropAt(RowPoint(tree, "Documents", 0.1f), drag.AllowedEffects));
+            Assert.AreEqual("Music", moved?.Item.Name);
+            Assert.AreEqual(("Music", DragEffects.None), ended, "it is still in the tree");
+        }
+    }
+
+    [TestMethod]
+    public void OneSelectedItemIsBoundAsItsKeyOrNull()
+    {
+        var chosen = new Signal<string?>("Music");
+        var (ui, tree, _) = OpenMutable(t => t.Selects(() => chosen.Value, k => chosen.Value = k));
+        using (ui)
+        {
+            CollectionAssert.AreEqual(new[] { "Music" }, tree.SelectedKeys.ToArray());
+            ui.Window.Click(RowOf(tree, "Pictures"));
+            Finish(ui);
+            Assert.AreEqual("Pictures", chosen.Value);
+            chosen.Value = null;
+            Assert.IsEmpty(tree.SelectedKeys);
+        }
+    }
+
     // ---- 1. Click selection decoupled from IPointerTracker ----
 
     [TestMethod]

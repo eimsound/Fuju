@@ -184,6 +184,7 @@ public sealed partial class TreeViewNode<T, TKey> : TreeViewNode
         _source = new HierarchyItemSource<T, TKey>(_list) { Navigator = _navigator };
         Interaction.Semantics = new TreeViewSemantics(this);
         _navigator.Attach(this, _source);
+        _list.ItemSelection = _navigator.Selection;
     }
 
     internal override ListNode Body => _list;

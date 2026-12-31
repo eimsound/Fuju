@@ -1,3 +1,6 @@
+using Fuju.Input;
+using Fuju.Platform;
+
 namespace Fuju;
 
 public static partial class Modifiers
@@ -20,6 +23,36 @@ public static partial class Modifiers
     {
         tree.SelectionKind = mode;
         tree.BindSelection(selected, select);
+        return tree;
+    }
+
+    /// <summary>
+    /// Selects one item at most and binds its key to the application's state, <see langword="null"/> for none
+    /// (<c>.Selects(() =&gt; Chosen, k =&gt; Chosen = k)</c>).
+    /// </summary>
+    /// <param name="tree">The control.</param>
+    /// <param name="selected">The selected item's key; tracked. A key no item has selects none.</param>
+    /// <param name="select">Stores the key of the item the user selects, or <see langword="null"/> when they deselect it.</param>
+    public static TreeViewNode<T, TKey> Selects<T, TKey>(this TreeViewNode<T, TKey> tree, Func<TKey?> selected, Action<TKey?> select)
+        where TKey : class
+    {
+        tree.SelectionKind = SelectionMode.Single;
+        tree.BindSelection(SingleSelection.OfReference(selected), SingleSelection.ToReference(select));
+        return tree;
+    }
+
+    /// <summary>
+    /// Selects one item at most and binds its key to the application's state, <see langword="null"/> for none
+    /// (<c>.Selects(() =&gt; Chosen, k =&gt; Chosen = k)</c>, with <c>Chosen</c> an <c>int?</c> for <c>int</c> keys).
+    /// </summary>
+    /// <param name="tree">The control.</param>
+    /// <param name="selected">The selected item's key; tracked. A key no item has selects none.</param>
+    /// <param name="select">Stores the key of the item the user selects, or <see langword="null"/> when they deselect it.</param>
+    public static TreeViewNode<T, TKey> Selects<T, TKey>(this TreeViewNode<T, TKey> tree, Func<TKey?> selected, Action<TKey?> select)
+        where TKey : struct
+    {
+        tree.SelectionKind = SelectionMode.Single;
+        tree.BindSelection(SingleSelection.OfValue(selected), SingleSelection.ToValue(select));
         return tree;
     }
 
@@ -70,8 +103,24 @@ public static partial class Modifiers
         where TKey : notnull
     {
         ArgumentNullException.ThrowIfNull(reorder);
-        tree.Rows.Reorder ??= new TreeReorderController<T, TKey>(tree, tree.Rows, () => tree.ItemPresenter) { Selection = tree.Navigator.Selection };
+        tree.Rows.Reorder ??= new TreeReorderController<T, TKey>(tree, tree.Rows, () => tree.ItemPresenter);
         tree.Rows.Reorder.UpdateHandlers(reorder, canDrag, canDrop);
+        return tree;
+    }
+
+    /// <summary>
+    /// Lets the items of a tree be dragged out of it, as
+    /// <see cref="DragItems{T, TKey}(HierarchyListNode{T, TKey}, Func{IReadOnlyList{T}, DragContent?}, Action{IReadOnlyList{T}, DragResult}?)"/> does those of a hierarchy list.
+    /// </summary>
+    /// <param name="tree">The tree.</param>
+    /// <param name="content">What a drag of these items offers, or <see langword="null"/> not to drag them out.</param>
+    /// <param name="ended">Called when the drag ends, with the items and what the drop did.</param>
+    public static TreeViewNode<T, TKey> DragItems<T, TKey>(this TreeViewNode<T, TKey> tree, Func<IReadOnlyList<T>, DragContent?> content,
+        Action<IReadOnlyList<T>, DragResult>? ended = null)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        tree.Rows.DragItems(content, ended);
         return tree;
     }
 
@@ -149,7 +198,7 @@ public static partial class Modifiers
     /// </param>
     /// <remarks>
     /// The menu key and <c>Shift</c>+<c>F10</c> open the current row's menu, and its tooltip opens for the keyboard as for
-    /// the pointer. A <c>.DragSource(...)</c> takes the place of the drag of <c>.OnReorder(...)</c>.
+    /// the pointer. A <c>.DragSource(...)</c> takes the place of the drag of <c>.OnReorder(...)</c> and <c>.DragItems(...)</c>.
     /// </remarks>
     public static TreeViewNode<T, TKey> ItemContainer<T, TKey>(this TreeViewNode<T, TKey> tree, Action<T, Node> configure)
         where TKey : notnull

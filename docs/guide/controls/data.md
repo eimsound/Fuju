@@ -291,9 +291,9 @@ as in WinUI. `.ItemMotion(...)` sets another motion, and `.ItemMotion(null)` has
 
 ### Dragging items out and dropping between them
 
-`.DragItems(content, ended)` lets the items of a list view, a `List`, a grid or a table be dragged to another control,
-window or application. `content` is given every item the drag takes: the selected ones, in order, when the one under the
-pointer is one of several, else that one alone. `ended` is given them again with what the drop did, so that a move can
+`.DragItems(content, ended)` lets the items of a list view, a `List`, a grid, a table, a tree or a `HierarchyList` be dragged
+to another control, window or application. `content` is given every item the drag takes: the selected ones, in order, when
+the one under the pointer is one of several, else that one alone (in a tree, those that have a row). `ended` is given them again with what the drop did, so that a move can
 take them out of your state. With `.OnReorder(...)` as well, one drag does both; a drop that only changes the order ends as
 one that nothing took.
 
