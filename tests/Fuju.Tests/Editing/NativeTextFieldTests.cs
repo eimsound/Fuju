@@ -97,15 +97,21 @@ public sealed class NativeTextFieldTests
 
         // Setter rejecting/rewriting user input pushes corrected value back.
         native.Type("ab");
+        Assert.IsFalse(native.LastReportApplied, "nothing of it is left");
         ui.Settle();
         Assert.AreEqual("987", digits.Value);
         Assert.AreEqual("987", native.Text);
 
         // LengthLimit clamping pushes truncated text back.
         native.Type("654");
+        Assert.IsTrue(native.LastReportApplied, "some of it is in the text");
         ui.Settle();
         Assert.AreEqual("9876", field.Text);
         Assert.AreEqual("9876", native.Text);
+        native.Type("3");
+        Assert.IsFalse(native.LastReportApplied, "the field is full");
+        native.ReplaceText(0, 1, "9");
+        Assert.IsTrue(native.LastReportApplied, "the text holds what was reported");
 
         // Clear button clears both document and native field.
         ui.Window.Click(UITest.CenterOf(field.Button!));
@@ -248,6 +254,7 @@ public sealed class NativeTextFieldTests
         // The application clears the field, and the user types before a frame has brought the value to it.
         draft.Value = "";
         native.Type("x");
+        Assert.IsTrue(native.LastReportApplied);
         Assert.AreEqual("x", field.Text);
         Assert.AreEqual("x", native.Text, "the field is given the text its edit made of the new value");
         Assert.AreEqual(1, native.Caret);
@@ -337,12 +344,16 @@ public sealed class NativeTextFieldTests
         native.Select(5, 5);
         native.CompositionStart();
         native.CompositionUpdate("k");
+        Assert.IsTrue(native.LastReportApplied);
+        native.Select(0, 0);
+        Assert.IsFalse(native.LastReportApplied, "no selection while it composes");
         ui.Settle();
 
         // The application clears the field while the input method composes, and the input method changes what it
         // composes before a frame: setting the text ended the composition, so the change is given up.
         draft.Value = "";
         native.CompositionUpdate("ka");
+        Assert.IsFalse(native.LastReportApplied);
         Assert.AreEqual("", field.Text);
         Assert.AreEqual("", native.Text);
         Assert.IsFalse(field.IsComposing);
@@ -577,6 +588,7 @@ public sealed class NativeTextFieldTests
         native.Focus();
         native.Select(5, 5);
         native.Type("!");
+        Assert.IsFalse(native.LastReportApplied);
         ui.Settle();
         Assert.AreEqual("fixed", field.Text);
         Assert.AreEqual("fixed", draft.Value);

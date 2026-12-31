@@ -87,14 +87,31 @@ public interface IPlatformNativeTextField : IDisposable
 /// the edit applied to it. What the field holds when the report's call returns is the answer to it; a platform whose
 /// field is across a connection sends on only that last text and selection.
 /// </para>
+/// <para>
+/// <b>The receipt.</b> Every report returns whether the core applied it or gave it up, so that a platform which keeps a
+/// copy of what was typed (a field across a connection, one that shows its own undo history) knows which reports are in
+/// the text it holds now and which are not. An application that changes what was typed (a length limit, a transformation, a binding
+/// that rewrites) still applies the report: what became of it is the text the field was given during the call. A field
+/// that needs no more than its own text ignores the result.
+/// </para>
 /// </remarks>
 public interface INativeTextFieldClient
 {
     /// <summary>Reports that the user replaced <paramref name="length"/> UTF-16 code units starting at <paramref name="start"/> with <paramref name="text"/>.</summary>
-    void OnTextReplaced(int start, int length, ReadOnlySpan<char> text);
+    /// <returns>
+    /// <see langword="true"/> when the edit is in the text, or in what the input method composes, as reported or as the
+    /// application changed it. <see langword="false"/> when it was given up and nothing of it is left: the field is
+    /// read-only or disabled, the application refused it (a binding that restores the text, a full length limit), it
+    /// changed a composition the application's text had ended, or the field is no longer the editor's.
+    /// </returns>
+    bool OnTextReplaced(int start, int length, ReadOnlySpan<char> text);
 
     /// <summary>Reports that the user moved the caret or selection, in UTF-16 code units.</summary>
-    void OnSelectionChanged(int anchor, int caret);
+    /// <returns>
+    /// Whether it is the editor's selection now; <see langword="false"/> when it was ignored: reported while the input
+    /// method composes, against text the field no longer holds, or by a field that is no longer the editor's.
+    /// </returns>
+    bool OnSelectionChanged(int anchor, int caret);
 
     /// <summary>Reports that the platform control gained or lost keyboard focus due to user action within its window.</summary>
     /// <remarks>
@@ -102,7 +119,11 @@ public interface INativeTextFieldClient
     /// reported first, through <see cref="IWindowEvents.OnFocusChanged"/>; a loss reported while the window is not
     /// focused is ignored, and the field keeps the core's focus, as a drawn field does.
     /// </remarks>
-    void OnFocusChanged(bool focused);
+    /// <returns>
+    /// Whether the editor has the core's focus as reported; <see langword="false"/> when it does not (a loss that comes with
+    /// the window's, a field that cannot take the focus or is no longer the editor's).
+    /// </returns>
+    bool OnFocusChanged(bool focused);
 
     /// <summary>Reports that the platform's input method started (<see langword="true"/>) or ended composing text in the field.</summary>
     /// <remarks>
@@ -129,7 +150,11 @@ public interface INativeTextFieldClient
     /// this: each reported change is then an edit of its own.
     /// </para>
     /// </remarks>
-    void OnCompositionChanged(bool composing);
+    /// <returns>
+    /// Whether the core treats the field as composing, or not composing, as reported; <see langword="false"/> for a
+    /// start it ignored: made against text the field no longer holds, or by a field that is no longer the editor's.
+    /// </returns>
+    bool OnCompositionChanged(bool composing);
 }
 
 /// <summary>Snapshot of styling and configuration properties for an <see cref="IPlatformNativeTextField"/>.</summary>

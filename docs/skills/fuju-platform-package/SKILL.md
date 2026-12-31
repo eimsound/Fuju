@@ -316,6 +316,9 @@ has an image decoder.
 - Report a composition's start and end (`OnCompositionChanged`), so composed text reaches the bound value as one edit
   and one undo step; a composition the core ends (`SetText`, `SetFocused(false)`) is ended in the control without
   being reported back.
+- Each report returns whether the core applied it or gave it up. A field in the same process can ignore the result,
+  since the core gives it the text it is to hold within the call; one across a connection sends the result back with
+  that text, so that the far side keeps or drops the edit it made ahead of the answer.
 - Report the window's loss of focus (`OnFocusChanged`) before the field's; give focus back when the core asks.
 - Style the control from `Update(in NativeTextFieldState)`: its font, size, line height and colours, and its OpenType
   features and letter spacing (`Features`, `LetterSpacing`, in logical pixels) where the control can set them.

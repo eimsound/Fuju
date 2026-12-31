@@ -52,6 +52,12 @@ public sealed class TestNativeTextField : IPlatformNativeTextField
     /// </summary>
     public bool CommitsCompositionOnBlur { get; set; }
 
+    /// <summary>
+    /// Whether the core applied the last report the simulated typing, selection, focus or composition made, rather than
+    /// giving it up (<see cref="INativeTextFieldClient"/>).
+    /// </summary>
+    public bool LastReportApplied { get; private set; }
+
     /// <inheritdoc/>
     public void Update(in NativeTextFieldState state)
     {
@@ -91,7 +97,7 @@ public sealed class TestNativeTextField : IPlatformNativeTextField
             _compositionStart = -1;
             _compositionLength = 0;
             if (CommitsCompositionOnBlur)
-                _client.OnCompositionChanged(false);
+                LastReportApplied = _client.OnCompositionChanged(false);
         }
     }
 
@@ -117,7 +123,7 @@ public sealed class TestNativeTextField : IPlatformNativeTextField
         int caret = s + text.Length;
         Anchor = caret;
         Caret = caret;
-        _client.OnTextReplaced(s, len, text.AsSpan());
+        LastReportApplied = _client.OnTextReplaced(s, len, text.AsSpan());
     }
 
     /// <summary>Simulates the user selecting from <paramref name="anchor"/> to <paramref name="caret"/> in UTF-16 code units.</summary>
@@ -127,7 +133,7 @@ public sealed class TestNativeTextField : IPlatformNativeTextField
         int c = Math.Clamp(caret, 0, Text.Length);
         Anchor = a;
         Caret = c;
-        _client.OnSelectionChanged(a, c);
+        LastReportApplied = _client.OnSelectionChanged(a, c);
     }
 
     /// <summary>Whether the simulated input method is composing.</summary>
@@ -141,7 +147,7 @@ public sealed class TestNativeTextField : IPlatformNativeTextField
             throw new InvalidOperationException("The input method is already composing.");
         _compositionStart = Math.Min(Anchor, Caret);
         _compositionLength = Math.Abs(Caret - Anchor);
-        _client.OnCompositionChanged(true);
+        LastReportApplied = _client.OnCompositionChanged(true);
     }
 
     /// <summary>Simulates the input method changing what it composes: the composition becomes <paramref name="text"/>, with the caret after it.</summary>
@@ -163,20 +169,20 @@ public sealed class TestNativeTextField : IPlatformNativeTextField
             throw new InvalidOperationException("The input method is not composing.");
         _compositionStart = -1;
         _compositionLength = 0;
-        _client.OnCompositionChanged(false);
+        LastReportApplied = _client.OnCompositionChanged(false);
     }
 
     /// <summary>Simulates the user focusing the native control.</summary>
     public void Focus()
     {
         IsFocused = true;
-        _client.OnFocusChanged(true);
+        LastReportApplied = _client.OnFocusChanged(true);
     }
 
     /// <summary>Simulates the user blurring the native control.</summary>
     public void Blur()
     {
         IsFocused = false;
-        _client.OnFocusChanged(false);
+        LastReportApplied = _client.OnFocusChanged(false);
     }
 }

@@ -266,14 +266,15 @@ public sealed partial class TextEditorNode
     /// and the field gets the result, and a change the input method composed is given up, as setting the text ended the
     /// composition.
     /// </summary>
-    private void OnNativeTextReplaced(int start, int length, ReadOnlySpan<char> text, string? replaced, bool wasComposing)
+    /// <returns>Whether the edit was applied, rather than given up (<see cref="INativeTextFieldClient.OnTextReplaced"/>).</returns>
+    private bool OnNativeTextReplaced(int start, int length, ReadOnlySpan<char> text, string? replaced, bool wasComposing)
     {
         if (!IsMounted || _nativeField is null)
-            return;
+            return false;
         if (replaced is not null)
         {
             if (wasComposing)
-                return;
+                return false;
             string current = _editor.Text;
             int end = MapThroughRewrite(replaced, current, Math.Clamp(start + Math.Max(0, length), 0, replaced.Length));
             start = MapThroughRewrite(replaced, current, Math.Clamp(start, 0, replaced.Length));
@@ -295,13 +296,13 @@ public sealed partial class TextEditorNode
             }
 
             PushNativeTextAndSelection();
-            return;
+            return false;
         }
 
         if (_nativeComposing)
         {
             ComposeFromNative(start, length, text);
-            return;
+            return true;
         }
 
         int beforeLength = _editor.Document.Length;
@@ -313,6 +314,8 @@ public sealed partial class TextEditorNode
         // platform that runs the pending work itself before reporting): the field gets the result.
         bool outside = clampedStart != start || clampedLength != length;
         bool hasSingleLineBreak = !_editor.IsMultiline && text.IndexOfAny('\r', '\n') >= 0;
+
+        string removed = _editor.Document.GetText(clampedStart, clampedStart + clampedLength);
 
         _fromNativeEdit = true;
         _nativeCorrected = false;
@@ -341,6 +344,11 @@ public sealed partial class TextEditorNode
             {
                 PushNativeTextAndSelection();
             }
+
+            // Given up: the text is what it was where the edit was made, though the edit was to change it.
+            return text.SequenceEqual(removed) ||
+                (changed && !(_editor.Document.Length == beforeLength &&
+                              string.Equals(_editor.Document.GetText(clampedStart, clampedStart + clampedLength), removed, StringComparison.Ordinal)));
         }
         finally
         {
@@ -557,15 +565,17 @@ public sealed partial class TextEditorNode
         Host?.ObserveComposition(started: true);
     }
 
-    private void OnNativeSelectionChanged(int anchor, int caret)
+    /// <summary>The user selected in the field; whether the editor's selection follows.</summary>
+    private bool OnNativeSelectionChanged(int anchor, int caret)
     {
         if (!IsMounted || _nativeField is null || _nativeComposing)
-            return;
+            return false;
         _fromNativeSelection = true;
         try
         {
             PrepareForInput();
             _editor.SelectFromInputMethod(anchor, caret);
+            return true;
         }
         finally
         {
@@ -612,42 +622,42 @@ public sealed partial class TextEditorNode
         /// <summary>Whether this is the client of the editor's field now: not of one disposed, by the pending work too.</summary>
         private bool IsCurrent => ReferenceEquals(owner._nativeClient, this);
 
-        public void OnTextReplaced(int start, int length, ReadOnlySpan<char> text)
+        public bool OnTextReplaced(int start, int length, ReadOnlySpan<char> text)
         {
             if (!IsCurrent || owner.Host is not { } host)
-                return;
+                return false;
             using WindowHost.HandlingScope handling = owner.EnterNativeReport(host, out string? replaced, out bool wasComposing);
             if (IsCurrent && owner.IsNativeTextInput(start, length, text, replaced, wasComposing))
                 host.ObserveText();
-            if (IsCurrent)
-                owner.OnNativeTextReplaced(start, length, text, replaced, wasComposing);
+            return IsCurrent && owner.OnNativeTextReplaced(start, length, text, replaced, wasComposing);
         }
 
-        public void OnSelectionChanged(int anchor, int caret)
+        public bool OnSelectionChanged(int anchor, int caret)
         {
             if (!IsCurrent || owner.Host is not { } host)
-                return;
+                return false;
             using WindowHost.HandlingScope handling = owner.EnterNativeReport(host, out string? replaced, out _);
-            if (IsCurrent && replaced is null)
-                owner.OnNativeSelectionChanged(anchor, caret);
+            return IsCurrent && replaced is null && owner.OnNativeSelectionChanged(anchor, caret);
         }
 
-        public void OnFocusChanged(bool focused)
+        public bool OnFocusChanged(bool focused)
         {
             if (!IsCurrent || owner.Host is not { } host)
-                return;
+                return false;
             using WindowHost.HandlingScope handling = owner.EnterNativeReport(host, out _, out _);
             if (IsCurrent)
                 owner.OnNativeFocusChanged(focused);
+            return IsCurrent && owner.IsFocused == focused;
         }
 
-        public void OnCompositionChanged(bool composing)
+        public bool OnCompositionChanged(bool composing)
         {
             if (!IsCurrent || owner.Host is not { } host)
-                return;
+                return false;
             using WindowHost.HandlingScope handling = owner.EnterNativeReport(host, out string? replaced, out _);
             if (IsCurrent && !(composing && replaced is not null))
                 owner.OnNativeCompositionChanged(composing);
+            return IsCurrent && owner._nativeComposing == composing;
         }
     }
 }
