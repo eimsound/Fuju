@@ -1205,8 +1205,9 @@ public sealed partial class Reactions : Component
   letters, as it does in Windows' own applications. Colour fonts with several palettes are drawn with their first
   (CPAL palette 0) in light and dark themes alike, which is what Core Text, DirectWrite and the Linux font stack do.
 - **Cost.** The first time an emoji is drawn at a size it is rasterised by the system and cached; that takes about
-  0.1 ms on macOS and Linux and about 4 ms on Windows, where Direct2D draws Segoe UI Emoji's COLRv1 glyphs. A page of
-  a hundred emoji not yet seen therefore takes about 0.4 s on Windows the first time. Later frames reuse the cache.
+  0.1 ms on macOS and Linux and about 4 ms on Windows, where Direct2D draws Segoe UI Emoji's COLRv1 glyphs. Windows
+  therefore draws them beside the window's frames: a single new emoji is there at once, and a page of a hundred not yet
+  seen fills in over about 0.4 s while the window stays responsive. Later frames reuse the cache.
 
 An application that shows no emoji can leave the colour glyph code out with `<FujuColorGlyphs>false</FujuColorGlyphs>`
 (see [Publishing](publishing.md#how-to-keep-an-application-small)); emoji then take their space but are blank.

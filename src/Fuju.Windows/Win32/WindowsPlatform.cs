@@ -158,7 +158,7 @@ public sealed unsafe partial class WindowsPlatform : IPlatform, IPlatformScrollB
             ObjectDisposedException.ThrowIf(_disposed, this);
             return _ownTextSystem ??= new DirectWriteTextSystem(
                 withoutFactory8: (_forcedFallbacks & SystemFallbacks.TextFactory) != 0,
-                withoutDeviceContext7: (_forcedFallbacks & SystemFallbacks.ColorGlyphDrawing) != 0);
+                withoutDeviceContext7: (_forcedFallbacks & SystemFallbacks.ColorGlyphDrawing) != 0) { DrawsColorGlyphsInBackground = true };
         }
     }
 

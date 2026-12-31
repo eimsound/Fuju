@@ -34,6 +34,13 @@ namespace Fuju.Graphics;
 /// <see cref="GlyphAtlas.ResetContents"/>) evicts every entry, and the window paints the next frame in full, since
 /// recorded sprites name slots that are empty.
 /// </para>
+/// <para>
+/// <b>Slow text systems.</b> Where the text system rasterises on another thread
+/// (<see cref="ITextSystem.RasterizeColorGlyphAsync"/>), a frame draws one new glyph at once, so that a single emoji is
+/// there in its first frame, and asks for the rest, <see cref="MaxRequests"/> at a time. A glyph that is not there yet
+/// is drawn from another size of it (<see cref="StandIn"/>) or left out; <see cref="Arrived"/> has the nodes that lack
+/// one painted again, and they ask for what is still missing. What has scrolled away by then is not asked for.
+/// </para>
 /// </remarks>
 internal sealed class ColorGlyphAtlas : IDisposable, IAtlasClient
 {
@@ -46,6 +53,10 @@ internal sealed class ColorGlyphAtlas : IDisposable, IAtlasClient
     /// <summary>Steps of the rasterisation scale under a paint-time scale, per octave.</summary>
     public const int LadderStepsPerOctave = 4;
 
+    /// <summary>How many glyphs the text system is asked for at a time.</summary>
+    /// <remarks>Ours: at the 4 ms Direct2D takes over an emoji, two frames' worth at 60 Hz, so the other thread does not run dry between frames.</remarks>
+    public const int MaxRequests = 8;
+
     private readonly IRenderer _renderer;
     private readonly ITextSystem _textSystem;
     private readonly Dictionary<GlyphKey, GlyphEntry> _entries = [];
@@ -54,6 +65,17 @@ internal sealed class ColorGlyphAtlas : IDisposable, IAtlasClient
     private AtlasAllocator _allocator;
     private long _budgetBytes = DefaultBudgetBytes;
     private uint _evictionAge = 120;
+    private Dictionary<GlyphKey, Request>? _requests;
+    private bool _drewAtOnce;
+    private volatile bool _disposed;
+
+    /// <summary>A glyph asked of the text system's other thread, the text colour it was asked in, and how many frames have begun since it was done.</summary>
+    private sealed class Request(Task<ColorGlyphBitmap> task, Color foreground)
+    {
+        public readonly Task<ColorGlyphBitmap> Task = task;
+        public readonly Color Foreground = foreground;
+        public int Unclaimed;
+    }
 
     public ColorGlyphAtlas(IRenderer renderer, ITextSystem textSystem, ScenePins? pins = null)
     {
@@ -94,8 +116,25 @@ internal sealed class ColorGlyphAtlas : IDisposable, IAtlasClient
         }
     }
 
+    /// <summary>Called on any thread when a glyph that <see cref="Get"/> did not have is done.</summary>
+    public Action? Arrived { get; init; }
+
     /// <summary>Starts a painted frame; see <see cref="GlyphAtlas.BeginFrame"/>.</summary>
-    public void BeginFrame(Scene? previous) => _allocator.BeginFrame(previous);
+    public void BeginFrame(Scene? previous)
+    {
+        _allocator.BeginFrame(previous);
+        _drewAtOnce = false;
+        if (_requests is not { Count: > 0 } requests)
+            return;
+
+        // What is done is taken up by the frame its arrival asks for, or the one after if this frame was already on its
+        // way. What no node has taken by then is no longer shown.
+        foreach ((GlyphKey key, Request request) in requests)
+        {
+            if (request.Task.IsCompleted && ++request.Unclaimed > 2)
+                requests.Remove(key);
+        }
+    }
 
     /// <summary>
     /// The scale a colour glyph drawn at device scale <paramref name="scale"/> is rasterised at: the scale itself without
@@ -117,27 +156,34 @@ internal sealed class ColorGlyphAtlas : IDisposable, IAtlasClient
     /// <param name="size">The font size, in logical pixels.</param>
     /// <param name="scale">The rasterisation scale (<see cref="RasterScale"/>).</param>
     /// <param name="foreground">The text colour; only its colour, not its alpha, can matter.</param>
+    /// <param name="defer">Whether the glyph may be left for a later frame, which <see cref="Arrived"/> then asks for.</param>
+    /// <param name="stretch">How much larger than the entry's pixels the glyph is: 1, but for a stand-in.</param>
+    /// <param name="missing">Whether the glyph was left for a later frame; the entry is then a stand-in or has zero width.</param>
     /// <returns>The entry; one with zero width for a glyph with nothing to draw or too large for any texture.</returns>
-    public GlyphEntry Get(FontId font, ushort glyph, float size, float scale, Color foreground)
+    public GlyphEntry Get(FontId font, ushort glyph, float size, float scale, Color foreground, bool defer, out float stretch, out bool missing)
     {
+        stretch = 1;
+        missing = false;
         var key = new GlyphKey(font, glyph, size, scale, 0);
         ref GlyphEntry entry = ref CollectionsMarshal.GetValueRefOrNullRef(_entries, key);
         if (System.Runtime.CompilerServices.Unsafe.IsNullRef(ref entry))
         {
-            GlyphEntry added = Add(key, foreground, out bool usesForeground);
-            if (!usesForeground)
+            if (!TryRasterize(key, foreground, defer, out ColorGlyphBitmap bitmap, out Color drawnIn))
             {
-                _entries.Add(key, added);
-                return added;
+                missing = true;
+                return StandIn(key, Pack(foreground), out stretch);
             }
 
+            if (!bitmap.UsesForeground)
+                return _entries[key] = Add(key, bitmap);
+
             // The glyph uses the text colour: the colourless key only says so, and each colour has its own entry.
-            _entries.Add(key, GlyphEntry.Color);
-            var coloured = new GlyphKey(font, glyph, size, scale, 0, Pack(foreground));
-            _entries.Add(coloured, added);
-            if (added.Slot >= 0)
-                _keyOfSlot[added.Slot] = coloured;
-            return added;
+            _entries[key] = GlyphEntry.Color;
+            var first = new GlyphKey(font, glyph, size, scale, 0, Pack(drawnIn));
+            GlyphEntry added = _entries[first] = Add(first, bitmap);
+            if (first.Color == Pack(foreground))
+                return added;
+            entry = ref CollectionsMarshal.GetValueRefOrNullRef(_entries, key);
         }
 
         if (entry.IsColor)
@@ -146,15 +192,116 @@ internal sealed class ColorGlyphAtlas : IDisposable, IAtlasClient
             entry = ref CollectionsMarshal.GetValueRefOrNullRef(_entries, coloured);
             if (System.Runtime.CompilerServices.Unsafe.IsNullRef(ref entry))
             {
-                GlyphEntry added = Add(coloured, foreground, out _);
-                _entries.Add(coloured, added);
-                return added;
+                if (!TryRasterize(coloured, foreground, defer, out ColorGlyphBitmap bitmap, out _))
+                {
+                    missing = true;
+                    return StandIn(coloured, coloured.Color, out stretch);
+                }
+
+                return _entries[coloured] = Add(coloured, bitmap);
             }
         }
 
         if (entry.Slot >= 0)
             _allocator.Touch(entry.Slot);
         return entry;
+    }
+
+    /// <summary>
+    /// A glyph's pixels: at once, or, where a frame may go without it, from the text system's other thread. False when they
+    /// are not there yet.
+    /// </summary>
+    private bool TryRasterize(in GlyphKey key, Color foreground, bool defer, out ColorGlyphBitmap bitmap, out Color drawnIn)
+    {
+        drawnIn = foreground;
+        bitmap = default;
+        if (defer && _requests is { } requests && requests.TryGetValue(key, out Request? request))
+        {
+            if (!request.Task.IsCompleted)
+                return false;
+            requests.Remove(key);
+            if (!request.Task.IsCanceled)
+            {
+                bitmap = request.Task.GetAwaiter().GetResult();
+                drawnIn = request.Foreground;
+                RasterizeCount++;
+                return true;
+            }
+        }
+
+        var opaque = new Color(foreground.R, foreground.G, foreground.B, 1);
+        if (defer)
+        {
+            int running = RunningRequests();
+            if (running >= MaxRequests)
+                return false;
+            if ((_drewAtOnce || running > 0) && _textSystem.RasterizeColorGlyphAsync(key.Font, key.Glyph, key.Size, key.Scale, 0, opaque) is { } task)
+            {
+                (_requests ??= [])[key] = new Request(task, foreground);
+                task.ContinueWith(
+                    static (_, state) =>
+                    {
+                        var atlas = (ColorGlyphAtlas)state!;
+                        if (!atlas._disposed)
+                            atlas.Arrived?.Invoke();
+                    },
+                    this,
+                    CancellationToken.None,
+                    TaskContinuationOptions.None,
+                    TaskScheduler.Default);
+                return false;
+            }
+
+            _drewAtOnce = true;
+        }
+
+        RasterizeCount++;
+        bitmap = _textSystem.RasterizeColorGlyph(key.Font, key.Glyph, key.Size, key.Scale, 0, opaque);
+        return true;
+    }
+
+    private int RunningRequests()
+    {
+        int running = 0;
+        if (_requests is { Count: > 0 } requests)
+        {
+            foreach (Request request in requests.Values)
+            {
+                if (!request.Task.IsCompleted)
+                    running++;
+            }
+        }
+
+        return running;
+    }
+
+    /// <summary>
+    /// What is drawn for a glyph that is not there yet: its pixels at the nearest other size, so that emoji neither vanish
+    /// nor blink while their size or the window's scale changes; an entry with zero width where there are none.
+    /// </summary>
+    private GlyphEntry StandIn(in GlyphKey key, uint color, out float stretch)
+    {
+        stretch = 1;
+        GlyphEntry best = default;
+        float nearest = float.PositiveInfinity;
+        float wanted = key.Size * key.Scale;
+        foreach ((GlyphKey other, GlyphEntry entry) in _entries)
+        {
+            if (other.Glyph != key.Glyph || other.Font != key.Font || entry.Slot < 0 || (other.Color != 0 && other.Color != color))
+                continue;
+            float ratio = wanted / (other.Size * other.Scale);
+            float distance = MathF.Abs(MathF.Log2(ratio));
+            if (distance >= nearest)
+                continue;
+            nearest = distance;
+            stretch = ratio;
+            best = entry;
+        }
+
+        if (best.Width == 0)
+            return new GlyphEntry(default, default, 0, 0, 0, 0, -1);
+        _allocator.Touch(best.Slot);
+        return best;
     }
 
     /// <summary>
@@ -165,6 +312,8 @@ internal sealed class ColorGlyphAtlas : IDisposable, IAtlasClient
 
     public void Dispose()
     {
+        _disposed = true;
+        _requests = null;
         _allocator.Dispose();
         _entries.Clear();
     }
@@ -178,12 +327,8 @@ internal sealed class ColorGlyphAtlas : IDisposable, IAtlasClient
             Pins = _pins,
         };
 
-    private GlyphEntry Add(in GlyphKey key, Color foreground, out bool usesForeground)
+    private GlyphEntry Add(in GlyphKey key, in ColorGlyphBitmap bitmap)
     {
-        RasterizeCount++;
-        var opaque = new Color(foreground.R, foreground.G, foreground.B, 1);
-        ColorGlyphBitmap bitmap = _textSystem.RasterizeColorGlyph(key.Font, key.Glyph, key.Size, key.Scale, 0, opaque);
-        usesForeground = bitmap.UsesForeground;
         int width = bitmap.Width;
         int height = bitmap.Height;
         if (width <= 0 || height <= 0 || !HasPixels(bitmap))

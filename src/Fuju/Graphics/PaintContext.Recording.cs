@@ -95,6 +95,7 @@ public sealed partial class PaintContext
         DrawTransform transform = _transform;
         float x = _x, y = _y, k = _k, ix = _ix, fx = _fx, iy = _iy, fy = _fy;
         bool subpixel = _subpixel, patching = _patching;
+        int missingGlyphs = _missingGlyphCount;
         float scale = Scale;
 
         _scene = scene;
@@ -143,7 +144,7 @@ public sealed partial class PaintContext
         r.Count = scene.OpCount;
         r.Scale = s;
         r.Atlas = _atlas;
-        r.AtlasEpoch = _atlas?.Epoch ?? 0;
+        r.AtlasEpoch = _missingGlyphCount != missingGlyphs ? -1 : _atlas?.Epoch ?? 0; // Without a glyph that is still to come, made again when next drawn.
         r.Images = _images;
         r.ImageEpoch = _images?.Epoch ?? 0;
         r.Recordings++;

@@ -72,6 +72,9 @@ public sealed partial class PaintContext
 
         // The count of clips pushed when it started.
         public int ClipPushes;
+
+        // The node, while its range is painted.
+        public Node? Node;
     }
 
     private int _clipPushes;
@@ -2818,6 +2821,7 @@ public sealed partial class PaintContext
             NewIy = _iy,
             Incomplete = _incomplete,
             ClipPushes = _clipPushes,
+            Node = node,
         };
 
         if (_previous is not null && record.Version != 0 && !record.Dropped && parent.OldStart >= 0 && record.ParentVersion == parent.OldVersion)
@@ -2869,6 +2873,7 @@ public sealed partial class PaintContext
             return;
 
         ref Frame frame = ref _frames[--_frameDepth];
+        frame.Node = null;
         StateChanged();
         Rect box = _scene.SpaceBounds();
         if (!box.IsEmpty && !box.Intersects(_clip.Bounds) && !_scene.SpaceMustStay)

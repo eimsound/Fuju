@@ -64,7 +64,8 @@ namespace Fuju.Windows.Typography;
 /// kept (the bitmap up to 512 pixels on a side); each glyph then costs one draw and one copy of its box. The draw is
 /// almost all of it: Direct2D realises a glyph at a size once, whatever its pixel size, and draws it again much
 /// faster. A Direct2D device context on a Direct3D 11 device is no faster, needs a readback, and antialiases
-/// differently; Direct2D and DirectWrite serialise drawing on several threads.
+/// differently; Direct2D and DirectWrite serialise drawing on several threads. A window therefore draws one new glyph a
+/// frame itself and has <see cref="ColorGlyphQueue"/> draw the others beside its frames.
 /// </para>
 /// </remarks>
 internal sealed unsafe class ColorGlyphRasterizer : IDisposable

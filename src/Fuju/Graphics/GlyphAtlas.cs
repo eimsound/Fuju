@@ -72,7 +72,10 @@ internal sealed class GlyphAtlas : IDisposable, IAtlasClient
     public ColorGlyphAtlas? Colors { get; private set; }
 
     /// <summary>The cache of colour glyphs, created on first use.</summary>
-    public ColorGlyphAtlas GetColors() => Colors ??= new ColorGlyphAtlas(Renderer, _textSystem, Pins);
+    public ColorGlyphAtlas GetColors() => Colors ??= new ColorGlyphAtlas(Renderer, _textSystem, Pins) { Arrived = ColorGlyphArrived };
+
+    /// <summary>Called on any thread when a colour glyph left out of a frame has been rasterised; see <see cref="ColorGlyphAtlas.Arrived"/>.</summary>
+    internal Action? ColorGlyphArrived { get; init; }
 
     /// <summary>The side of every page, in texels.</summary>
     public int PageSize => Allocator.PageSize;

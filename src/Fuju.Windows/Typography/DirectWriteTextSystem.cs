@@ -99,6 +99,7 @@ public sealed unsafe class DirectWriteTextSystem : ITextSystem, IDisposable
     private readonly GlyphRasterizer _rasterizer;
     private GeometrySink? _geometrySink; // Made on the first AppendGlyphOutline.
     private ColorGlyphRasterizer? _colorRasterizer;
+    private ColorGlyphQueue? _colorQueue; // Made when a frame has more than one new colour glyph.
     private readonly LineShaper _shaper;
     private GCHandle _shaperHandle;
     private readonly Dictionary<FontFeatures, nint> _typographies = [];  // IDWriteTypography*, one per feature set
@@ -173,6 +174,12 @@ public sealed unsafe class DirectWriteTextSystem : ITextSystem, IDisposable
 
     /// <summary>The rasteriser, for tests that draw reference images.</summary>
     internal GlyphRasterizer Rasterizer => _rasterizer;
+
+    /// <summary>
+    /// Whether <see cref="RasterizeColorGlyphAsync"/> draws glyphs on another thread: for the windows of an application,
+    /// whose frames follow one another. Elsewhere (a test comparing pictures) every frame has all its glyphs.
+    /// </summary>
+    internal bool DrawsColorGlyphsInBackground { get; init; }
 
     /// <summary>Whether a face has colour glyphs, which <see cref="RasterizeColorGlyph"/> draws.</summary>
     internal bool IsColorFont(FontId font) => _fonts.FaceAt(font).IsColor;
@@ -435,6 +442,27 @@ public sealed unsafe class DirectWriteTextSystem : ITextSystem, IDisposable
     /// </exception>
     public ColorGlyphBitmap RasterizeColorGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, Color foreground)
     {
+        IDWriteFontFace5* face = ColorFace(font, size, scale, subpixelX, out float em);
+        return ColorRasterizer.Rasterize(face, font.Value, glyph, em, Math.Clamp(subpixelX, 0f, LargestBelowOne), foreground);
+    }
+
+    /// <inheritdoc/>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The font is not from this text system, the size or scale is not positive and finite, or the subpixel offset
+    /// is not a number.
+    /// </exception>
+    public Task<ColorGlyphBitmap>? RasterizeColorGlyphAsync(FontId font, ushort glyph, float size, float scale, float subpixelX, Color foreground)
+    {
+        IDWriteFontFace5* face = ColorFace(font, size, scale, subpixelX, out float em);
+        if (!DrawsColorGlyphsInBackground)
+            return null;
+        _colorQueue ??= new ColorGlyphQueue(new ColorGlyphRasterizer(_factory, _factory8, _withoutDeviceContext7));
+        return _colorQueue.Rasterize(face, font.Value, glyph, em, Math.Clamp(subpixelX, 0f, LargestBelowOne), foreground);
+    }
+
+    /// <summary>The face a colour glyph is rasterised from (borrowed, the font table's until it is disposed) and its em size in device pixels.</summary>
+    private IDWriteFontFace5* ColorFace(FontId font, float size, float scale, float subpixelX, out float em)
+    {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ValidatePositive(size, nameof(size));
         ValidatePositive(scale, nameof(scale));
@@ -444,13 +472,13 @@ public sealed unsafe class DirectWriteTextSystem : ITextSystem, IDisposable
         }
 
         ref FontTable.Face face = ref _fonts.FaceAt(font);
-        float em = size * scale * face.Scale;
+        em = size * scale * face.Scale;
         if (!float.IsFinite(em))
         {
             throw new ArgumentOutOfRangeException(nameof(scale), scale, "The device size is not finite.");
         }
 
-        return ColorRasterizer.Rasterize(face.FontFace, font.Value, glyph, em, Math.Clamp(subpixelX, 0f, LargestBelowOne), foreground);
+        return face.FontFace;
     }
 
     /// <inheritdoc/>
@@ -503,6 +531,7 @@ public sealed unsafe class DirectWriteTextSystem : ITextSystem, IDisposable
         }
 
         _disposed = true;
+        _colorQueue?.Dispose(); // First: its thread uses the factory and the faces.
         if (_shaperHandle.IsAllocated)
         {
             _shaperHandle.Free();

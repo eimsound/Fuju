@@ -527,8 +527,8 @@ public sealed partial class WindowHost : IWindowEvents
         var state = _sceneState = new SceneState();
         var textures = new TrackingRenderer(renderer, state.Damage);
         state.Atlas = popup
-            ? new GlyphAtlas(textures, _platform.TextSystem)
-            : new GlyphAtlas(new TrackingRenderer(renderer, state.Damage, exclusive: true), _platform.TextSystem);
+            ? new GlyphAtlas(textures, _platform.TextSystem) { ColorGlyphArrived = ColorGlyphArrived }
+            : new GlyphAtlas(new TrackingRenderer(renderer, state.Damage, exclusive: true), _platform.TextSystem) { ColorGlyphArrived = ColorGlyphArrived };
         state.Images = new ImageAtlas(textures, InvalidatePaint, RequestPaint);
         if (!popup)
         {
@@ -536,8 +536,15 @@ public sealed partial class WindowHost : IWindowEvents
             state.VideoTextures = new VideoTextureRegistry(textures);
         }
 
-        _paint = new PaintContext(state.Atlas, state.Images, renderer) { Environment = _paintEnvironment };
+        _paint = new PaintContext(state.Atlas, state.Images, renderer) { Environment = _paintEnvironment, DefersColorGlyphs = true };
     }
+
+    /// <summary>A colour glyph a frame went without is rasterised: on any thread. The nodes that lack one paint again.</summary>
+    private void ColorGlyphArrived() => _platform.Post(() =>
+    {
+        if (!_closed)
+            _paint?.RepaintMissingGlyphs();
+    });
 
     /// <summary>
     /// Something that is not one node's property changed how the window paints: every node paints again

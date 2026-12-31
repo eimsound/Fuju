@@ -447,6 +447,27 @@ public interface ITextSystem
     ColorGlyphBitmap RasterizeColorGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, Color foreground) => default;
 
     /// <summary>
+    /// Rasterises a colour glyph on another thread, with the pixels of <see cref="RasterizeColorGlyph"/>; for a system
+    /// that takes so long over one that a screenful would hold up a frame.
+    /// </summary>
+    /// <remarks>
+    /// Called on the UI thread, like every member; the task may complete on any thread. A window then draws one new colour
+    /// glyph a frame at once and the others when they are done, and leaves their place empty until then, or shows the glyph
+    /// from another size it has.
+    /// </remarks>
+    /// <param name="font">The font, as reported by shaping.</param>
+    /// <param name="glyph">The glyph index.</param>
+    /// <param name="size">The font size, in logical pixels.</param>
+    /// <param name="scale">The device pixels per logical pixel to rasterise at.</param>
+    /// <param name="subpixelX">The horizontal position of the glyph origin within a device pixel, from 0 up to but not including 1.</param>
+    /// <param name="foreground">The text colour, for glyphs that use it; opaque.</param>
+    /// <returns>
+    /// The glyph; or <see langword="null"/>, the default, where <see cref="RasterizeColorGlyph"/> is quick enough to be
+    /// called for every glyph.
+    /// </returns>
+    Task<ColorGlyphBitmap>? RasterizeColorGlyphAsync(FontId font, ushort glyph, float size, float scale, float subpixelX, Color foreground) => null;
+
+    /// <summary>
     /// Appends a glyph's outline to a path: the shape <see cref="RasterizeGlyph"/> fills, as contours, for stroking it
     /// or using the text as a shape.
     /// </summary>

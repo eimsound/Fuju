@@ -15,8 +15,8 @@ and never sees a line break. This split is stated in the remarks of `ITextSystem
 ## The text system contract
 
 `ITextSystem` (`src/Fuju/Typography/ITextSystem.cs`, with `FontMetrics`, `ShapingRun` and `GlyphBuffer` in
-`src/Fuju/Typography/Shaping.cs`) has eight members, four of them with default implementations (`HasFamily`,
-`AddFont`, `RasterizeColorGlyph` and `AppendGlyphOutline`). Its XML documentation is the specification; this section summarises it. All calls are on the
+`src/Fuju/Typography/Shaping.cs`) has nine members, five of them with default implementations (`HasFamily`,
+`AddFont`, `RasterizeColorGlyph`, `RasterizeColorGlyphAsync` and `AppendGlyphOutline`). Its XML documentation is the specification; this section summarises it. All calls are on the
 UI thread.
 
 - **`ResolveFont(in FontDescriptor)`** never fails; it falls back to the system interface font. A null family means
@@ -63,6 +63,8 @@ UI thread.
   tight bounds and offsets as for masks, and `UsesForeground` when any part of it is drawn in the text colour (COLR's
   foreground palette entry). A platform that implements nothing gets blank emoji with correct advances (see
   "Colour emoji").
+- **`RasterizeColorGlyphAsync(...)`** (a default member returning null) rasterises the same pixels on another thread, on
+  a system where one glyph takes milliseconds; null means that `RasterizeColorGlyph` is quick enough for every glyph.
 - **`AppendGlyphOutline(font, glyph, size, path, transform)`** (a default member returning false) appends the outline
   of the glyph `RasterizeGlyph` fills to a `PathBuilder`, in logical pixels at the size, y down from the origin on the
   baseline, through a transform, every contour closed; it returns false for a glyph without an outline (a colour glyph,
@@ -965,6 +967,12 @@ application loaded has them). The path, from shaping to the screen:
   Because every colour sprite samples exactly one whole slot, the colour allocator runs in `exactSources` mode: the
   previous scene's `PolySprite`s protect their slots by texel origin, as glyph masks do, so a replayed node never
   samples an evicted emoji. With `FujuColorGlyphs=false` the scan of `PolySprite`s is trimmed with the rest.
+- **Glyphs that take long.** Where the text system has `RasterizeColorGlyphAsync`, a window's frame draws one new glyph
+  at once, so that an emoji just typed is there without a blink, and asks for at most eight others at a time
+  (`ColorGlyphAtlas.MaxRequests`). A glyph that is not there yet is drawn from the nearest other size the cache has, or
+  its place stays empty; layout has its advance already, so nothing moves when it comes. When one is done, the nodes that lack
+  some paint again (`PaintContext.RepaintMissingGlyphs`) and ask for what they still lack, so what was scrolled past
+  costs nothing. A recording made without a glyph is made again. A picture painted once (a drag image) waits for all.
 - **Renderer reset.** The cache keeps no pixels; everything is rasterised again from the text system. On
   `IWindowEvents.OnRendererReset`, `GlyphAtlas.ResetContents` calls `ColorGlyphAtlas.ResetContents`, which evicts every
   entry and keeps the pages, and the window paints the next frame in full. No renderer holds a colour-glyph object of
@@ -996,7 +1004,9 @@ Per system:
   `TranslateColorGlyphRun` (`IDWriteFactory4`'s where there is no `IDWriteFactory8`) and drawn layer by layer, and a
   glyph that has only a paint graph is a mask of its outline. A U+FE0F sequence is set in Segoe UI Emoji and a U+FE0E one in Segoe UI Symbol
   (`DirectWriteTextSystem.ApplyPresentation`), which DirectWrite's fallback does not do. Segoe UI Emoji has no flags,
-  so a flag is two letters, as in Windows' own applications.
+  so a flag is two letters, as in Windows' own applications. Direct2D takes about 4 ms over a glyph new to it, and is no
+  faster on several threads, so an application's windows have `ColorGlyphQueue` draw them one after another on a thread
+  of the pool, with a Direct2D factory of its own; a `DirectWriteTextSystem` that a test makes draws all at once.
 - **Linux, Android and the web** (`Shared/Typography/ColorGlyphPainter.cs`, `Compositing.cs`): Fuju composites the
   paint graph itself from HarfRust's paint callbacks (the native library's `harfrust-paint` feature): COLR v0 and v1
   with every gradient, extend and composite mode, clips through the core's `OutlineRasterizer` (`FinishInto`, into

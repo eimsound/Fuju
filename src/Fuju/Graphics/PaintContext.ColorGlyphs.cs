@@ -4,6 +4,31 @@ namespace Fuju.Graphics;
 
 public sealed partial class PaintContext
 {
+    private readonly List<Node> _missingGlyphs = [];
+    private int _missingGlyphCount;
+
+    /// <summary>
+    /// Whether a frame may be painted without colour glyphs that take long to rasterise. A window's frames may, as another
+    /// follows when the glyphs are done (<see cref="RepaintMissingGlyphs"/>); a picture painted once may not.
+    /// </summary>
+    internal bool DefersColorGlyphs { get; init; }
+
+    /// <summary>Glyphs left out of frames have been rasterised: marks the nodes that lack some as needing paint.</summary>
+    internal void RepaintMissingGlyphs()
+    {
+        foreach (Node node in _missingGlyphs)
+            node.InvalidatePaint();
+        _missingGlyphs.Clear();
+    }
+
+    /// <summary>The node being painted lacks a glyph; so does a recording being made (<see cref="Record"/>).</summary>
+    private void NoteMissingGlyph()
+    {
+        _missingGlyphCount++;
+        if (_frameDepth > 0 && _frames[_frameDepth - 1].Node is { } node && (_missingGlyphs.Count == 0 || _missingGlyphs[^1] != node))
+            _missingGlyphs.Add(node);
+    }
+
     /// <summary>
     /// Draws one colour glyph from the colour atlas, in its own colours at full opacity: as Core Text and Direct2D draw
     /// colour glyphs, the text colour's alpha (Fluent's text colours are translucent black) does not reach them. Text
@@ -23,12 +48,15 @@ public sealed partial class PaintContext
             return;
         bool paintScaled = _k != 1;
         float rasterScale = ColorGlyphAtlas.RasterScale(scale, paintScaled);
-        GlyphEntry entry = _atlas!.GetColors().Get(glyph.Font, glyph.Glyph, fontSize, rasterScale, color);
+        GlyphEntry entry = _atlas!.GetColors().Get(glyph.Font, glyph.Glyph, fontSize, rasterScale, color, DefersColorGlyphs, out float stretch, out bool missing);
+        if (missing)
+            NoteMissingGlyph();
         if (entry.Width == 0)
             return;
 
         Rect bounds;
-        if (!paintScaled)
+        bool exact = !paintScaled && stretch == 1;
+        if (exact)
         {
             // Rasterised at the drawn size: placed on the nearest whole pixel and copied texel for texel.
             float pixel = MathF.Floor(x + 0.5f);
@@ -36,7 +64,7 @@ public sealed partial class PaintContext
         }
         else
         {
-            float f = scale / rasterScale;
+            float f = scale / rasterScale * stretch;
             bounds = new Rect(x + entry.Left * f, baseline + entry.Top * f, entry.Width * f, entry.Height * f);
         }
 
@@ -47,7 +75,7 @@ public sealed partial class PaintContext
             Bounds = bounds,
             Source = entry.Source,
             Tint = opacity >= 1 ? Color.White : new Color(1, 1, 1, opacity), // A colour glyph draws its own colours: no tint but an effect's opacity.
-            Nearest = paintScaled ? 0u : 1u,
+            Nearest = exact ? 1u : 0u,
         });
     }
 }
