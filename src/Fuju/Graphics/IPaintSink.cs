@@ -212,12 +212,8 @@ public readonly ref struct PaintGlyphRun
         bool isRightToLeft,
         bool drawsColorGlyphs,
         FontFeatures? features = null,
-        in TextStroke stroke = default,
-        in PaintBrush brush = default,
-        bool hasBrush = false)
+        scoped in TextStroke stroke = default)
     {
-        Brush = brush;
-        HasBrush = hasBrush;
         Glyphs = glyphs;
         Text = text;
         TextStart = textStart;
@@ -230,6 +226,14 @@ public readonly ref struct PaintGlyphRun
         DrawsColorGlyphs = drawsColorGlyphs;
         Features = features;
         Stroke = stroke;
+    }
+
+    /// <summary>A run without source text filled with a gradient; <paramref name="first"/> is the colour of its first stop at its opacity.</summary>
+    internal PaintGlyphRun(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize, in PaintBrush brush, Color first)
+        : this(glyphs, default, 0, baselineOrigin, fontSize, float.NaN, first, 1, isRightToLeft: false, drawsColorGlyphs: true)
+    {
+        Brush = brush;
+        HasBrush = true;
     }
 
     /// <summary>Positioned glyphs in visual order; positions are relative to <see cref="BaselineOrigin"/>.</summary>
@@ -517,9 +521,15 @@ public readonly ref struct PaintBrush
         StraightAlpha = straightAlpha;
     }
 
-    internal static PaintBrush SolidFill(Color color, float opacity = 1f) =>
-        new(PaintBrushKind.Solid, color, opacity, default, default, default, default,
-            isStroke: false, 0, default, default, 0);
+    // The brush of most paths: the rest stays as it is by default, which costs less than handing it over.
+    private PaintBrush(Color color, float opacity)
+    {
+        Kind = PaintBrushKind.Solid;
+        Color = color;
+        Opacity = opacity;
+    }
+
+    internal static PaintBrush SolidFill(Color color, float opacity = 1f) => new(color, opacity);
 
     internal static PaintBrush SolidStroke(Color color, float width, StrokeJoin join, StrokeCap cap, float miterLimit, DashPattern? dash, bool nonScaling) =>
         new(PaintBrushKind.Solid, color, 1f, default, default, default, default,

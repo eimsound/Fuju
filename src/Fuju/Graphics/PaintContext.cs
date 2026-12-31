@@ -303,11 +303,8 @@ public sealed class PaintContext
             return;
         Color first = brush.Stops[0].Color;
         first = first.WithAlpha(first.A * brush.Opacity);
-        if (_target.TryDrawGradientGlyphs(new PaintGlyphRun(glyphs, default, 0, baselineOrigin, fontSize, float.NaN, first, 1,
-            isRightToLeft: false, drawsColorGlyphs: true, brush: in brush, hasBrush: true)))
-        {
+        if (_target.TryDrawGradientGlyphs(new PaintGlyphRun(glyphs, baselineOrigin, fontSize, in brush, first)))
             return;
-        }
 
         // The run's ink lies within a generous box about its glyphs: a tall mark above the line or a descender below it.
         float minX = float.MaxValue, maxX = float.MinValue;
