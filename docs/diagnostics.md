@@ -298,6 +298,7 @@ into the binary (about 50 KB). List the module in the assembly's `build/*.target
 archive the package supplies, a [`FujuNativeArchive`](architecture/delivery.md#native-archives-in-a-component-package).
 Fuju passes those files to the analyzer when `FujuFrameworkAssembly=true`. Use the literal module name in `Include`.
 A Windows name matches with or without `.dll`, and a `DirectPInvoke` item `library!Function` counts for the library.
+The module of a [`FujuWebScriptLibrary`](guide/system-resources.md) item counts by the item alone.
 An Apple framework declared by the assembly and the system libraries both Apple platforms bind also count.
 For a library loaded at runtime, resolve the function once and call it through a function pointer.
 

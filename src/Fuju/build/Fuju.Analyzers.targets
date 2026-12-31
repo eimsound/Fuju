@@ -2,5 +2,8 @@
   <!-- Read the assembly's module declarations for FUJU0202 after the project's explicit AdditionalFiles. -->
   <ItemGroup Condition="'$(FujuFrameworkAssembly)' == 'true'">
     <AdditionalFiles Include="build/*.targets" Exclude="@(AdditionalFiles)" />
+    <!-- A web script library is named after the module it implements; the analyzer knows it by the metadata. -->
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="FujuWebScriptLibrary" />
+    <AdditionalFiles Include="@(FujuWebScriptLibrary)" FujuWebScriptLibrary="true" />
   </ItemGroup>
 </Project>

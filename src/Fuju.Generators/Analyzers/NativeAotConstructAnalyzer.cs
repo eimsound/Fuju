@@ -16,7 +16,8 @@ namespace Fuju.Generators;
 /// <remarks>
 /// A native import binds directly when its library is listed as a <c>DirectPInvoke</c> or <c>FujuNativeArchive</c> item in a
 /// <c>build/*.targets</c> file of the assembly, which applications import; the build passes those files to
-/// the analyzer as additional files. A library also binds directly when the assembly declares its Apple framework
+/// the analyzer as additional files. The module of a <c>FujuWebScriptLibrary</c> item binds directly too: the item
+/// comes as an additional file with that metadata, and is named after the module. A library also binds directly when the assembly declares its Apple framework
 /// (<c>[assembly: Fuju.Platform.AppleFramework("CoreMedia")]</c>, which Fuju's build file turns into the item), and
 /// when it is one of the system libraries Fuju.Apple's and Fuju.iOS's build files bind for every application
 /// (<see cref="AppleCoreLibraries"/>). Imports are read from <c>[LibraryImport]</c> and <c>[DllImport]</c>
@@ -60,7 +61,7 @@ public sealed class NativeAotConstructAnalyzer : DiagnosticAnalyzer
                 return;
             }
 
-            DirectBinding binding = DirectBinding.Read(start.Options.AdditionalFiles, start.Compilation.Assembly, start.CancellationToken);
+            DirectBinding binding = DirectBinding.Read(start.Options, start.Compilation.Assembly, start.CancellationToken);
             INamedTypeSymbol? libraryImport = start.Compilation.GetTypeByMetadataName("System.Runtime.InteropServices.LibraryImportAttribute");
             INamedTypeSymbol? range = start.Compilation.GetTypeByMetadataName("System.Range");
 
@@ -117,17 +118,19 @@ public sealed class NativeAotConstructAnalyzer : DiagnosticAnalyzer
             return;
 
         string advice = binding.HasTargets
-            ? "list it as <DirectPInvoke Include=\"" + library + "\" /> or declare its FujuNativeArchive in the assembly's build/*.targets, or resolve the function once and call it through a function pointer"
+            ? "list it as <DirectPInvoke Include=\"" + library + "\" /> or declare its FujuNativeArchive in the assembly's build/*.targets, name the script that implements it on the web as a FujuWebScriptLibrary item, or resolve the function once and call it through a function pointer"
             : "the assembly has no build/*.targets file listing libraries for direct binding; add one that applications import, or resolve the function once and call it through a function pointer";
         context.ReportDiagnostic(Diagnostic.Create(Descriptors.LazyNativeImport, method.Locations[0], method.Name, library, advice));
     }
 
-    /// <summary>The libraries listed for direct binding in the assembly's targets files.</summary>
+    /// <summary>The libraries the assembly's targets files, attributes and web scripts declare for direct binding.</summary>
     private sealed class DirectBinding(HashSet<string> libraries, bool hasTargets)
     {
+        private const string WebScriptLibrary = "build_metadata.AdditionalFiles.FujuWebScriptLibrary";
+
         public bool HasTargets { get; } = hasTargets;
 
-        public static DirectBinding Read(ImmutableArray<AdditionalText> files, IAssemblySymbol assembly, CancellationToken token)
+        public static DirectBinding Read(AnalyzerOptions options, IAssemblySymbol assembly, CancellationToken token)
         {
             var libraries = new HashSet<string>(AppleCoreLibraries, StringComparer.OrdinalIgnoreCase);
             bool any = false;
@@ -142,8 +145,16 @@ public sealed class NativeAotConstructAnalyzer : DiagnosticAnalyzer
                 }
             }
 
-            foreach (AdditionalText file in files)
+            foreach (AdditionalText file in options.AdditionalFiles)
             {
+                if (options.AnalyzerConfigOptionsProvider.GetOptions(file).TryGetValue(WebScriptLibrary, out string? script)
+                    && string.Equals(script, "true", StringComparison.OrdinalIgnoreCase))
+                {
+                    libraries.Add(ModuleOf(file.Path));
+                    any = true;
+                    continue;
+                }
+
                 if (!file.Path.EndsWith(".targets", StringComparison.OrdinalIgnoreCase))
                     continue;
                 any = true;
@@ -173,6 +184,13 @@ public sealed class NativeAotConstructAnalyzer : DiagnosticAnalyzer
             }
 
             return new DirectBinding(libraries, any);
+        }
+
+        /// <summary>The module a script implements, as Fuju.Web.targets names it: the file's name without .js and .lib.</summary>
+        private static string ModuleOf(string path)
+        {
+            string name = Path.GetFileNameWithoutExtension(path);
+            return name.EndsWith(".lib", StringComparison.Ordinal) ? name.Substring(0, name.Length - 4) : name;
         }
 
         public bool Binds(string library)

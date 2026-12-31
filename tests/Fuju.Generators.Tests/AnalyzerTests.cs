@@ -300,6 +300,20 @@ public sealed class AnalyzerTests
     }
 
     [TestMethod]
+    public void AWebScriptLibraryBindsTheModuleItIsNamedAfter()
+    {
+        TextFile Script(string path, bool declared = true) => new(path, "addToLibrary({});")
+        {
+            Metadata = declared ? new Dictionary<string, string> { ["build_metadata.AdditionalFiles.FujuWebScriptLibrary"] = "true" } : null,
+        };
+
+        // Named with .lib.js or .js; a script that is only an additional file binds nothing.
+        Expect(
+            new[] { "FUJU0200", "FUJU0201", "FUJU0202", "FUJU0202" },
+            Ids(Bloat, Framework, [Script("/src/js/codec.lib.js"), Script("/src/js/system_api.js"), Script("/src/js/libz.lib.js", declared: false)]));
+    }
+
+    [TestMethod]
     public void AppleFrameworksDeclaredByTheAssemblyAndTheOnesEveryAppleApplicationBindsBindDirectly()
     {
         Expect(new[] { "FUJU0202" }, Ids("""
