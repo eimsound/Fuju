@@ -109,13 +109,16 @@ public sealed class Theme
     internal static void ForgetBuiltIn() => s_light = s_dark = s_highContrast = null;
 
     /// <summary>The light theme with Windows' default accent.</summary>
-    public static Theme Light => s_light ??= new Theme(ThemeVariant.Light, AccentPalette.Default, HighContrastColors.Default, null);
+    public static Theme Light => s_light ??= new Theme(ThemeVariant.Light, AccentPalette.Default, HighContrastColors.Default, null) { IsBuiltIn = true };
 
     /// <summary>The dark theme with Windows' default accent.</summary>
-    public static Theme Dark => s_dark ??= new Theme(ThemeVariant.Dark, AccentPalette.Default, HighContrastColors.Default, null);
+    public static Theme Dark => s_dark ??= new Theme(ThemeVariant.Dark, AccentPalette.Default, HighContrastColors.Default, null) { IsBuiltIn = true };
 
     /// <summary>The high-contrast theme with Windows 11's default high-contrast colours.</summary>
-    public static Theme HighContrast => s_highContrast ??= new Theme(ThemeVariant.HighContrast, AccentPalette.Default, HighContrastColors.Default, null);
+    public static Theme HighContrast => s_highContrast ??= new Theme(ThemeVariant.HighContrast, AccentPalette.Default, HighContrastColors.Default, null) { IsBuiltIn = true };
+
+    /// <summary>Whether it is a design's own theme for its variant, as <see cref="Light"/>, <see cref="Dark"/> and <see cref="HighContrast"/> give it.</summary>
+    internal bool IsBuiltIn { get; private init; }
 
     /// <summary>Which variant this theme is.</summary>
     public ThemeVariant Variant { get; private set; }

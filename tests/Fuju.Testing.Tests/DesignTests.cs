@@ -66,4 +66,26 @@ public sealed class DesignTests
         Assert.AreSame(design, AppTheme.Design);
         Assert.AreEqual(transparency, AppTheme.ReducesTransparency);
     }
+
+    [TestMethod]
+    public void AThemeTakenAndGivenBackStillFollowsTheDesign()
+    {
+        Design previous = AppTheme.Design;
+        try
+        {
+            // What a test's window, or an application that shows another theme for a while, does when it is done.
+            using (UITest.Mount(() => Text("first")))
+                AppTheme.Design = new TaggedDesign();
+            (AppTheme.Light, AppTheme.HighContrast) = (AppTheme.Light, AppTheme.HighContrast);
+
+            AppTheme.Design = new TaggedDesign();
+            Assert.AreEqual(TaggedDesign.Ink, AppTheme.Light.Get(ThemeColors.Foreground));
+            Assert.AreEqual(TaggedDesign.Ink, AppTheme.Dark.Get(ThemeColors.Foreground));
+            Assert.AreSame(Theme.HighContrast, AppTheme.HighContrast);
+        }
+        finally
+        {
+            AppTheme.Design = previous;
+        }
+    }
 }

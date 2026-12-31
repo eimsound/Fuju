@@ -69,25 +69,28 @@ public static class AppTheme
         }
     }
 
-    /// <summary>The light theme; Fluent's by default.</summary>
+    /// <summary>The light theme; the design's (<see cref="Theme.Light"/>) by default, and again when that is set.</summary>
     public static Theme Light
     {
         get => s_light ?? Theme.Light;
-        set => UpdateTheme(ref s_light, value);
+        set => UpdateTheme(ref s_light, ThemeVariant.Light, value);
     }
 
-    /// <summary>The dark theme; Fluent's by default.</summary>
+    /// <summary>The dark theme; the design's (<see cref="Theme.Dark"/>) by default, and again when that is set.</summary>
     public static Theme Dark
     {
         get => s_dark ?? Theme.Dark;
-        set => UpdateTheme(ref s_dark, value);
+        set => UpdateTheme(ref s_dark, ThemeVariant.Dark, value);
     }
 
-    /// <summary>The high-contrast theme; Fluent's by default, with the system's high-contrast colours when it reports them.</summary>
+    /// <summary>
+    /// The high-contrast theme; the design's (<see cref="Theme.HighContrast"/>) by default, and again when that is set, with
+    /// the system's high-contrast colours when it reports them.
+    /// </summary>
     public static Theme HighContrast
     {
         get => s_highContrast ?? Theme.HighContrast;
-        set => UpdateTheme(ref s_highContrast, value);
+        set => UpdateTheme(ref s_highContrast, ThemeVariant.HighContrast, value);
     }
 
     /// <summary>
@@ -222,12 +225,14 @@ public static class AppTheme
         Changed?.Invoke();
     }
 
-    private static void UpdateTheme(ref Theme? field, Theme value)
+    private static void UpdateTheme(ref Theme? field, ThemeVariant variant, Theme value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        if (ReferenceEquals(field, value))
+        // A design's own theme is the default, also one of the design before: giving back what was read leaves nothing set.
+        Theme? own = value.IsBuiltIn && value.Variant == variant ? null : value;
+        if (ReferenceEquals(field, own))
             return;
-        field = value;
+        field = own;
         Changed?.Invoke();
     }
 }
