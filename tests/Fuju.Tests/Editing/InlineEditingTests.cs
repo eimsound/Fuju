@@ -218,4 +218,67 @@ public sealed class InlineEditingTests
         third.Read.SetResult("!");
         Assert.AreEqual("@Sam!", draft.ToPlainText());
     }
+
+    /// <summary>
+    /// A paste begun by a menu's command, on a system that hands the text over later: the box keeps its focus while the
+    /// menu is open and after it has closed, so the text still arrives.
+    /// </summary>
+    [TestMethod]
+    [DataRow(false, false, DisplayName = "pointer")]
+    [DataRow(true, false, DisplayName = "keyboard")]
+    [DataRow(false, true, DisplayName = "edit bar")]
+    public void APasteFromAMenuArrivesAfterTheMenuHasClosed(bool keyboard, bool bar)
+    {
+        var draft = new InlineDocument();
+        TextEditorNode box = null!;
+        bool pasted = false;
+        var clipboard = new DelayedClipboard();
+        using Harness ui = Harness.Open(new TestOptions(), () => Column(
+            Stack().Height(80),
+            box = TextArea(draft, Label).Width(200)
+                .EditMenu(menu => [MenuFlyoutItem("Late paste", () => { pasted = box.Paste(clipboard); })]), Button("Other", () => { })));
+        box.Focus();
+        box.TryReplaceToken(0, 0, First);
+        ui.Settle();
+        if (bar)
+        {
+            Rect at = box.BoundsInWindow;
+            var finger = new Point(at.X + 12, at.Y + 14);
+            ui.Window.Pointer(new PointerEvent(PointerEventKind.Down, finger, PointerButton.Primary) { PointerId = 1, PointerType = PointerType.Touch });
+            ui.Window.Wait(TimeSpan.FromMilliseconds(600));
+            ui.Pump();
+            ui.Window.Pointer(new PointerEvent(PointerEventKind.Up, finger, PointerButton.Primary) { PointerId = 1, PointerType = PointerType.Touch });
+            ui.Window.Wait(TimeSpan.FromMilliseconds(400));
+            ui.Settle();
+            box.EditBar!.TakeSystemItems();
+            ((IEditMenuSource)box.EditBar).PerformItem(0);
+            box.EditBar.Popup.Close();
+        }
+        else if (keyboard)
+        {
+            ui.Window.Press(NamedKey.ContextMenu);
+            ui.Settle();
+            Assert.IsTrue(MenuBehaviour.Of(box)!.IsOpen);
+            ui.Window.Press(NamedKey.Enter);
+        }
+        else
+        {
+            ui.Window.Down(UITest.CenterOf(box), PointerButton.Secondary);
+            ui.Window.Up(UITest.CenterOf(box), PointerButton.Secondary);
+            ui.Settle();
+            Assert.IsTrue(MenuBehaviour.Of(box)!.IsOpen);
+            Node item = ((MenuLevel)ui.Host.OpenPopupHosts[0].Root!.InteractionState!.Semantics!).Items[0];
+            ui.Window.Popups[0].Click(item);
+        }
+
+        ui.Settle();
+        ui.Window.Wait(TimeSpan.FromMilliseconds(600));
+        ui.Settle();
+        Assert.IsTrue(pasted);
+        ui.Window.SetFocused(false); // A browser may ask the user before it hands the text over.
+        ui.Window.SetFocused(true);
+        clipboard.Read.SetResult("late");
+        ui.Platform.DrainPosted();
+        StringAssert.Contains(draft.ToPlainText(), "late");
+    }
 }
