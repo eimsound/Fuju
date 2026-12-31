@@ -433,6 +433,7 @@ public abstract partial class App
             WindowHost host = WindowHost.Open(platform, app.MainWindow());
             host.Closed += OnWindowClosed;
             _windows.Add(host);
+            OnMainWindowOpened(host);
             return host;
         }
 

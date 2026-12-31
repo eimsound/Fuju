@@ -61,6 +61,7 @@ internal sealed unsafe class Win32TrayIcon : IPlatformTrayIcon
     private int _iconSize;
     private bool _added;
     private bool _menuRequested;
+    private bool _rightToLeft;
     private bool _disposed;
 
     internal Win32TrayIcon(WindowsPlatform platform, ITrayIconEvents events)
@@ -149,6 +150,9 @@ internal sealed unsafe class Win32TrayIcon : IPlatformTrayIcon
 
     /// <inheritdoc/>
     public void SetMenu(MenuEntry[]? items) => _menu = items;
+
+    /// <inheritdoc/>
+    public void SetMenuDirection(LayoutDirection direction) => _rightToLeft = direction == LayoutDirection.RightToLeft;
 
     /// <inheritdoc/>
     /// <remarks>Windows has no template images: the image is shown as it is.</remarks>
@@ -258,14 +262,15 @@ internal sealed unsafe class Win32TrayIcon : IPlatformTrayIcon
         _menuRequested = false;
         if (_disposed || _window == 0 || _tracking is not null)
             return;
-        var menu = new Win32ContextMenu(items, rightToLeft: false, _events.OnMenuEntryChosen);
+        var menu = new Win32ContextMenu(items, _rightToLeft, _events.OnMenuEntryChosen);
         try
         {
             if (menu.Handle == 0)
                 return;
             UxTheme.SetMenuTheme(Win32Appearance.IsTaskbarDark());
             uint flags = User32.TPM_RETURNCMD | User32.TPM_RIGHTBUTTON |
-                         (User32.GetSystemMetrics(Shell32.SM_MENUDROPALIGNMENT) != 0 ? User32.TPM_RIGHTALIGN : User32.TPM_LEFTALIGN);
+                         (User32.GetSystemMetrics(Shell32.SM_MENUDROPALIGNMENT) != 0 ? User32.TPM_RIGHTALIGN : User32.TPM_LEFTALIGN) |
+                         (_rightToLeft ? User32.TPM_LAYOUTRTL : 0);
 
             // As the SDK's notification icon sample does. Without the foreground the menu does not close when the user
             // clicks elsewhere; the posted message makes the next menu open on the first click.

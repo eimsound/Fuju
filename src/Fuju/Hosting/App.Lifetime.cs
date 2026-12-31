@@ -312,6 +312,11 @@ public abstract partial class App
 
         /// <summary>The application is ending: remove what is shown.</summary>
         internal abstract void OnApplicationEnding();
+
+        /// <summary>The application opened a window from its main window's description.</summary>
+        internal virtual void OnMainWindowOpened(WindowHost host)
+        {
+        }
     }
 
     /// <summary>Registers a resident with the running application, if one runs.</summary>
@@ -369,6 +374,15 @@ public abstract partial class App
             }
 
             return false;
+        }
+
+        /// <summary>A main window opened: every resident is told.</summary>
+        private void OnMainWindowOpened(WindowHost host)
+        {
+            if (_residents is not { } residents)
+                return;
+            for (int i = 0; i < residents.Count; i++)
+                residents[i].OnMainWindowOpened(host);
         }
 
         /// <summary>The application ends: every resident removes what it shows.</summary>

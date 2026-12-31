@@ -979,6 +979,7 @@ Each system's own convention decides what the user does with the icon:
 | `Title` | Does nothing: the notification area shows images only. | The status item's title, after the image in the menu bar's font; an icon with a title and no image shows the title alone. A title set while the first image is loading waits for it; one set before `Icon` shows alone until the image has loaded. | The label beside the image where the panel shows one: GNOME's AppIndicator extension (`XAyatanaLabel`); other panels show the image only. |
 | `ToolTip` | Shown when the pointer rests on the icon; at most 127 characters. | The status item's tool tip. | Shown when the pointer rests on the icon in the panels that show tooltips, such as KDE Plasma's; GNOME's extension shows none. |
 | `IsTemplate` | Does nothing. | The image is a template: the system draws its opacity in the menu bar's colour, light or dark. | Does nothing. |
+| The menu's direction | That of the window whose code created the icon, as it changes (`AppWindow.Direction`); once that window has closed, that of the main window opened after it. | The same | The same, given to the panel, which lays the menu out |
 | `IsSupported` | `true` | `true` | `true` while a panel that shows tray icons runs, which can change while the application runs |
 
 On iOS, Android and the web a `TrayIcon` does nothing and reports no error (`IsSupported` is `false`), so the same

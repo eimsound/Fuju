@@ -101,6 +101,8 @@ namespace Fuju.Apple.MacOS
         private string? _toolTip;
         private string? _title;
         private bool _template;
+        private bool _rightToLeft;
+        private MenuEntry[]? _entries;
         private bool _disposed;
 
         internal MacStatusItem(ITrayIconEvents events)
@@ -231,6 +233,7 @@ namespace Fuju.Apple.MacOS
         {
             if (_disposed)
                 return;
+            _entries = items;
             using (ObjC.AutoreleasePool())
             {
                 MacMenu? old = _menu;
@@ -240,7 +243,7 @@ namespace Fuju.Apple.MacOS
                 if (items is not null)
                 {
                     _menu = new MacMenu(_events.OnMenuEntryChosen);
-                    _nsMenu = _menu.Build(string.Empty, items);
+                    _nsMenu = _menu.Build(string.Empty, items, _rightToLeft);
                 }
 
                 if (_item != 0)
@@ -249,6 +252,18 @@ namespace Fuju.Apple.MacOS
                     ObjC.Release(oldMenu);
                 old?.Dispose();
             }
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>AppKit takes a menu's direction with the menu, so the menu is built again.</remarks>
+        public void SetMenuDirection(LayoutDirection direction)
+        {
+            bool rightToLeft = direction == LayoutDirection.RightToLeft;
+            if (_rightToLeft == rightToLeft)
+                return;
+            _rightToLeft = rightToLeft;
+            if (_entries is not null)
+                SetMenu(_entries);
         }
 
         /// <inheritdoc/>

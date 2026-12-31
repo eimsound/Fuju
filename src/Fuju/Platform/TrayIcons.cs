@@ -94,6 +94,16 @@ public interface IPlatformTrayIcon : IDisposable
     void SetMenu(MenuEntry[]? items);
 
     /// <summary>
+    /// Sets the direction the menu is laid out in: the application's interface direction, given before the first menu
+    /// opens and again when it changes. Left to right until the first call. The default ignores it, for a system whose
+    /// tray menus have no direction of their own.
+    /// </summary>
+    /// <param name="direction"><see cref="LayoutDirection.LeftToRight"/> or <see cref="LayoutDirection.RightToLeft"/>.</param>
+    void SetMenuDirection(LayoutDirection direction)
+    {
+    }
+
+    /// <summary>
     /// Whether the image is a template, which the system tints for the light or dark menu bar (macOS). A platform whose
     /// system has no such images ignores it.
     /// </summary>

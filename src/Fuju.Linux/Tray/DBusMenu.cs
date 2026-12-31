@@ -34,6 +34,10 @@ namespace Fuju.Linux.Tray;
 /// get <c>InvalidArgs</c>, and <c>EventGroup</c> and <c>AboutToShowGroup</c> return the ids they did not know, as the
 /// interface says.
 /// </para>
+/// <para>
+/// <b>Direction.</b> <c>TextDirection</c> is the application's interface direction; <c>PropertiesChanged</c> tells hosts
+/// when it changes.
+/// </para>
 /// </remarks>
 internal sealed class DBusMenu : DBusObject
 {
@@ -54,6 +58,7 @@ internal sealed class DBusMenu : DBusObject
     private readonly StatusNotifierItem _item;
     private readonly List<Node> _nodes = [new Node(null)];
     private uint _revision;
+    private bool _rightToLeft;
 
     public DBusMenu(StatusNotifierItem item) => _item = item;
 
@@ -81,6 +86,31 @@ internal sealed class DBusMenu : DBusObject
             body.UInt32(_revision);
             body.Int32(0);
             bus.Emit(StatusNotifierItem.MenuPath, Interface, "LayoutUpdated", "ui");
+        }
+        catch (IOException)
+        {
+        }
+    }
+
+    /// <summary>Sets the direction hosts lay the menu out in, and tells them when it changes while the menu is served.</summary>
+    public void SetDirection(bool rightToLeft)
+    {
+        if (_rightToLeft == rightToLeft)
+            return;
+        _rightToLeft = rightToLeft;
+        if (!HasEntries || _item.Bus is not { } bus)
+            return;
+        try
+        {
+            DBusWriter body = bus.Body();
+            body.String(Interface);
+            var changed = body.BeginArray(8);
+            body.BeginStruct();
+            body.String("TextDirection");
+            WriteProperty(body, Interface, "TextDirection");
+            body.EndArray(changed);
+            body.EndArray(body.BeginArray(4)); // Nothing invalidated.
+            bus.Emit(StatusNotifierItem.MenuPath, "org.freedesktop.DBus.Properties", "PropertiesChanged", "sa{sv}as");
         }
         catch (IOException)
         {
@@ -141,7 +171,7 @@ internal sealed class DBusMenu : DBusObject
                 break;
             case "TextDirection":
                 body.Variant("s");
-                body.String("ltr");
+                body.String(_rightToLeft ? "rtl" : "ltr");
                 break;
             case "Status":
                 body.Variant("s");

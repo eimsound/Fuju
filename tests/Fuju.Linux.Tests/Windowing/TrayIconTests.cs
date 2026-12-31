@@ -300,6 +300,10 @@ public sealed class TrayIconTests
         item.SetMenu(menu);
         string name = item.UniqueName!;
         Assert.AreEqual(3u, GetAll(platform, tray, name, "/MenuBar", MenuInterface)["Version"]);
+        Assert.AreEqual("ltr", GetAll(platform, tray, name, "/MenuBar", MenuInterface)["TextDirection"]);
+        item.SetMenuDirection(LayoutDirection.RightToLeft);
+        Assert.AreEqual("rtl", GetAll(platform, tray, name, "/MenuBar", MenuInterface)["TextDirection"], "the application's direction");
+        Assert.IsTrue(platform.Pump(() => tray.Signals.Any(s => s.Member == "PropertiesChanged"), 5000), "hosts are told of the change");
 
         LayoutItem root = GetLayout(platform, tray, name, 0, 1);
         Assert.AreEqual(0, root.Id);

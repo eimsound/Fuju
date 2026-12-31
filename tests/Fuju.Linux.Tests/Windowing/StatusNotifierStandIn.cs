@@ -58,6 +58,7 @@ internal sealed unsafe class StatusNotifierStandIn : IDisposable
             bus.AddMatch("type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',member='NameOwnerChanged'");
             bus.AddMatch("type='signal',interface='org.kde.StatusNotifierItem'");
             bus.AddMatch("type='signal',interface='com.canonical.dbusmenu'");
+            bus.AddMatch("type='signal',interface='org.freedesktop.DBus.Properties',path='/MenuBar'");
             UniqueName = bus.UniqueName;
             ready.Set();
             while (!_stop && bus.IsOpen)
@@ -237,7 +238,7 @@ internal sealed unsafe class StatusNotifierStandIn : IDisposable
             }
             return;
         }
-        if (signal.Interface is "org.kde.StatusNotifierItem" or "com.canonical.dbusmenu")
+        if (signal.Interface is "org.kde.StatusNotifierItem" or "com.canonical.dbusmenu" or "org.freedesktop.DBus.Properties")
             Signals.Enqueue(new ItemSignal(signal.Sender ?? "", signal.Path ?? "", signal.Interface, signal.Member ?? "", signal));
         if (!_cacheProperties || signal.Interface != "org.kde.StatusNotifierItem" || signal.Member is not { } member || !member.StartsWith("New", StringComparison.Ordinal))
             return;

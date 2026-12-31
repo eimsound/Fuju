@@ -110,6 +110,42 @@ public sealed class TrayIconTests
     }
 
     [TestMethod]
+    public void TheMenusDirectionFollowsTheWindowThatMadeTheIconAndThenTheMainWindowOpenedAfterIt()
+    {
+        using var platform = new TrayPlatform();
+        TrayIcon? icon = null;
+        var app = new TrayApp(() => icon = new TrayIcon { Icon = Picture(16, 16, new Color(1, 0, 0, 1)), KeepsApplicationRunning = true });
+        platform.Inner.Script = p =>
+        {
+            FakeTrayIcon fake = platform.Icons[0];
+            Assert.AreEqual(LayoutDirection.LeftToRight, fake.Direction);
+            var first = (WindowHost)p.Windows[0].Events;
+            first.AppWindow.Direction = LayoutDirection.RightToLeft;
+            Reactive.Flush();
+            Assert.AreEqual(LayoutDirection.RightToLeft, fake.Direction);
+
+            WaitFor(p, () => icon!.IsShown);
+            p.Windows[0].Events.OnCloseRequested();
+            Assert.AreEqual(LayoutDirection.RightToLeft, fake.Direction, "kept while no window is open");
+            App.Current.ShowMainWindow();
+            var second = (WindowHost)p.Windows[^1].Events;
+            Assert.AreNotSame(first, second);
+            Reactive.Flush();
+            Assert.AreEqual(LayoutDirection.LeftToRight, fake.Direction);
+            second.AppWindow.Direction = LayoutDirection.RightToLeft;
+            Reactive.Flush();
+            Assert.AreEqual(LayoutDirection.RightToLeft, fake.Direction);
+
+            icon!.Dispose();
+            second.AppWindow.Direction = LayoutDirection.LeftToRight;
+            Reactive.Flush();
+            Assert.AreEqual(LayoutDirection.RightToLeft, fake.Direction, "nothing reaches the platform after disposal");
+            p.Windows[^1].Events.OnCloseRequested();
+        };
+        App.Run(app, platform);
+    }
+
+    [TestMethod]
     public void ActivationsAndChoicesRunInTheScopeOfTheCodeThatCreatedTheIcon()
     {
         using var platform = new TrayPlatform();
@@ -457,6 +493,10 @@ public sealed class TrayIconTests
         public MenuEntry[]? Menu { get; private set; }
 
         public bool IsTemplate { get; private set; }
+
+        public LayoutDirection Direction { get; private set; }
+
+        public void SetMenuDirection(LayoutDirection direction) => Direction = direction;
 
         public bool IsDisposed { get; private set; }
 

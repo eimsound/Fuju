@@ -199,6 +199,13 @@ internal sealed class StatusNotifierItem : DBusObject, IPlatformTrayIcon
     }
 
     /// <inheritdoc/>
+    public void SetMenuDirection(LayoutDirection direction)
+    {
+        if (!_disposed)
+            _menu.SetDirection(direction == LayoutDirection.RightToLeft);
+    }
+
+    /// <inheritdoc/>
     /// <remarks>StatusNotifierItems have no template images: the image is shown as it is.</remarks>
     public void SetTemplate(bool template)
     {

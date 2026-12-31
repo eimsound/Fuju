@@ -87,6 +87,8 @@ public sealed class TrayIcon : IDisposable
     private bool _hasImage; // The platform has been given an image: the system shows the icon if it shows tray icons.
     private Action? _activated;
     private bool _disposed;
+    private AppWindow? _directionWindow; // The window whose direction the menu follows.
+    private Effect? _direction;
     private int _load; // Which load is current: a newer image, or none, makes an older load's result stale.
 
     /// <summary>Creates an icon with no image; the system shows it once <see cref="Icon"/> has loaded.</summary>
@@ -101,6 +103,7 @@ public sealed class TrayIcon : IDisposable
         _native = tray.CreateTrayIcon(new Events(this));
         _resident = new Resident(this);
         App.AddResident(_resident);
+        FollowDirection(WindowHost.Ambient ?? _scope?.Host);
     }
 
     /// <summary>
@@ -181,6 +184,10 @@ public sealed class TrayIcon : IDisposable
     /// The menu the icon opens, described with the same entries as a drawn menu; <see langword="null"/> (the default)
     /// for none. The array is read when it is set: set a new one to change the entries' texts or structure.
     /// </summary>
+    /// <remarks>
+    /// It is laid out in the direction of the window whose code created the icon (<see cref="AppWindow.Direction"/>), as
+    /// it changes; once that window has closed, in the direction of the main window opened after it.
+    /// </remarks>
     public MenuEntry[]? Menu
     {
         get => _menu;
@@ -268,6 +275,8 @@ public sealed class TrayIcon : IDisposable
         _disposed = true;
         _load++;
         _hasImage = false;
+        _direction?.Dispose();
+        _direction = null;
         _native?.Dispose();
         if (_resident is not null)
             App.RemoveResident(_resident);
@@ -279,6 +288,35 @@ public sealed class TrayIcon : IDisposable
     /// </summary>
     internal bool IsShown =>
         !_disposed && _native is { IsShown: true } && (_hasImage || (_sentTitle is not null && _tray is { ShowsTitleWithoutImage: true }));
+
+    /// <summary>
+    /// Keeps the menu's direction that of <paramref name="host"/>'s window, as it changes; without a window, that of the
+    /// application's language as the system reports it.
+    /// </summary>
+    private void FollowDirection(WindowHost? host)
+    {
+        _direction?.Dispose();
+        _direction = null;
+        if (host is null or { IsClosed: true })
+        {
+            UiLocale preferences = (_platform as IPlatformLocale)?.Locale ?? UiLocale.System;
+            _native!.SetMenuDirection(UiLocale.System.Resolve(preferences).Direction ?? LayoutDirection.LeftToRight);
+            return;
+        }
+
+        AppWindow window = host.AppWindow;
+        _directionWindow = window;
+        Scope.Activation activation = Scope.EnterNone(); // The icon outlives the scope that made it.
+        try
+        {
+            _direction = Effect.Start(() => _native!.SetMenuDirection(
+                window.Direction == LayoutDirection.RightToLeft ? LayoutDirection.RightToLeft : LayoutDirection.LeftToRight));
+        }
+        finally
+        {
+            Scope.Exit(activation);
+        }
+    }
 
     private static IPlatform? Platform => App.RunningPlatform ?? WindowHost.Ambient?.Platform ?? UIDispatcher.Current?.Platform;
 
@@ -429,5 +467,11 @@ public sealed class TrayIcon : IDisposable
         internal override bool KeepsRunning => icon._keepsRunning && icon.IsShown;
 
         internal override void OnApplicationEnding() => icon.Dispose();
+
+        internal override void OnMainWindowOpened(WindowHost host)
+        {
+            if (icon._directionWindow is not { IsOpen: true })
+                icon.FollowDirection(host); // The window it followed is gone, or there was none.
+        }
     }
 }
