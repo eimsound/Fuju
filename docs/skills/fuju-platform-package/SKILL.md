@@ -259,6 +259,8 @@ draws the text where Fuju placed it.
   `OpticalSizing` (the optical size following the size unless it is `None`) a face of their own; resolve the generic
   names `sans-serif`, `serif` and `monospace` to the system's family of each kind
   ([text, "Font features, variable axes and letter spacing"](https://github.com/eimsound/Fuju/blob/main/docs/architecture/text.md#font-features-variable-axes-and-letter-spacing)).
+  A system that rasterises glyphs for Fuju's renderers says how coverage depends on the text colour
+  (`GlyphCorrection`, `GetGlyphTone`); one that wraps another forwards both.
   Letter spacing is the core's: glyph positions arrive with it. Match a description's `StyleName` to a face of that
   name, then a variable face's named instance; answer `HasFamily` from the system's own lookup; and implement
   `AppendGlyphOutline` with the outline the system rasterises, or leave its default (false), and text strokes and

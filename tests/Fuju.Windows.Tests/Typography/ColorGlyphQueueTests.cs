@@ -17,7 +17,7 @@ public sealed class ColorGlyphQueueTests
         var glyphs = new List<ShapedGlyph>();
         foreach (ShapedGlyph glyph in output.Glyphs)
         {
-            if (text.RasterizeGlyph(glyph.Font, glyph.Glyph, 20, 1.5f, 0, 0).IsColor)
+            if (text.RasterizeGlyph(glyph.Font, glyph.Glyph, 20, 1.5f, 0, 0, 0).IsColor)
                 glyphs.Add(glyph);
         }
 

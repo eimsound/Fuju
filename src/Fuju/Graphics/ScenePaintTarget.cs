@@ -234,6 +234,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         bool outlines = DrawsGlyphsAsOutlines;
         if (!outlines)
             _pixelBound++;
+        int tone = _atlas!.TextSystem.GetGlyphTone(color);
         for (int i = 0; i < glyphs.Length; i++)
         {
             ref readonly ShapedGlyph glyph = ref glyphs[i];
@@ -243,7 +244,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
                 continue;
 
             int stepX = GlyphAtlas.StepOf(insideX + gx), stepY = GlyphAtlas.StepOf(insideY + gy);
-            GlyphEntry entry = _atlas!.Get(glyph.Font, glyph.Glyph, fontSize, s, GlyphAtlas.SubpixelOf(stepX, stepY));
+            GlyphEntry entry = _atlas!.Get(glyph.Font, glyph.Glyph, fontSize, s, GlyphAtlas.SubpixelOf(stepX, stepY), tone);
             if (entry.Width == 0)
             {
                 if (entry.IsColor && run.DrawsColorGlyphs && ColorGlyphSupport.IsSupported)

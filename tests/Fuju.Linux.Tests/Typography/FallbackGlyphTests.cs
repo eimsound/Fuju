@@ -97,7 +97,7 @@ public sealed class FallbackGlyphTests
 
         public string Rasterized(HarfRustTextSystem text, ShapedGlyph glyph)
         {
-            text.RasterizeGlyph(glyph.Font, glyph.Glyph, Size, 1, 0, 0);
+            text.RasterizeGlyph(glyph.Font, glyph.Glyph, Size, 1, 0, 0, 0);
             return _last;
         }
     }

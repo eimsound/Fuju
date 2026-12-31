@@ -959,8 +959,8 @@ Wayland and X11 (the table under "Windows and window features").
   the interface font is the desktop's (GNOME's or KDE's setting) where fontconfig has it, else fontconfig's
   `sans-serif`; shaping with HarfRust after splitting runs by script, with fallback per
   cluster from fontconfig's sorted lists and the whole paragraph as context; outlines from Skrifa into the core's
-  exact-area rasteriser, with no hinting, positions of a quarter pixel on both axes and Windows' gamma correction for black
-  text (`src/Shared/Typography/GlyphRendering.cs`); synthetic bold and oblique only where no real face exists. Font
+  exact-area rasteriser, with no hinting, positions of a quarter pixel on both axes and Windows' correction for the text
+  colour (`src/Shared/Typography/GlyphRendering.cs`); synthetic bold and oblique only where no real face exists. Font
   files are memory-mapped. Colour glyphs (COLR versions 0 and 1, CBDT and sbix bitmap strikes) are painted by
   `ColorGlyphPainter` through HarfRust's paint callbacks into `ColorGlyphAtlas`; a glyph that only an `SVG ` table
   colours is drawn from its outline. When the text system starts it sets `Fuju.Imaging.SvgFontFamilies.SansSerif` to

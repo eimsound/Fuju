@@ -36,8 +36,8 @@ public sealed class SlowColorGlyphTests
 
         public void ShapeRun(ReadOnlySpan<char> text, in ShapingRun run, GlyphBuffer output) => Inner.ShapeRun(text, run, output);
 
-        public GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY) =>
-            Inner.RasterizeGlyph(font, glyph, size, scale, subpixelX, subpixelY);
+        public GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY, int tone) =>
+            Inner.RasterizeGlyph(font, glyph, size, scale, subpixelX, subpixelY, tone);
 
         public ColorGlyphBitmap RasterizeColorGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY, Color foreground)
         {

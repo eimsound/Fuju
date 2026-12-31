@@ -446,7 +446,8 @@ public interface ITextSystem
     /// <param name="scale">The device pixels per logical pixel of the target surface.</param>
     /// <param name="subpixelX">The horizontal position of the glyph origin within a device pixel, from 0 up to but not including 1.</param>
     /// <param name="subpixelY">The vertical position, y down, of the glyph origin within a device pixel, from 0 up to but not including 1.</param>
-    GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY);
+    /// <param name="tone">The tone of the colour the glyph is drawn in (<see cref="GetGlyphTone"/>); whether a glyph is a colour glyph does not depend on it.</param>
+    GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY, int tone);
 
     /// <summary>
     /// Rasterises a colour glyph, one for which <see cref="RasterizeGlyph"/> returned <see cref="GlyphBitmap.ColorGlyph"/>,

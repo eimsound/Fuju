@@ -15,8 +15,8 @@ and never sees a line break. This split is stated in the remarks of `ITextSystem
 ## The text system contract
 
 `ITextSystem` (`src/Fuju/Typography/ITextSystem.cs`, with `FontMetrics`, `ShapingRun` and `GlyphBuffer` in
-`src/Fuju/Typography/Shaping.cs`) has nine members, five of them with default implementations (`HasFamily`,
-`AddFont`, `RasterizeColorGlyph`, `RasterizeColorGlyphAsync` and `AppendGlyphOutline`). Its XML documentation is the specification; this section summarises it. All calls are on the
+`src/Fuju/Typography/Shaping.cs`) has eleven members, seven of them with default implementations (`HasFamily`,
+`AddFont`, `GlyphCorrection`, `GetGlyphTone`, `RasterizeColorGlyph`, `RasterizeColorGlyphAsync` and `AppendGlyphOutline`). Its XML documentation is the specification; this section summarises it. All calls are on the
 UI thread.
 
 - **`ResolveFont(in FontDescriptor)`** never fails; it falls back to the system interface font. A null family means
@@ -55,9 +55,14 @@ UI thread.
   - Characters the font cannot display come from fallback faces, and such a glyph carries the fallback face's id.
   - The core sends no line breaks and no tabs.
   - The core owns `output` and reuses it, so shaping allocates nothing once the buffer has grown.
-- **`RasterizeGlyph(font, glyph, size, scale, subpixelX, subpixelY)`** returns an 8-bit coverage mask (`GlyphBitmap`: tight
+- **`RasterizeGlyph(font, glyph, size, scale, subpixelX, subpixelY, tone)`** returns an 8-bit coverage mask (`GlyphBitmap`: tight
   bounds, tightly packed rows) at a device scale, with its origin at a fraction of a pixel in [0, 1) across and down. Glyphs without a
-  mask return an empty bitmap. A colour glyph returns `GlyphBitmap.ColorGlyph` (`IsColor`, no mask).
+  mask return an empty bitmap. A colour glyph returns `GlyphBitmap.ColorGlyph` (`IsColor`, no mask). Its last parameter
+  is the `tone` of the colour the glyph is drawn in.
+- **`GetGlyphTone(foreground)`** (a default member returning 0) numbers the masks a platform has of one glyph for
+  different text colours, where its rasteriser changes the shape with the colour (Core Graphics' font smoothing).
+- **`GlyphCorrection`** (a default property, no correction) is what the renderer does to a mask's coverage for the
+  colour each glyph is drawn in. See "Text colour and weight".
 - **`RasterizeColorGlyph(font, glyph, size, scale, subpixelX, subpixelY, foreground)`** (a default member returning an empty
   `ColorGlyphBitmap`) rasterises a glyph that `RasterizeGlyph` reported as a colour glyph: premultiplied sRGB RGBA,
   tight bounds, offsets as for masks but in fractions where the system drew the picture beside its place, and
@@ -81,10 +86,21 @@ UI thread.
   whole line with the system's own reordering, are outside the contract, for tests and diagnostics.
 - **How glyphs look is decided in one place per text stack**, a `GlyphRendering` class in `Fuju.Apple/Typography`
   (macOS and iOS), `Fuju.Windows/Typography` and `Shared/Typography` (Linux, Android and the web): greyscale
-  anti-aliasing only, exact fractional horizontal positions, and a correction for a black foreground baked into the
-  mask (Core Graphics' font smoothing on Apple systems, DirectWrite's enhanced contrast and gamma on Windows, the same
-  correction elsewhere), because `RasterizeGlyph` does not receive the text colour. Lighter text therefore comes out
-  somewhat thinner than the system would draw it.
+  anti-aliasing only, fractional positions on both axes, and what gives text of each colour its weight.
+- **Text colour and weight.** The framework blends in gamma space, and every platform's text stack changes a glyph's
+  coverage with the colour it is drawn in, never with what is behind it. Fuju does the same for each glyph's own colour,
+  in one of two ways:
+  - Where the change is a function of linear coverage (Windows, and Linux, Android and the web with Windows' default
+    parameters), the masks are linear, one set serves every colour, and the glyph shader applies
+    `Fuju.Typography.GlyphCorrection` (DirectWrite's enhanced contrast and alpha correction) from the sprite's colour. The
+    glyph atlas puts the text system's correction in each scene it serves (`Scene.GlyphCorrection`), and each renderer
+    passes it in its pass uniforms (`text_contrast`, `text_gamma`; `correct_coverage` in the shaders).
+  - Where the change is to the outline (macOS, whose font smoothing dilates it by one of five amounts, chosen by the
+    colour's luminance), each amount is a tone with masks of its own (`GlyphRendering.ToneOf`), rasterised when text of
+    that tone is first drawn, and the correction does nothing. iOS smooths no text and has one tone.
+
+  Text filled with a gradient takes, for each glyph, the gradient's colour about the glyph's middle. Text filled from
+  outlines (under a turn) is covered by area, without either.
 - **Supplying the text system.** Each platform creates its own on first use and disposes it with itself, unless one
   is passed to its constructor, which then stays the caller's to dispose (`ApplePlatform`, `iOSPlatform`,
   `WindowsPlatform`, `LinuxPlatform`, `AndroidPlatform`, `WebPlatform`). `Fuju.Testing` supplies a text system with
@@ -868,8 +884,8 @@ system (Linux, Android and the web) uses it for every glyph; macOS, iOS and Wind
   with `ResolvesOverlaps` (on by default) those pixels are found through monotone chains and computed exactly. Curves
   are flattened to 1/128 pixel (`FlatteningTolerance`).
 - **Coverage stays linear in area.** Gamma, contrast and stem darkening depend on the text colour and the target and
-  belong to the caller (a filter on the mask, as the HarfRust text system's `GlyphRendering` does, or a filter on the
-  outline before `Begin`).
+  belong to the caller (a correction in the renderer, as `GlyphCorrection` is for the HarfRust text system, or a filter
+  on the outline before `Begin`).
 - **Limits.** Masks larger than `MaxDimension` (4096) and non-finite or far-off coordinates give an empty result.
 - **Reuse.** One instance per thread; once warm it allocates only the returned mask.
 
@@ -877,8 +893,8 @@ system (Linux, Android and the web) uses it for every glyph; macOS, iOS and Wind
 
 | System | Fonts | Shaping and fallback | Rasterisation |
 |---|---|---|---|
-| macOS and iOS (`CoreTextSystem`) | Core Text; interface font San Francisco | One `CTTypesetter` per run with `kCTTypesetterOptionForcedEmbeddingLevel` set to the run's level; Core Text itemises, falls back, kerns and forms ligatures | Core Graphics into an alpha-only context, with font smoothing (`GlyphRendering.cs`) |
-| Windows (`DirectWriteTextSystem`) | the system font collection; interface font from `SPI_GETNONCLIENTMETRICS` | One `IDWriteTextLayout` per run, with LRO or RLO in front of the run so DirectWrite does not resolve directions again (the override's own cluster is dropped); DirectWrite itemises and falls back, steered by the run's language or the user's locale | `IDWriteGlyphRunAnalysis` at the requested subpixel origin on both axes (`GlyphRasterizer.cs`), symmetric rendering without grid fitting, with DirectWrite's enhanced contrast and gamma |
+| macOS and iOS (`CoreTextSystem`) | Core Text; interface font San Francisco | One `CTTypesetter` per run with `kCTTypesetterOptionForcedEmbeddingLevel` set to the run's level; Core Text itemises, falls back, kerns and forms ligatures | Core Graphics into an alpha-only context, with macOS' font smoothing for the text colour (`GlyphRendering.cs`) |
+| Windows (`DirectWriteTextSystem`) | the system font collection; interface font from `SPI_GETNONCLIENTMETRICS` | One `IDWriteTextLayout` per run, with LRO or RLO in front of the run so DirectWrite does not resolve directions again (the override's own cluster is dropped); DirectWrite itemises and falls back, steered by the run's language or the user's locale | `IDWriteGlyphRunAnalysis` at the requested subpixel origin on both axes (`GlyphRasterizer.cs`), symmetric rendering without grid fitting; DirectWrite's enhanced contrast and gamma in the renderer |
 | Linux (`LinuxTextSystem`) | fontconfig, loaded at run time; interface font the desktop's (GNOME's or KDE's setting) when fontconfig has it, else `sans-serif` | HarfRust from the native library, per script piece, with the whole paragraph as context; fallback per cluster through fontconfig's sorted lists | Skrifa's outlines, through HarfRust's draw callbacks, into `OutlineRasterizer`; no hinting |
 | Android (`AndroidTextSystem`) | the system's `font_fallback.xml` or `fonts.xml` (`AndroidFontCatalog`); interface font `sans-serif` | as on Linux, with the fallback lists of the system's font configuration | as on Linux |
 | Web (`WebTextSystem`) | only fonts given to `AddFont`: the bundled `default.ttf` (`FujuWebDefaultFont`) and the application's `FujuWebFont` items (`WebFontCatalog`) | as on Linux among those fonts; text none of them covers is measured and drawn by the browser in the user's fonts (`BrowserFallbackGlyphs`, a 2D canvas) | as on Linux; the browser's pixels for fallback text |
@@ -922,8 +938,10 @@ wrapping it in a public class of its own (`LinuxTextSystem`, `AndroidTextSystem`
 - **Synthetic styles** (`GlyphRendering.cs`), only when the system has no real face: bold by making the outline
   1/24 em heavier (`GlyphOutline.Embolden`), with the advance grown as much; italic as a 12° slant. Where fontconfig's
   configuration fakes a weight or slant, the face's real style is recovered.
-- **Gamma.** The masks carry DirectWrite's correction for black text at Windows' defaults (gamma 1.8, enhanced
-  contrast 1.0), copied from `Fuju.Windows.Typography.GlyphRendering.BuildCorrection`; keep the two in step.
+- **Gamma.** The masks are linear coverage; the renderer corrects them for the text colour as on Windows, at Windows'
+  defaults (gamma 1.8, enhanced contrast 1.0). The browser's masks of fallback text, which are what it blends for black
+  text, are first turned into the linear coverage that the correction makes them from (`GlyphRendering.Uncorrect`), so
+  that black text stays as the browser draws it and other colours match the text beside it.
 - **SVG text.** At start the text system sets `Fuju.Imaging.SvgFontFamilies.SansSerif`, when nothing has, to the
   interface font's family, because resvg would otherwise look for Arial.
 - **Allocation.** Warm shaping allocates nothing, fallback and multi-character clusters included; rasterising

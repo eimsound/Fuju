@@ -1,3 +1,4 @@
+using Fuju.Typography;
 using Fuju.Windows.Typography.Interop;
 
 namespace Fuju.Windows.Typography;
@@ -24,19 +25,14 @@ namespace Fuju.Windows.Typography;
 /// <c>DWRITE_TEXTURE_ALIASED_1x1</c>, which then holds 8-bit coverage). No ClearType colour fringes.
 /// </para>
 /// <para>
-/// <b>Gamma and enhanced contrast.</b> <c>CreateAlphaTexture</c> returns linear coverage. Direct2D does not blend
-/// that directly: it raises the coverage with the grayscale enhanced contrast and then applies an alpha correction
-/// that depends on the gamma and on the text colour's brightness (the algorithm published in Windows Terminal's
-/// <c>dwrite_helpers.hlsl</c> and <c>dwrite_helpers.cpp</c>, described there as DirectWrite's own). The framework
-/// blends coverage in gamma space, as Direct2D does, but <see cref="Fuju.Typography.ITextSystem.RasterizeGlyph"/>
-/// does not receive the colour. The masks therefore carry the whole correction for a black foreground, computed
-/// from the system's rendering parameters (<c>IDWriteRenderingParams1::GetGamma</c> and
-/// <c>GetGrayscaleEnhancedContrast</c>, read once): black text composited by the framework gets the blend that
-/// algorithm gives black grayscale text (not compared here with Direct2D's own output), and lighter colours come
-/// out thinner than it would draw them, white text most. This is the
-/// same choice as on macOS, where the smoothing level of a black fill is used for every colour. The correction is a
-/// 256-entry table, <see cref="Correct"/>. The thin-font boost Direct2D applies to a few legacy families (Courier
-/// New and others) is not applied.
+/// <b>Gamma and enhanced contrast.</b> <c>CreateAlphaTexture</c> returns linear coverage, and the masks hold it as it is.
+/// Direct2D does not blend that directly: it raises the coverage with the grayscale enhanced contrast and then applies an
+/// alpha correction that depends on the gamma and on the text colour's brightness (the algorithm published in Windows
+/// Terminal's <c>dwrite_helpers.hlsl</c> and <c>dwrite_helpers.cpp</c>, described there as DirectWrite's own). The renderer
+/// does the same in the glyph shader, for the colour of each glyph (<see cref="Correction"/>, from the system's rendering
+/// parameters, <c>IDWriteRenderingParams1::GetGamma</c> and <c>GetGrayscaleEnhancedContrast</c>, read once), so text of
+/// every colour gets the blend that algorithm gives it (not compared here with Direct2D's own output). The thin-font boost
+/// Direct2D applies to a few legacy families (Courier New and others) is not applied.
 /// </para>
 /// </remarks>
 internal sealed unsafe class GlyphRendering
@@ -55,15 +51,13 @@ internal sealed unsafe class GlyphRendering
     public const int AntialiasMode = DW.DWRITE_TEXT_ANTIALIAS_MODE_GRAYSCALE;
     public const int TextureType = DW.DWRITE_TEXTURE_ALIASED_1x1;
 
-    private readonly byte[] _correction = new byte[256];
-
-    /// <summary>Reads the system rendering parameters and builds the coverage correction.</summary>
+    /// <summary>Reads the system rendering parameters and makes the coverage correction.</summary>
     /// <param name="renderingParams">The system's <c>IDWriteRenderingParams1</c> (borrowed).</param>
     public GlyphRendering(IDWriteRenderingParams1* renderingParams)
     {
         Gamma = renderingParams->GetGamma();
         GrayscaleEnhancedContrast = renderingParams->GetGrayscaleEnhancedContrast();
-        BuildCorrection(Gamma, GrayscaleEnhancedContrast, _correction);
+        Correction = GlyphCorrection.Create(Gamma, GrayscaleEnhancedContrast);
     }
 
     /// <summary>The system's text gamma (1.8 unless the ClearType tuner changed it).</summary>
@@ -72,48 +66,6 @@ internal sealed unsafe class GlyphRendering
     /// <summary>The system's grayscale enhanced contrast (1.0 unless changed).</summary>
     public float GrayscaleEnhancedContrast { get; }
 
-    /// <summary>Maps linear coverage to the coverage the framework should blend in gamma space.</summary>
-    public ReadOnlySpan<byte> Correct => _correction;
-
-    /// <summary>
-    /// Fills the correction table: DirectWrite's grayscale enhanced contrast followed by its alpha correction,
-    /// both for a black foreground (lightness 0, intensity 0).
-    /// </summary>
-    internal static void BuildCorrection(float gamma, float contrast, Span<byte> table)
-    {
-        // DWrite_GetGammaRatios: the ratios for gamma 1.0 to 2.2 in steps of 0.1, each divided by 4.
-        ReadOnlySpan<float> ratios =
-        [
-            0.0000f, 0.0000f, 0.0000f, 0.0000f,
-            0.0166f, -0.0807f, 0.2227f, -0.0751f,
-            0.0350f, -0.1760f, 0.4325f, -0.1370f,
-            0.0543f, -0.2821f, 0.6302f, -0.1876f,
-            0.0739f, -0.3963f, 0.8167f, -0.2287f,
-            0.0933f, -0.5161f, 0.9926f, -0.2616f,
-            0.1121f, -0.6395f, 1.1588f, -0.2877f,
-            0.1300f, -0.7649f, 1.3159f, -0.3080f,
-            0.1469f, -0.8911f, 1.4644f, -0.3234f,
-            0.1627f, -1.0170f, 1.6051f, -0.3347f,
-            0.1773f, -1.1420f, 1.7385f, -0.3426f,
-            0.1908f, -1.2652f, 1.8650f, -0.3476f,
-            0.2031f, -1.3864f, 1.9851f, -0.3501f,
-        ];
-        int index = Math.Clamp((int)((gamma * 10.0f) + 0.5f), 10, 22) - 10;
-        const float norm24 = (float)(256.0 / 255 * 4);
-
-        // With a black foreground only the second and fourth ratios matter: the first and third are multiplied
-        // by the colour's intensity, which is zero.
-        float g1 = norm24 * (ratios[(index * 4) + 1] / 4f);
-        float g3 = norm24 * (ratios[(index * 4) + 3] / 4f);
-
-        // DWrite_ApplyLightOnDarkContrastAdjustment for lightness 0: the full contrast applies.
-        float k = Math.Max(0f, contrast);
-        for (int i = 0; i < 256; i++)
-        {
-            float a = i / 255f;
-            float contrasted = a * (k + 1f) / ((a * k) + 1f);
-            float corrected = contrasted + (contrasted * (1f - contrasted) * ((g1 * contrasted) + g3));
-            table[i] = (byte)Math.Clamp((int)MathF.Round(corrected * 255f), 0, 255);
-        }
-    }
+    /// <summary>What the renderer does to the masks' linear coverage for a glyph's colour.</summary>
+    public GlyphCorrection Correction { get; }
 }

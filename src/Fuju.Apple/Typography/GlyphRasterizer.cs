@@ -45,7 +45,8 @@ internal sealed unsafe class GlyphRasterizer : IDisposable
     /// <param name="scale">Device pixels per logical pixel; positive and finite.</param>
     /// <param name="subpixelX">The fraction of a device pixel the origin is offset by, in [0, 1).</param>
     /// <param name="subpixelY">The fraction of a device pixel the origin is offset down by, in [0, 1).</param>
-    public GlyphBitmap Rasterize(void* font, ushort glyph, float scale, float subpixelX, float subpixelY)
+    /// <param name="tone">The font smoothing to draw with (<see cref="GlyphRendering.ToneOf"/>).</param>
+    public GlyphBitmap Rasterize(void* font, ushort glyph, float scale, float subpixelX, float subpixelY, int tone)
     {
         CGRect bounds;
         CoreText.CTFontGetBoundingRectsForGlyphs(font, CoreText.kCTFontOrientationHorizontal, &glyph, &bounds, 1);
@@ -84,6 +85,7 @@ internal sealed unsafe class GlyphRasterizer : IDisposable
                 NativeMemory.Clear(box, (nuint)height * (nuint)stride);
 
                 CoreGraphics.CGContextSaveGState(context);
+                GlyphRendering.SetTone(context, tone);
                 CoreGraphics.CGContextScaleCTM(context, scale, scale);
                 var origin = new CGPoint(((double)subpixelX - left) / scale, (-down - bottom) / scale);
                 CoreText.CTFontDrawGlyphs(font, &glyph, &origin, 1, context);

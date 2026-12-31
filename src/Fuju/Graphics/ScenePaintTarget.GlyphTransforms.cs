@@ -48,7 +48,7 @@ internal sealed partial class ScenePaintTarget
         (float wholeX, float insideX) = PixelOf(_ox);
         (float wholeY, float insideY) = PixelOf(_oy);
         int stepX = GlyphAtlas.StepOf(insideX + gx), stepY = GlyphAtlas.StepOf(insideY + gy);
-        GlyphEntry entry = _atlas!.Get(glyph.Font, glyph.Glyph, fontSize, scale, GlyphAtlas.SubpixelOf(stepX, stepY));
+        GlyphEntry entry = _atlas!.Get(glyph.Font, glyph.Glyph, fontSize, scale, GlyphAtlas.SubpixelOf(stepX, stepY), _atlas.TextSystem.GetGlyphTone(color));
         if (entry.Width == 0)
         {
             if (entry.IsColor && ColorGlyphSupport.IsSupported)

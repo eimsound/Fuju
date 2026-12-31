@@ -149,7 +149,7 @@ public sealed unsafe class DirectWriteTextSystem : ITextSystem, IDisposable
 
             _rendering = new GlyphRendering(renderingParams1);
             Com.Release(renderingParams1);
-            _rasterizer = new GlyphRasterizer(factory, _rendering);
+            _rasterizer = new GlyphRasterizer(factory);
             _fonts = new FontTable(factory, collection, CreateSystemFamily(factory, collection), UserLocale());
             _shaper = new LineShaper(_fonts);
             _shaperHandle = GCHandle.Alloc(_shaper);
@@ -405,11 +405,14 @@ public sealed unsafe class DirectWriteTextSystem : ITextSystem, IDisposable
     }
 
     /// <inheritdoc/>
+    public GlyphCorrection GlyphCorrection => _rendering.Correction;
+
+    /// <inheritdoc/>
     /// <exception cref="ArgumentOutOfRangeException">
     /// The font is not from this text system, the size or scale is not positive and finite, or the subpixel offset
     /// is not a number.
     /// </exception>
-    public GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY)
+    public GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY, int tone)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ValidatePositive(size, nameof(size));

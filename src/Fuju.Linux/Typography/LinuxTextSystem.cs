@@ -102,9 +102,12 @@ public sealed class LinuxTextSystem : ITextSystem, IDisposable
     public void ShapeRun(ReadOnlySpan<char> text, in ShapingRun run, GlyphBuffer output) => _inner.ShapeRun(text, run, output);
 
     /// <inheritdoc/>
+    public GlyphCorrection GlyphCorrection => _inner.GlyphCorrection;
+
+    /// <inheritdoc/>
     /// <exception cref="ArgumentOutOfRangeException">The font is not from this text system, or the size or scale is not positive and finite.</exception>
-    public GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY) =>
-        _inner.RasterizeGlyph(font, glyph, size, scale, subpixelX, subpixelY);
+    public GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY, int tone) =>
+        _inner.RasterizeGlyph(font, glyph, size, scale, subpixelX, subpixelY, tone);
 
     /// <inheritdoc/>
     /// <remarks>

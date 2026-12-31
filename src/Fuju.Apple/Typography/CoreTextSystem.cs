@@ -335,11 +335,15 @@ public sealed unsafe class CoreTextSystem : ITextSystem, IDisposable
     }
 
     /// <inheritdoc/>
+    /// <remarks>The level of font smoothing Core Graphics draws the colour with (<see cref="GlyphRendering.ToneOf"/>).</remarks>
+    public int GetGlyphTone(Color foreground) => GlyphRendering.ToneOf(foreground);
+
+    /// <inheritdoc/>
     /// <exception cref="ArgumentOutOfRangeException">
     /// The font is not from this text system, the size or scale is not positive and finite, or the
     /// subpixel offset is not a number.
     /// </exception>
-    public GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY)
+    public GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY, int tone)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ValidatePositive(size, nameof(size));
@@ -361,7 +365,7 @@ public sealed unsafe class CoreTextSystem : ITextSystem, IDisposable
 
         using var pool = AutoreleasePool.Push();
         SizedFont sized = _fonts.GetSized(font, size);
-        return _rasterizer.Rasterize(sized.Font, glyph, scale, Math.Clamp(subpixelX, 0f, LargestBelowOne), Math.Clamp(subpixelY, 0f, LargestBelowOne));
+        return _rasterizer.Rasterize(sized.Font, glyph, scale, Math.Clamp(subpixelX, 0f, LargestBelowOne), Math.Clamp(subpixelY, 0f, LargestBelowOne), tone);
     }
 
     /// <inheritdoc/>

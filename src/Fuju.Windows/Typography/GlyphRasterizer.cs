@@ -27,16 +27,13 @@ internal sealed unsafe class GlyphRasterizer : IDisposable
     private static readonly GlyphBitmap Empty = new(0, 0, 0, 0, []);
 
     private readonly DWriteFactory* _factory;
-    private readonly GlyphRendering _rendering;
     private byte* _buffer;
     private nuint _capacity;
 
     /// <param name="factory">The factory (borrowed; must outlive the rasteriser).</param>
-    /// <param name="rendering">The rendering decisions.</param>
-    public GlyphRasterizer(DWriteFactory* factory, GlyphRendering rendering)
+    public GlyphRasterizer(DWriteFactory* factory)
     {
         _factory = factory;
-        _rendering = rendering;
     }
 
     /// <summary>Rasterises one glyph. See <see cref="ITextSystem.RasterizeGlyph"/> for the conventions.</summary>
@@ -124,7 +121,7 @@ internal sealed unsafe class GlyphRasterizer : IDisposable
     private double Sample(int x, int y, int width, int height) =>
         (uint)x < (uint)width && (uint)y < (uint)height ? _buffer[((nint)y * width) + x] : 0;
 
-    /// <summary>Cuts the tight mask out of a linear coverage image whose top-left pixel is at (<paramref name="left"/>, <paramref name="top"/>), applying the correction.</summary>
+    /// <summary>Cuts the tight mask out of a linear coverage image whose top-left pixel is at (<paramref name="left"/>, <paramref name="top"/>).</summary>
     private GlyphBitmap Cut(byte* image, int width, int height, int left, int top)
     {
         if (!FindInk(image, width, height, out int minX, out int minY, out int maxX, out int maxY))
@@ -135,15 +132,9 @@ internal sealed unsafe class GlyphRasterizer : IDisposable
         int maskWidth = maxX - minX + 1;
         int maskHeight = maxY - minY + 1;
         byte[] coverage = GC.AllocateUninitializedArray<byte>(maskWidth * maskHeight);
-        ReadOnlySpan<byte> correct = _rendering.Correct;
         for (int y = 0; y < maskHeight; y++)
         {
-            byte* row = image + ((nint)(minY + y) * width) + minX;
-            Span<byte> target = coverage.AsSpan(y * maskWidth, maskWidth);
-            for (int x = 0; x < maskWidth; x++)
-            {
-                target[x] = correct[row[x]];
-            }
+            new ReadOnlySpan<byte>(image + ((nint)(minY + y) * width) + minX, maskWidth).CopyTo(coverage.AsSpan(y * maskWidth, maskWidth));
         }
 
         return new GlyphBitmap(maskWidth, maskHeight, left + minX, top + minY, coverage);

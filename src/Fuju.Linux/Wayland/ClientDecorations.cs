@@ -548,7 +548,9 @@ internal sealed unsafe class ClientDecorations : WaylandListener, IDisposable
         if (glyphs.IsEmpty)
             return;
 
-        Color? colorForeground = null;
+        Color foreground = Color.Rgb((byte)(ink >> 16), (byte)(ink >> 8), (byte)ink);
+        GlyphCorrection correction = textSystem.GlyphCorrection;
+        int tone = textSystem.GetGlyphTone(foreground);
         for (int i = 0; i < glyphs.Length; i++)
         {
             ref readonly ShapedGlyph glyph = ref glyphs[i];
@@ -557,18 +559,17 @@ internal sealed unsafe class ClientDecorations : WaylandListener, IDisposable
             int originX = (int)MathF.Floor(gx), originY = (int)MathF.Floor(gy);
             float subpixelX = gx - originX, subpixelY = gy - originY;
 
-            GlyphBitmap bitmap = textSystem.RasterizeGlyph(glyph.Font, glyph.Glyph, TitleFontSize, scale, subpixelX, subpixelY);
+            GlyphBitmap bitmap = textSystem.RasterizeGlyph(glyph.Font, glyph.Glyph, TitleFontSize, scale, subpixelX, subpixelY, tone);
             if (!bitmap.IsColor)
             {
                 if (bitmap.Width > 0 && bitmap.Height > 0 && bitmap.Coverage.Length >= bitmap.Width * bitmap.Height)
                 {
                     BlitMonoGlyph(pixels, stridePixels, clipLeft, clipTop, clipRight, clipBottom,
-                        originX + bitmap.Left, originY + bitmap.Top, bitmap.Width, bitmap.Height, bitmap.Coverage, ink);
+                        originX + bitmap.Left, originY + bitmap.Top, bitmap.Width, bitmap.Height, bitmap.Coverage, ink, correction, foreground);
                 }
             }
             else if (ColorGlyphsSupported)
             {
-                Color foreground = colorForeground ??= Color.Rgb((byte)(ink >> 16), (byte)(ink >> 8), (byte)ink);
                 ColorGlyphBitmap colorBitmap = textSystem.RasterizeColorGlyph(glyph.Font, glyph.Glyph, TitleFontSize, scale, subpixelX, subpixelY, foreground);
                 if (colorBitmap.Width > 0 && colorBitmap.Height > 0 && colorBitmap.Pixels is { } srcPixels &&
                     srcPixels.Length >= colorBitmap.Width * colorBitmap.Height * 4)
@@ -655,7 +656,7 @@ internal sealed unsafe class ClientDecorations : WaylandListener, IDisposable
     }
 
     private static void BlitMonoGlyph(Span<uint> pixels, int stridePixels, int clipLeft, int clipTop, int clipRight, int clipBottom,
-        int dstX0, int dstY0, int width, int height, byte[] coverage, uint ink)
+        int dstX0, int dstY0, int width, int height, byte[] coverage, uint ink, in GlyphCorrection correction, Color foreground)
     {
         int x0 = Math.Max(clipLeft, dstX0);
         int y0 = Math.Max(clipTop, dstY0);
@@ -671,7 +672,7 @@ internal sealed unsafe class ClientDecorations : WaylandListener, IDisposable
                 if (cov == 0)
                     continue;
                 int dstIndex = dstRow + px;
-                pixels[dstIndex] = cov == 255 ? ink : Blend(ink, pixels[dstIndex], cov / 255f);
+                pixels[dstIndex] = cov == 255 ? ink : Blend(ink, pixels[dstIndex], correction.Apply(cov / 255f, foreground));
             }
         }
     }

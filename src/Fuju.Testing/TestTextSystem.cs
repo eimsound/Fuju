@@ -139,7 +139,7 @@ public sealed class TestTextSystem : ITextSystem
     }
 
     /// <inheritdoc/>
-    public GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY)
+    public GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY, int tone)
     {
         RasterizeCalls++;
         if (font == ColorFont)

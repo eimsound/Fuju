@@ -22,9 +22,12 @@ public sealed class GlyphFittingTests
         Assert.AreEqual(characters.Length, shaped.Glyphs.Length);
         foreach (ShapedGlyph glyph in shaped.Glyphs)
         {
-            GlyphBitmap on = text.RasterizeGlyph(glyph.Font, glyph.Glyph, size, scale, 0, 0);
-            GlyphBitmap beside = text.RasterizeGlyph(glyph.Font, glyph.Glyph, size, scale, 0, 1 / 32f);
-            Assert.IsLessThan(0.1f, LargestDifference(on, beside), "glyph " + glyph.Glyph); // The move alone changes a pixel by a few percent.
+            for (int tone = 0; tone <= text.GetGlyphTone(Color.White); tone++)
+            {
+                GlyphBitmap on = text.RasterizeGlyph(glyph.Font, glyph.Glyph, size, scale, 0, 0, tone);
+                GlyphBitmap beside = text.RasterizeGlyph(glyph.Font, glyph.Glyph, size, scale, 0, 1 / 32f, tone);
+                Assert.IsLessThan(0.1f, LargestDifference(on, beside), $"glyph {glyph.Glyph}, tone {tone}"); // The move alone changes a pixel by a few percent.
+            }
         }
     }
 

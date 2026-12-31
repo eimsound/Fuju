@@ -718,7 +718,7 @@ public sealed class WebAccessibilityTests
             output.EndRun(total);
         }
 
-        public GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY) =>
+        public GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY, int tone) =>
             default;
     }
 }

@@ -36,7 +36,7 @@ public sealed class TextLayoutEditTests
             return new FontMetrics(ascent, size * 0.2f, 0, size * 0.1f, size / 14, size * 0.3f, size / 14);
         }
 
-        public GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY) => default;
+        public GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY, int tone) => default;
 
         private static bool Joins(char c) => c is >= 'ؠ' and <= 'ي';
 

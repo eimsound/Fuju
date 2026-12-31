@@ -47,8 +47,11 @@ public sealed class WebTextSystem : ITextSystem, IDisposable
         _inner.ShapeRun(text, run, output);
 
     /// <inheritdoc/>
-    public GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY) =>
-        _inner.RasterizeGlyph(font, glyph, size, scale, subpixelX, subpixelY);
+    public GlyphCorrection GlyphCorrection => _inner.GlyphCorrection;
+
+    /// <inheritdoc/>
+    public GlyphBitmap RasterizeGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY, int tone) =>
+        _inner.RasterizeGlyph(font, glyph, size, scale, subpixelX, subpixelY, tone);
 
     /// <inheritdoc/>
     public ColorGlyphBitmap RasterizeColorGlyph(FontId font, ushort glyph, float size, float scale, float subpixelX, float subpixelY, Color foreground) =>

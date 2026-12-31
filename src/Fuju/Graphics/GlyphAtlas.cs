@@ -11,7 +11,8 @@ namespace Fuju.Graphics;
 /// <para>
 /// A glyph is cached per font, glyph index, font size, device scale and the step inside a device pixel, across and down,
 /// that its origin falls nearest to (<see cref="StepOf"/>): text is drawn within half a step of its position, without one
-/// rasterisation per position.
+/// rasterisation per position. The masks of each tone (<see cref="ITextSystem.GetGlyphTone"/>) are kept apart, under the same
+/// keys: a colour adds masks only when it is the first of its tone, and a text system without tones has one set.
 /// </para>
 /// <para>
 /// Pages are square, <see cref="PreferredPageSize"/> texels on a side or the renderer's maximum if that
@@ -48,7 +49,9 @@ internal sealed class GlyphAtlas : IDisposable, IAtlasClient
 
     private readonly ITextSystem _textSystem;
     private readonly Dictionary<GlyphKey, GlyphEntry> _entries = [];
+    private Dictionary<GlyphKey, GlyphEntry>?[] _tonedEntries = []; // Those of the tones above 0, from tone 1.
     private GlyphKey[] _keyOfSlot = new GlyphKey[64];
+    private byte[] _toneOfSlot = new byte[64];
     private Dictionary<GlyphKey, GlyphEntry>? _colorGlyphs;
 
     public GlyphAtlas(IRenderer renderer, ITextSystem textSystem)
@@ -89,7 +92,16 @@ internal sealed class GlyphAtlas : IDisposable, IAtlasClient
     public int PageCount => Allocator.PageCount;
 
     /// <summary>The number of cached glyphs, including those without ink and colour glyphs.</summary>
-    public int Count => _entries.Count + (_colorGlyphs?.Count ?? 0);
+    public int Count
+    {
+        get
+        {
+            int count = _entries.Count + (_colorGlyphs?.Count ?? 0);
+            foreach (Dictionary<GlyphKey, GlyphEntry>? toned in _tonedEntries)
+                count += toned?.Count ?? 0;
+            return count;
+        }
+    }
 
     /// <summary>The number of entries, glyphs and paths, evicted so far.</summary>
     public int EvictedCount => Allocator.EvictedCount;
@@ -111,7 +123,7 @@ internal sealed class GlyphAtlas : IDisposable, IAtlasClient
     /// <summary>Starts a painted frame: <paramref name="current"/> is being filled, <paramref name="previous"/> was drawn last.</summary>
     public void BeginFrame(Scene current, Scene? previous)
     {
-        _ = current;
+        current.GlyphCorrection = _textSystem.GlyphCorrection;
         Allocator.BeginFrame(previous);
         if (ColorGlyphSupport.IsSupported)
             Colors?.BeginFrame(previous);
@@ -134,11 +146,13 @@ internal sealed class GlyphAtlas : IDisposable, IAtlasClient
     /// <param name="size">The font size, in logical pixels.</param>
     /// <param name="scale">Device pixels per logical pixel.</param>
     /// <param name="subpixel">The steps inside the pixel, across and down, that its origin is at (<see cref="SubpixelOf"/>).</param>
+    /// <param name="tone">The tone of the colour the glyph is drawn in (<see cref="ITextSystem.GetGlyphTone"/>).</param>
     /// <returns>The entry; one with zero width for glyphs without ink or too large for any texture.</returns>
-    public GlyphEntry Get(FontId font, ushort glyph, float size, float scale, byte subpixel)
+    public GlyphEntry Get(FontId font, ushort glyph, float size, float scale, byte subpixel, int tone)
     {
+        Dictionary<GlyphKey, GlyphEntry> entries = tone == 0 ? _entries : EntriesOf(tone);
         var key = new GlyphKey(font, glyph, size, scale, subpixel);
-        ref GlyphEntry entry = ref CollectionsMarshal.GetValueRefOrNullRef(_entries, key);
+        ref GlyphEntry entry = ref CollectionsMarshal.GetValueRefOrNullRef(entries, key);
         if (!System.Runtime.CompilerServices.Unsafe.IsNullRef(ref entry))
         {
             if (entry.Slot >= 0)
@@ -153,11 +167,11 @@ internal sealed class GlyphAtlas : IDisposable, IAtlasClient
         if (ColorGlyphSupport.IsSupported && _colorGlyphs is { } colors && colors.ContainsKey(colorKey))
             return GlyphEntry.Color;
 
-        GlyphEntry added = Add(key);
+        GlyphEntry added = Add(key, tone);
         if (ColorGlyphSupport.IsSupported && added.IsColor)
             (_colorGlyphs ??= []).Add(colorKey, added);
         else
-            _entries.Add(key, added);
+            entries.Add(key, added);
         return added;
     }
 
@@ -182,15 +196,25 @@ internal sealed class GlyphAtlas : IDisposable, IAtlasClient
         if (ColorGlyphSupport.IsSupported)
             Colors?.Dispose();
         _entries.Clear();
+        _tonedEntries = [];
     }
 
-    void IAtlasClient.Evicted(int slot) => _entries.Remove(_keyOfSlot[slot]);
+    void IAtlasClient.Evicted(int slot) => EntriesOf(_toneOfSlot[slot]).Remove(_keyOfSlot[slot]);
 
-    private GlyphEntry Add(in GlyphKey key)
+    private Dictionary<GlyphKey, GlyphEntry> EntriesOf(int tone)
+    {
+        if (tone == 0)
+            return _entries;
+        if (tone > _tonedEntries.Length)
+            Array.Resize(ref _tonedEntries, tone);
+        return _tonedEntries[tone - 1] ??= [];
+    }
+
+    private GlyphEntry Add(in GlyphKey key, int tone)
     {
         GlyphBitmap bitmap = _textSystem.RasterizeGlyph(
             key.Font, key.Glyph, key.Size, key.Scale,
-            (key.Subpixel & (SubpixelSteps - 1)) / (float)SubpixelSteps, (key.Subpixel >> SubpixelBits) / (float)SubpixelSteps);
+            (key.Subpixel & (SubpixelSteps - 1)) / (float)SubpixelSteps, (key.Subpixel >> SubpixelBits) / (float)SubpixelSteps, tone);
 
         if (ColorGlyphSupport.IsSupported && bitmap.IsColor)
             return GlyphEntry.Color; // without colour glyphs, a blank entry (the bitmap has no mask)
@@ -201,8 +225,13 @@ internal sealed class GlyphAtlas : IDisposable, IAtlasClient
             return new GlyphEntry(default, default, bitmap.Left, bitmap.Top, 0, 0, -1);
 
         if (slot >= _keyOfSlot.Length)
+        {
             Array.Resize(ref _keyOfSlot, Math.Max(slot + 1, _keyOfSlot.Length * 2));
+            Array.Resize(ref _toneOfSlot, _keyOfSlot.Length);
+        }
+
         _keyOfSlot[slot] = key;
+        _toneOfSlot[slot] = (byte)tone;
         TextureId texture = Allocator.TextureOf(slot);
         Rect source = Allocator.SourceOf(slot);
         Renderer.UpdateTexture(texture, (int)source.X, (int)source.Y, width, height, bitmap.Coverage.AsSpan(0, width * height));

@@ -37,7 +37,7 @@ public sealed class InterfaceFontTests
         Assert.AreEqual("DejaVu Sans", text.FamilyOf(desktop), "a description without a family is the desktop's font");
         Assert.AreEqual("DejaVu Sans", text.FamilyOf(text.ResolveFont(new FontDescriptor("Segoe UI Variable"))), "and so is a family fontconfig does not have");
         Assert.AreNotEqual(before, desktop, "a new id: the old one keeps its face");
-        Assert.AreNotEqual(0, text.RasterizeGlyph(before, glyphA, 14, 1, 0, 0).Width, "the old id still draws");
+        Assert.AreNotEqual(0, text.RasterizeGlyph(before, glyphA, 14, 1, 0, 0, 0).Width, "the old id still draws");
 
         int changes = 0;
         platform.ObserveAppearance(() => changes++);
