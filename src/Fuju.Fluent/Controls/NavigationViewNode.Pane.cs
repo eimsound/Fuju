@@ -96,6 +96,7 @@ public sealed partial class NavigationViewNode
         var rows = new List<NavNode>();
         Append(_levels[section], rows, nested);
         _rows[section] = rows;
+        PlaceReveals();
         return rows;
     }
 
@@ -104,7 +105,8 @@ public sealed partial class NavigationViewNode
         foreach (NavNode node in level.Nodes)
         {
             rows.Add(node);
-            bool moves = _reveal?.Owner == node;
+            NavReveal? reveal = RevealOf(node);
+            bool moves = reveal is not null;
             if (!nested || node.Children is not { } children || !(node.IsExpanded || moves))
                 continue;
             int start = rows.Count;
@@ -117,10 +119,9 @@ public sealed partial class NavigationViewNode
             int most = 2 + (int)(Reactive.Untracked(() => _list?.ViewportSize.Height ?? 0) / NavReveal.LeastRow);
             if (rows.Count - start > most)
                 rows.RemoveRange(start + most, rows.Count - start - most);
-            _reveal!.Rows.Clear();
+            reveal!.Rows.Clear();
             for (int i = start; i < rows.Count; i++)
-                _reveal.Rows.Add(rows[i]);
-            _reveal.Place();
+                reveal.Rows.Add(rows[i]);
         }
     }
 
@@ -487,7 +488,7 @@ public sealed partial class NavigationViewNode
 
     private bool CanTakeFocus(NavNode node)
     {
-        if (node.GetKind() != NavKind.Item || (_reveal is { Opening: false } && IsRevealing(node)))
+        if (node.GetKind() != NavKind.Item || _reveals.Exists(r => !r.Opening && r.Holds(node)))
             return false;
         return node.Row is { IsMounted: true } row ? row.IsEffectivelyEnabled && row.IsEffectivelyVisible : node.WouldBeEnabled();
     }
@@ -516,8 +517,12 @@ public sealed partial class NavigationViewNode
 
     private void Reveal(NavNode node, ScrollAlignment alignment, bool focus)
     {
-        if (_reveal is { } reveal && reveal.Holds(node) && !reveal.Rows.Contains(node))
-            FinishReveal(); // Only the first rows are there until it ends.
+        for (int i = _reveals.Count - 1; i >= 0; i--)
+        {
+            if (_reveals[i].Holds(node) && !_reveals[i].Rows.Contains(node))
+                FinishReveal(_reveals[i]); // Only the first rows are there until it ends.
+        }
+
         _sought = node;
         _soughtAlignment = alignment;
         _soughtFocus = focus;

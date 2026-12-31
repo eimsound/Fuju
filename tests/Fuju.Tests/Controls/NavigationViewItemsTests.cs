@@ -191,6 +191,83 @@ public sealed class NavigationViewItemsTests
     }
 
     [TestMethod]
+    public void TheItemSelectedAtTheStartIsBroughtIntoViewOnceEvenIfTheSourceHasItLater()
+    {
+        Page[] all = [.. Enumerable.Range(0, 200).Select(i => i == 150 ? P("150", P("under")) : P(i.ToString()))];
+        var pages = new Signal<Page[]>([]);
+        var selected = new Signal<string?>("under");
+        NavigationViewNode view = null!;
+        using (UITest ui = UITest.Mount(() => view = View(() => pages.Value, selected), new Size(1200, 400)))
+        {
+            pages.Value = all;
+            ui.RunUntilIdle();
+            Assert.IsTrue(view.PaneHost.Bounds.Contains(UITest.CenterOf(ui.FindByTestId("150"))), "the item it is under, which is closed");
+            selected.Value = "0";
+            ui.RunUntilIdle();
+            Assert.IsNull(ui.TryFind(n => n.TestIdentifier == "0"), "a later selection moves nothing");
+        }
+
+        selected.Value = "under";
+        using var second = UITest.Mount(() => view = View(() => all, selected), new Size(1200, 400));
+        Assert.IsTrue(view.PaneHost.Bounds.Contains(UITest.CenterOf(second.FindByTestId("under"))));
+    }
+
+    [TestMethod]
+    public void ASelectedItemUnderOneWhoseChildrenWereNotReadShowsWhereItsPathSays()
+    {
+        int read = 0;
+        Page[] pages = [P("a", P("a1", P("a2"))), P("b")];
+        var selected = new Signal<string?>("a2");
+        NavigationViewNode view = null!;
+        using var ui = UITest.Mount(() => view = NavigationView(() => selected.Value, k => selected.Value = k, () => pages, p => p.Id,
+            p => NavigationViewItem(p.Title).ItemContainer(c => c.TestId(p.Id)), () => Text("Content"), p =>
+            {
+                read++;
+                return p.Under;
+            }, p => p.Under is not null, paneMode: NavigationPaneMode.Left).ItemPath<string>(k => k == "a2" ? ["a", "a1"] : k == "a1" ? ["a"] : []), new Size(1200, 600));
+        Assert.AreEqual(0, read);
+        Assert.AreEqual(true, ui.FindAccessible(SemanticRole.TreeItem, "Page a").Selected);
+        view.SetItemExpanded("a", true);
+        ui.RunAnimations();
+        Assert.AreEqual(true, ui.FindAccessible(SemanticRole.TreeItem, "Page a1").Selected);
+        view.BringItemIntoView("a2");
+        ui.RunAnimations();
+        Assert.AreEqual(true, ui.FindAccessible(SemanticRole.TreeItem, "Page a2").Selected);
+    }
+
+    [TestMethod]
+    public void LevelsOpenAtTheSameTimeAlsoOneInsideAnother()
+    {
+        Page[] pages = [P("a", P("a0", P("a00"), P("a01")), P("a1")), P("b", P("b0"), P("b1")), P("c")];
+        using var ui = UITest.Mount(() => View(() => pages, new Signal<string?>("c")), new Size(1200, 600));
+        float Y(string id) => UITest.BoundsOf(ui.FindByTestId(id)).Y;
+        void Do(string name, SemanticAction action) => ui.PerformAccessibilityAction(ui.FindAccessible(SemanticRole.TreeItem, "Page " + name), action);
+        float b = Y("b"), c = Y("c");
+        Do("a", SemanticAction.Expand);
+        ui.AdvanceTime(TimeSpan.FromMilliseconds(60));
+        float first = Y("b");
+        Do("b", SemanticAction.Expand);
+        Assert.AreEqual(first, Y("b"), 0.01f, "opening another finishes nothing");
+        ui.AdvanceTime(TimeSpan.FromMilliseconds(40));
+        Assert.IsTrue(Y("b") > first && Y("b") < b + 80, "the first goes on");
+        Assert.IsTrue(Y("c") - Y("b") > c - b && Y("c") - Y("b") < c - b + 80, "beside the second");
+        ui.RunAnimations();
+        Assert.AreEqual(b + 80, Y("b"));
+        Assert.AreEqual(c + 160, Y("c"));
+
+        Do("a0", SemanticAction.Expand);
+        ui.AdvanceTime(TimeSpan.FromMilliseconds(60));
+        Do("a", SemanticAction.Collapse);
+        ui.AdvanceTime(TimeSpan.FromMilliseconds(20));
+        Assert.IsTrue(Y("b") > b && Y("b") < b + 160, "the outer closes around the inner that opens");
+        ui.RunAnimations();
+        Assert.AreEqual(b, Y("b"));
+        Do("a", SemanticAction.Expand);
+        ui.RunAnimations();
+        Assert.AreEqual(b + 160, Y("b"));
+    }
+
+    [TestMethod]
     public void TwoItemsBesideEachOtherWithOneKeyAreRefused()
     {
         Assert.ThrowsExactly<InvalidOperationException>(() => View(() => [P("a"), P("a")], new Signal<string?>(null)));

@@ -117,7 +117,8 @@ public static partial class FluentUI
     /// <para>
     /// Without <paramref name="hasChildren"/>, <paramref name="children"/> is called for each row to see whether there are
     /// any, and through all levels to find the item a selected item not seen so far is under; the hierarchy must be finite.
-    /// With it, children are read when their item opens, and until then a selected item among them is shown nowhere.
+    /// With it, children are read when their item opens, and until then a selected item among them shows on the item it is under
+    /// only if <see cref="FluentModifiers.ItemPath{TKey}"/> says which that is.
     /// </para>
     /// <para>The rest is as for a view made from arrays.</para>
     /// </remarks>
@@ -232,6 +233,20 @@ public static partial class FluentModifiers
     public static NavigationViewNode DimContentInOverlay(this NavigationViewNode node, bool dim = true)
     {
         node.DimContentInOverlay = dim;
+        return node;
+    }
+
+    /// <summary>
+    /// Says which items of a navigation view with a <c>hasChildren</c> function another is under, so that a selected item
+    /// shows there while they are closed; see <see cref="NavigationViewNode.SetItemPath"/>.
+    /// </summary>
+    /// <param name="node">The navigation view.</param>
+    /// <param name="path">The keys of the items an item is under, the outermost first; tracked.</param>
+    /// <example><c>.ItemPath&lt;string&gt;(id =&gt; Folders.AncestorsOf(id))</c></example>
+    public static NavigationViewNode ItemPath<TKey>(this NavigationViewNode node, Func<TKey, IEnumerable<TKey>> path)
+        where TKey : notnull
+    {
+        node.SetItemPath(path);
         return node;
     }
 

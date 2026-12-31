@@ -670,6 +670,8 @@ public sealed record Playlist(string Id, string Name, Playlist[]? Lists = null);
 - The pane follows the items. One that stays, by its key, keeps its row, the focus and whether it is open, also when its
   value is replaced; when the focused one goes, focus moves to the one in its place. Keys are unique in the whole view.
 - `hasChildren` says whether an item opens without reading what is under it: `children` is then called only as it opens.
+  A selected item under one that never opened is not known then: `.ItemPath<string>(key => ...)` says which items it is
+  under, the outermost first, and the closest one shown is marked for it.
 - What the item function reads is tracked for each row. It is also called for items out of view (to find one by typing,
   say), so it should only describe the item.
 
@@ -704,6 +706,7 @@ icon instead or, without one, the content's first 16 px, so put a picture there.
 - **Long lists.** The pane makes rows only for the items near view, so thousands of them cost as much as a screenful.
   The arrows, `Home`, `End` and typing the start of a label reach them all. `BringItemIntoView(key)` scrolls to one,
   opening the items it is under, and `SetItemExpanded(key, expanded)` opens or closes one.
+  The item selected at the start is in view without either; one the application selects later stays where it is.
 - **The pane** is a [`SplitView`](#splitview)'s: it opens and closes in the same times, `.OpenPaneLength(...)` sets its
   width, `.PaneResizable(...)` lets the user, and `.DimContentInOverlay()` dims the page while the pane lies open over
   it. `.PaneOpen(isOpen, setOpen)` keeps whether it is open, beside the page, in a setting. `DisplayMode` says what `Auto`

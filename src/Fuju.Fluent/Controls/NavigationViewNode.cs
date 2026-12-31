@@ -111,6 +111,7 @@ public sealed partial class NavigationViewNode : Layout
             .OverlayPaneStyle(NavigationViewStyles.OverlayPane)
             .PaneAccessibleName(() => PaneAccessibleName);
         AddChild(split);
+        Effect.Start(ShowFirstSelected);
         Binding<bool>.Start(this, () => !IsPaneCompact, static (n, shows) => ((NavigationViewNode)n)._showsNested.Value = shows);
     }
 
@@ -176,7 +177,7 @@ public sealed partial class NavigationViewNode : Layout
 
     /// <summary>
     /// Whether the page is dimmed while the pane lies open over it, in compact and minimal mode; tracked. The dimming
-    /// fades with the pane. Off at first, as WinUI's <c>LightDismissOverlayMode</c> is on a desktop; a click beside the
+    /// fades with the pane. Off at first, as WinUI's <c>LightDismissOverlayMode</c>, which is <c>Auto</c>, dims only on Xbox; a click beside the
     /// pane closes it either way.
     /// </summary>
     public bool DimContentInOverlay

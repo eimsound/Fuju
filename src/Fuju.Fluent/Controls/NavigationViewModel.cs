@@ -47,9 +47,6 @@ internal abstract class NavNode(object key, NavLevel level, int index)
     /// <summary>The height of its row, or an item's until one was laid out.</summary>
     public float Height = NavigationViewStyles.ItemHeight + 4;
 
-    /// <summary>How much of <see cref="NavReveal"/>'s block is before it.</summary>
-    public float RevealStart;
-
     /// <summary>Its row in the pane, or its place in the top bar, as last made.</summary>
     public Node? Host;
 
@@ -489,7 +486,8 @@ internal sealed class NavSource<T, TKey>(
 
 /// <summary>
 /// The entries under an item sliding out from behind what follows them, or back: each row is as high as what of it is
-/// uncovered. The rows after them move, as WinUI's do; those that open are in their places at once.
+/// uncovered. The rows after them move, as WinUI's do; those that open are in their places at once. Several levels may move
+/// at a time, also one inside another.
 /// </summary>
 internal sealed class NavReveal(NavigationViewNode view, NavNode owner, bool opening) : IAnimator
 {
@@ -500,6 +498,7 @@ internal sealed class NavReveal(NavigationViewNode view, NavNode owner, bool ope
     /// <summary>The least height of a row, a separator's, near enough.</summary>
     public const float LeastRow = 8;
 
+    private readonly Dictionary<NavNode, float> _starts = []; // How much of the block is before each row.
     private Track _track;
     private float _shown;
 
@@ -529,20 +528,21 @@ internal sealed class NavReveal(NavigationViewNode view, NavNode owner, bool ope
     {
         _track.StartTween(_track.Value, new(Opening ? 1 : 0, 0, 0, 0), s_motion);
         clock.Add(this);
-        Place();
+        view.PlaceReveals();
     }
 
     /// <summary>How much of a row shows.</summary>
-    public float ShownOf(NavNode node, float height) => Math.Clamp(_shown - node.RevealStart, 0, height);
+    public float ShownOf(NavNode node, float height) => Math.Clamp(_shown - _starts.GetValueOrDefault(node, float.PositiveInfinity), 0, height);
 
     /// <summary>Works out where each row starts and how much of them shows.</summary>
     public void Place()
     {
         float height = 0;
+        _starts.Clear();
         foreach (NavNode node in Rows)
         {
-            node.RevealStart = height;
-            height += node.Height;
+            _starts[node] = height;
+            height += view.RevealedHeight(node, within: this);
         }
 
         _shown = height * _track.Value.X;
@@ -554,7 +554,7 @@ internal sealed class NavReveal(NavigationViewNode view, NavNode owner, bool ope
     {
         bool running = _track.Advance(now, reduceMotion);
         if (running)
-            Place();
+            view.PlaceReveals();
         else
             view.EndReveal(this);
         return running;

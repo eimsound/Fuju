@@ -14,7 +14,9 @@ public sealed partial class NavigationViewNode
     // Changes with every level read and every item opened or closed: one signal, so that a long source needs none per item.
     private readonly Signal<int> _structure = new(0);
     private int _reads;
-    private NavReveal? _reveal;
+    private readonly List<NavReveal> _reveals = []; // The levels opening and closing, one under another after it.
+    private Func<object, IEnumerable<object>>? _pathOf;
+    private object? _firstSelected; // The item selected at the start, until it was brought into view.
 
     /// <summary>Whether an item with a key is open, showing those under it, as far as the pane has room for them; tracked.</summary>
     /// <typeparam name="TKey">The type of the view's keys: <see cref="string"/> for one made from arrays.</typeparam>
@@ -64,13 +66,35 @@ public sealed partial class NavigationViewNode
     {
         if (PaneMode == NavigationPaneMode.Top)
             return;
-        if (Find(key) is null)
-            _source.TryLoad(_levels[0], key, this);
+        if (Find(key) is null && !_source.TryLoad(_levels[0], key, this) && _pathOf is { } pathOf)
+        {
+            foreach (object ancestor in Reactive.Untracked(() => pathOf(key)))
+            {
+                if (Find(ancestor) is { } above)
+                    Load(above);
+            }
+        }
+
         if (Find(key) is not { } node)
             return;
         for (NavNode? parent = node.Parent; parent is not null; parent = parent.Parent)
             SetExpanded(parent, true, animate: false);
         Reveal(node, alignment, focus: false);
+    }
+
+    /// <summary>
+    /// Says where items are whose parents never opened, for a view with a <c>hasChildren</c> function, which reads children
+    /// only as their item opens: the selected item then shows on the item it is under, and
+    /// <see cref="BringItemIntoView"/> finds it.
+    /// </summary>
+    /// <typeparam name="TKey">The type of the view's keys.</typeparam>
+    /// <param name="path">The keys of the items an item is under, the outermost first; tracked. None for one that is under none.</param>
+    public void SetItemPath<TKey>(Func<TKey, IEnumerable<TKey>> path)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        _pathOf = key => key is TKey own ? path(own).Cast<object>() : [];
+        Changed();
     }
 
     internal NavNode? Find(object key) => _nodes.GetValueOrDefault(key);
@@ -85,8 +109,12 @@ public sealed partial class NavigationViewNode
     {
         if (_nodes.GetValueOrDefault(node.Key) == node)
             _nodes.Remove(node.Key);
-        if (_reveal is { } reveal && (reveal.Owner == node || reveal.Holds(node)))
-            FinishReveal();
+        for (int i = _reveals.Count - 1; i >= 0; i--)
+        {
+            if (_reveals[i].Owner == node || _reveals[i].Holds(node))
+                FinishReveal(_reveals[i]);
+        }
+
         node.Scope?.Dispose();
         if (node.Children is not { } children)
             return;
@@ -155,12 +183,39 @@ public sealed partial class NavigationViewNode
             node.IsExpanded = true;
             _expandedKeys.Add(node.Key);
         }
+
+        _firstSelected = PaneMode == NavigationPaneMode.Top ? null : Reactive.Untracked(_selectedKey);
+    }
+
+    /// <summary>
+    /// Ours: WinUI leaves the item selected at the start where it is. It is brought into view once, when the source has it;
+    /// a selection the application makes later moves nothing, and <see cref="BringItemIntoView"/> does.
+    /// </summary>
+    private void ShowFirstSelected()
+    {
+        if (_firstSelected is not { } first)
+            return;
+        if (!first.Equals(_selectedKey()))
+            _firstSelected = null;
+        else if (Highlighted() is { } node)
+        {
+            _firstSelected = null;
+            if (_sought is null)
+                Reveal(node, ScrollAlignment.Nearest, focus: false);
+        }
     }
 
     private NavNode? SelectedNode()
     {
         _ = _structure.Value;
-        return _selectedKey() is { } key ? Find(key) : null;
+        if (_selectedKey() is not { } key)
+            return null;
+        if (Find(key) is { } found || _pathOf is not { } pathOf)
+            return Find(key);
+        NavNode? nearest = null;
+        foreach (object ancestor in pathOf(key))
+            nearest = Find(ancestor) ?? nearest;
+        return nearest;
     }
 
     /// <summary>The item that is shown as selected: the selected one or, while it is not shown, the nearest it is under that is; tracked.</summary>
@@ -209,41 +264,82 @@ public sealed partial class NavigationViewNode
             AnimationClock? clock = animate && node.IsBuilt && _showsNested.Peek() && WindowHost is { IsShowing: true } host && !host.Clock.ReducesMotion
                 ? host.Clock
                 : null;
-            if (_reveal is { } running && (running.Owner != node || clock is null))
-                FinishReveal();
-            if (_reveal is { } same)
+            NavReveal? running = RevealOf(node);
+            if (running is not null && clock is null)
             {
-                same.Reverse(clock!);
+                FinishReveal(running);
+            }
+            else if (running is not null)
+            {
+                running.Reverse(clock!);
             }
             else if (clock is not null && node.Children is { Nodes.Count: > 0 })
             {
-                _reveal = new NavReveal(this, node, expanded);
-                _reveal.Start(clock);
+                var reveal = new NavReveal(this, node, expanded);
+                int at = _reveals.FindIndex(r => r.Owner.Depth > node.Depth);
+                _reveals.Insert(at < 0 ? _reveals.Count : at, reveal);
+                reveal.Start(clock);
             }
         }
 
         Changed();
     }
 
-    private void FinishReveal()
+    private NavReveal? RevealOf(NavNode owner)
     {
-        if (_reveal is not { } reveal)
-            return;
+        foreach (NavReveal reveal in _reveals)
+        {
+            if (reveal.Owner == owner)
+                return reveal;
+        }
+
+        return null;
+    }
+
+    private void FinishReveal(NavReveal reveal)
+    {
         WindowHost?.Clock.Remove(reveal);
         EndReveal(reveal);
     }
 
     internal void EndReveal(NavReveal reveal)
     {
-        if (_reveal != reveal)
+        if (!_reveals.Remove(reveal))
             return;
-        _reveal = null;
         foreach (NavNode node in reveal.Rows)
             (node.Host as NavRow)?.Again();
         Changed(); // The rest of a long list comes, or what closed goes.
     }
 
-    internal bool IsRevealing(NavNode node) => _reveal is { } reveal && reveal.Holds(node);
+    /// <summary>Whether a level a node is in, or is under, is opening or closing.</summary>
+    internal bool IsRevealing(NavNode node)
+    {
+        foreach (NavReveal reveal in _reveals)
+        {
+            if (reveal.Holds(node))
+                return true;
+        }
 
-    internal float RevealedHeight(NavNode node) => _reveal!.ShownOf(node, node.Height);
+        return false;
+    }
+
+    /// <summary>How much of a row shows of the levels that open and close around it, those inside <paramref name="within"/> only if given.</summary>
+    internal float RevealedHeight(NavNode node, NavReveal? within = null)
+    {
+        float height = node.Height;
+        for (int i = _reveals.Count - 1; i >= 0 && _reveals[i] != within; i--)
+        {
+            if (_reveals[i].Holds(node))
+                height = _reveals[i].ShownOf(node, height);
+        }
+
+        return height;
+    }
+
+    /// <summary>The levels that open and close work out again what shows, the inner ones first, which the outer ones contain.</summary>
+    internal void PlaceReveals()
+    {
+        for (int i = _reveals.Count - 1; i >= 0; i--)
+            _reveals[i].Place();
+    }
 }
