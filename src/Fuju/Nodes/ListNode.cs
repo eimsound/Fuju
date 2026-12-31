@@ -748,7 +748,10 @@ public abstract partial class ListNode : Scroller
         get
         {
             float offset = _vertical ? CurrentOffsetUntracked.Y : CurrentOffsetUntracked.X;
-            if (_count > 0 && (_pendingDelta != 0 || NeedsLayout))
+            // Within float error of the start the recorded offset is 0, though the items are not there yet: a glide that
+            // ends here has still to land.
+            bool offStart = _atStart && _anchor == 0 && _anchorOffset != -_lead;
+            if (_count > 0 && (_pendingDelta != 0 || NeedsLayout || offStart))
             {
                 float limit = _vertical ? ContentSizeUntracked.Height - ViewportSizeUntracked.Height : ContentSizeUntracked.Width - ViewportSizeUntracked.Width;
                 offset = Math.Clamp((float)(PrefixOf(_anchor, Estimate) + _anchorOffset + _lead + _pendingDelta), 0, MathF.Max(0, limit));
