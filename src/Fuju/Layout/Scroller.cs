@@ -124,6 +124,7 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
     private WheelGlide _wheel;
     private TouchFling _fling;
     private byte _edges; // The edges the glide ends at, which it lands on exactly: bit 0 start x, 1 end x, 2 top, 3 bottom.
+    private byte _askedEdges; // Of those, the ones an animated ScrollTo asked for: it goes there wherever they turn out to be.
     private int _clockSlot = -1;
     private AnimationClock? _clock;
 
@@ -351,12 +352,13 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
         }
 
         CancelPendingOffset();
-        Point offset = _offset;
-        Point max = new(MathF.Max(0, _content.Width - _viewport.Width), MathF.Max(0, _content.Height - _viewport.Height));
+        Point offset = ReachedOffset;
+        Point max = MaxScrollOffsetUntracked;
         float tx = (_axes & ScrollAxes.Horizontal) != 0 ? Math.Clamp(x, 0, max.X) : offset.X;
         float ty = (_axes & ScrollAxes.Vertical) != 0 ? Math.Clamp(y, 0, max.Y) : offset.Y;
-        Vector4 remaining = Remaining;
-        AnimateBy(tx - (offset.X + remaining.X), ty - (offset.Y + remaining.Y));
+        byte asked = KnowsExtents ? (byte)0 : (byte)((tx == offset.X ? 0 : tx <= 0 ? 1 : tx >= max.X - EdgeTolerance ? 2 : 0) |
+            (ty == offset.Y ? 0 : ty <= 0 ? 4 : ty >= max.Y - EdgeTolerance ? 8 : 0));
+        GlideTo(new Vector2(tx - offset.X, ty - offset.Y), asked);
     }
 
     /// <summary>
@@ -372,7 +374,15 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
             return;
         }
 
-        AnimateBy((_axes & ScrollAxes.Horizontal) != 0 ? dx : 0, (_axes & ScrollAxes.Vertical) != 0 ? dy : 0);
+        dx = (_axes & ScrollAxes.Horizontal) != 0 ? dx : 0;
+        dy = (_axes & ScrollAxes.Vertical) != 0 ? dy : 0;
+        if (dx == 0 && dy == 0)
+            return;
+        // An edge a glide was asked to go to stays its end unless the amount leads away from it.
+        int kept = _track.Active ? _askedEdges : 0;
+        kept &= ~((dx > 0 ? 1 : dx < 0 ? 2 : 0) | (dy > 0 ? 4 : dy < 0 ? 8 : 0));
+        Vector4 remaining = Remaining;
+        GlideTo(new Vector2(remaining.X + dx, remaining.Y + dy), (byte)kept);
     }
 
     /// <summary>
@@ -491,26 +501,31 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
         set => _clockSlot = value;
     }
 
-    private void AnimateBy(float dx, float dy)
+    /// <summary>Glides by a distance from where the content is now, in place of whatever moves it.</summary>
+    private void GlideTo(Vector2 distance, byte asked)
     {
-        if (dx == 0 && dy == 0)
-            return;
         AnimationClock? clock = Host is { IsShowing: true } host ? host.Clock : null;
-        if (clock is null || clock.ReducesMotion)
+        if (distance == Vector2.Zero || clock is null || clock.ReducesMotion)
         {
             StopAnimation();
-            ScrollByCore(dx, dy);
+            if (distance != Vector2.Zero)
+                ScrollByCore(distance.X, distance.Y);
+            if (asked != 0)
+            {
+                _edges = _askedEdges = asked;
+                LandOnEdges();
+            }
+
             return;
         }
 
         _wheel.Stop();
         StopFling();
-        // Retarget from the current position: the distance left plus the new amount, from where the glide is now.
-        Vector4 target = Remaining + new Vector4(dx, dy, 0, 0);
+        var target = new Vector4(distance, 0, 0);
         _applied = Vector4.Zero;
-        UpdateEdges(target.X, target.Y);
-        float distance = MathF.Max(MathF.Abs(target.X), MathF.Abs(target.Y));
-        _track.StartTween(Vector4.Zero, target, new Motion(SmoothScrollDuration(distance), SmoothScrollEasing));
+        UpdateEdges(target.X, target.Y, asked);
+        float length = MathF.Max(MathF.Abs(target.X), MathF.Abs(target.Y));
+        _track.StartTween(Vector4.Zero, target, new Motion(SmoothScrollDuration(length), SmoothScrollEasing));
         _clock = clock;
         clock.Add(this);
     }
@@ -542,7 +557,7 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
         }
 
         Vector2 remaining = _wheel.Remaining;
-        UpdateEdges(remaining.X, remaining.Y);
+        UpdateEdges(remaining.X, remaining.Y, asked: 0);
         _clock = clock;
         clock.Add(this);
     }
@@ -568,8 +583,22 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
     {
     }
 
-    private void UpdateEdges(float remainingX, float remainingY)
+    /// <summary>
+    /// Where the content is, with what has moved it since the last layout: the recorded offset, for a container that
+    /// records every move at once.
+    /// </summary>
+    private protected virtual Point ReachedOffset => _offset;
+
+    private void UpdateEdges(float remainingX, float remainingY, byte asked)
     {
+        _askedEdges = asked;
+        if (!KnowsExtents)
+        {
+            // Where the edge is only layout finds: the glide may end at the one it moves towards (LandOnEdges).
+            _edges = (byte)(asked | (remainingX < 0 ? 1 : remainingX > 0 ? 2 : 0) | (remainingY < 0 ? 4 : remainingY > 0 ? 8 : 0));
+            return;
+        }
+
         if (OffsetIsPending(vertical: false))
             remainingX = 0;
         if (OffsetIsPending(vertical: true))
@@ -648,19 +677,44 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
         return running || bouncing;
     }
 
-    /// <summary>A glide has ended: on the edges it was going to, exactly.</summary>
+    /// <summary>
+    /// A glide has ended: on the edges it was going to, exactly. Where the content's size is an estimate, the edge the
+    /// glide moved towards is its end only if layout has it there, or if it was asked for.
+    /// </summary>
     private void LandOnEdges()
     {
-        byte edges = _edges;
-        _edges = 0;
+        int edges = _edges;
+        int asked = _askedEdges;
+        _edges = _askedEdges = 0;
+        if (edges != 0 && !KnowsExtents)
+        {
+            for (int bit = 1; bit <= 8; bit <<= 1)
+            {
+                if ((edges & bit) != 0 && (asked & bit) == 0 && !IsNearEdge(vertical: bit >= 4, forward: (bit & 0b1010) != 0))
+                    edges &= ~bit;
+            }
+        }
+
         if (edges == 0)
             return;
-        Point offset = _offset;
-        Point max = new(MathF.Max(0, _content.Width - _viewport.Width), MathF.Max(0, _content.Height - _viewport.Height));
+        Point offset = ReachedOffset;
+        Point max = MaxScrollOffsetUntracked;
         float x = (edges & 1) != 0 ? 0 : (edges & 2) != 0 ? max.X : offset.X;
         float y = (edges & 4) != 0 ? 0 : (edges & 8) != 0 ? max.Y : offset.Y;
         if (x != offset.X || y != offset.Y)
             ScrollToCore(new Point(x, y));
+    }
+
+    /// <summary>How near an edge a glide that ends counts as having reached it, in logical pixels: what rounding leaves.</summary>
+    private protected const float EdgeTolerance = 0.5f;
+
+    /// <summary>Whether the content is within a rounding error of an edge, for content whose size is an estimate.</summary>
+    private protected virtual bool IsNearEdge(bool vertical, bool forward)
+    {
+        Point offset = ReachedOffset;
+        Point max = MaxScrollOffsetUntracked;
+        float at = vertical ? offset.Y : offset.X;
+        return MathF.Abs(forward ? (vertical ? max.Y : max.X) - at : at) <= EdgeTolerance;
     }
 
     /// <summary>
@@ -672,7 +726,7 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
     /// <summary>Stops a glide where it is: a direct scroll, a drag or a gesture takes over.</summary>
     private protected void StopAnimation()
     {
-        _edges = 0;
+        _edges = _askedEdges = 0;
         if (!IsScrollAnimating)
             return;
         _track.Stop();
@@ -973,7 +1027,7 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
         _ => offset,
     };
 
-    private float Restrict(float value, ScrollAxes axis) => (_axes & axis) != 0 ? value : (axis == ScrollAxes.Horizontal ? _offset.X : _offset.Y);
+    private float Restrict(float value, ScrollAxes axis) => (_axes & axis) != 0 ? value : (axis == ScrollAxes.Horizontal ? ReachedOffset.X : ReachedOffset.Y);
 
     // ---- Events ----
 
@@ -1052,9 +1106,10 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
         bool smooth = !e.IsPrecise && !gesture;
         if (smooth)
         {
-            // Wheel notches glide; they add up with the distance still to go, so the edge test includes it.
+            // Wheel notches glide; they add up with the distance still to go, so the edge test includes it. An animated
+            // scroll from code ends where the first notch finds it.
             Vector4 remaining = Remaining;
-            if (!CanMoveFrom(remaining, dx, dy))
+            if (!CanMoveFrom(remaining, dx, dy) && !(_track.Active && CanMove(dx, dy)))
             {
                 // At the edge, with no glide still heading there, the connections around may use the notch.
                 if (remaining.X == 0 && remaining.Y == 0 && OfferWheelAtEdge(dx, dy))
@@ -1158,9 +1213,9 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
                 if (!CanScroll(vertical, end))
                     return;
                 if (vertical)
-                    ScrollTo(_offset.X, end ? float.PositiveInfinity : 0);
+                    ScrollTo(ReachedOffset.X, end ? float.PositiveInfinity : 0);
                 else
-                    ScrollTo(end ? float.PositiveInfinity : 0, _offset.Y);
+                    ScrollTo(end ? float.PositiveInfinity : 0, ReachedOffset.Y);
                 e.Handled = true;
                 return;
             }

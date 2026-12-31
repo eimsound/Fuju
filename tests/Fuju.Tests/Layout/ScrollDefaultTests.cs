@@ -102,6 +102,55 @@ public sealed class ScrollDefaultTests
         Assert.AreEqual(precise ? 1150f : 1500f, list.ScrollOffset.Y, 0.01f);
     }
 
+    [TestMethod]
+    public void AWheelsGlideEndsWhereItsDistanceTakesItAndNotAtAnEdgeOnlyTheEstimatesHave()
+    {
+        // The rows out of view count as 10 high until they are measured: the content would end after 300.
+        ListNode list = List(() => s_rows, static i => i, static i => Stack().Height(i < 25 ? 10 : 400)).Overscan(0);
+        using var ui = UITest.Mount(() => list, new Size(300, 200));
+        ui.Window.Scroll(new Point(60, 60), 0, 250, precise: false);
+        ui.RunAnimations();
+        Assert.AreEqual(0f, list.ViewportStartOf(25)!.Value, 0.01f);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void AnAnimatedScrollDuringAWheelsGlideEndsWhereItWasAskedTo(bool lazy)
+    {
+        (Scroller scroller, _) = Nest(lazy);
+        using var ui = UITest.Mount(() => scroller, new Size(300, 200));
+        scroller.ScrollTo(0, 400);
+        ui.RunUntilIdle();
+
+        ui.Window.Scroll(new Point(60, 60), 0, -160, precise: false);
+        scroller.ScrollTo(0, 200, animate: true);
+        ui.RunAnimations();
+        Assert.AreEqual(200, scroller.ScrollOffset.Y, 0.01f);
+
+        ui.Window.Scroll(new Point(60, 60), 0, 100, precise: false);
+        scroller.ScrollBy(0, 50, animate: true);
+        ui.RunAnimations();
+        Assert.AreEqual(350, scroller.ScrollOffset.Y, 0.01f, "Amounts add up with what a notch has still to go.");
+
+        scroller.ScrollBy(0, 100);
+        scroller.ScrollTo(0, 0, animate: true);
+        ui.RunAnimations();
+        Assert.AreEqual(0, scroller.ScrollOffset.Y, 0.01f, "What was scrolled in the same frame counts.");
+    }
+
+    [TestMethod]
+    public void AnAnimatedScrollToTheEndOfALazyListReachesItWhereverItIs()
+    {
+        ListNode list = List(() => s_rows, static i => i, static i => Stack().Height(i < 25 ? 10 : 400));
+        using var ui = UITest.Mount(() => list, new Size(300, 200));
+        list.ScrollTo(0, float.PositiveInfinity, animate: true);
+        ui.RunAnimations();
+        Assert.AreEqual(29, list.LastVisibleIndex);
+        Assert.AreEqual(list.MaxScrollOffset.Y, list.ScrollOffset.Y);
+        Assert.AreEqual(-200, list.ViewportStartOf(29)!.Value);
+    }
+
     private static (Scroller List, ScrollViewNode Page) Nest(bool lazy)
     {
         Scroller list = lazy

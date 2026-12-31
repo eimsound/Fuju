@@ -727,10 +727,40 @@ public abstract partial class ListNode : Scroller
     /// <inheritdoc/>
     private protected sealed override void CancelPendingOffset()
     {
-        if (!AwaitsPlace)
+        if (_revealIndex < 0 || _placed)
             return;
         _revealIndex = -1;
         _placeDelta = 0;
+    }
+
+    /// <inheritdoc/>
+    private protected sealed override Point ReachedOffset
+    {
+        get
+        {
+            float offset = _vertical ? CurrentOffsetUntracked.Y : CurrentOffsetUntracked.X;
+            if (_count > 0 && (_pendingDelta != 0 || NeedsLayout))
+            {
+                float limit = _vertical ? ContentSizeUntracked.Height - ViewportSizeUntracked.Height : ContentSizeUntracked.Width - ViewportSizeUntracked.Width;
+                offset = Math.Clamp((float)(PrefixOf(_anchor, Estimate) + _anchorOffset + _lead + _pendingDelta), 0, MathF.Max(0, limit));
+            }
+
+            return _vertical ? new Point(_crossOffset, offset) : new Point(offset, _crossOffset);
+        }
+    }
+
+    /// <inheritdoc/>
+    private protected sealed override bool IsNearEdge(bool vertical, bool forward)
+    {
+        if (vertical != _vertical)
+            return base.IsNearEdge(vertical, forward);
+        if (Count == 0 || (_revealIndex >= 0 && !_placed) ||
+            (float.IsNaN(_fixed) && !(forward ? _extents.AreMeasured(_anchor, Count) : _extents.AreMeasured(0, _anchor))))
+            return false;
+        float left = forward
+            ? EstimatedStart(Count) - Gap + _tail - _viewport - _pendingDelta
+            : _lead - EstimatedStart(0) + _pendingDelta;
+        return MathF.Abs(left) <= EdgeTolerance;
     }
 
     /// <summary>
@@ -785,13 +815,13 @@ public abstract partial class ListNode : Scroller
         if (count == 0)
             return;
         float target = _vertical ? offset.Y : offset.X;
-        Point current = CurrentOffsetUntracked;
-        if (!float.IsNaN(_crossExtent) && target == (_vertical ? current.Y : current.X) && _pendingDelta == 0 && _revealIndex < 0)
+        Point current = ReachedOffset;
+        if (!float.IsNaN(_crossExtent) && target == (_vertical ? current.Y : current.X) && _revealIndex < 0)
             return; // Only the cross axis moved.
         Size content = ContentSizeUntracked;
         Size viewport = ViewportSizeUntracked;
         float limit = _vertical ? content.Height - viewport.Height : content.Width - viewport.Width;
-        if (target > 0 && (!float.IsFinite(target) || target >= limit - 0.5f))
+        if (target > 0 && (!float.IsFinite(target) || target >= limit - EdgeTolerance))
         {
             // The end, by the estimates: align the last item's end exactly instead.
             Reveal(count - 1, ScrollAlignment.End, 0, float.NaN);
