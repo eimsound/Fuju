@@ -12,6 +12,7 @@
     <ProjectReference Include="../Fuju/Fuju.csproj" />
     <InternalsVisibleTo Include="Fuju.Apple.Tests" />
     <Compile Include="../Shared/Lifecycle/TerminationSignals.cs" Link="Shared/Lifecycle/TerminationSignals.cs" />
+    <Compile Include="../Shared/Desktop/DroppedFiles.cs" Link="Shared/Desktop/DroppedFiles.cs" />
     <Compile Include="../Shared/Desktop/NotificationImageFile.cs" Link="Shared/Desktop/NotificationImageFile.cs" />
     <Compile Include="../Shared/Imaging/ClipboardImage.cs" Link="Shared/Imaging/ClipboardImage.cs" />
   </ItemGroup>

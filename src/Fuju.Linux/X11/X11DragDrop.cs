@@ -21,6 +21,13 @@ namespace Fuju.Linux.X11;
 /// or at once for a refused drop.
 /// </para>
 /// <para>
+/// <b>Direct save.</b> A source whose file is not on the disk (a mail's attachment, a picture on a web page, a file inside
+/// an archive) offers <c>XdndDirectSave0</c>, with the file's name in the property of that name on its window. A read of
+/// files puts the address of a file in a temporary folder there and converts the selection to that type: the source writes
+/// the file and answers <c>S</c>, or <c>F</c> when it cannot, after which <c>application/octet-stream</c> gives the
+/// contents if it is offered.
+/// </para>
+/// <para>
 /// <b>Effects.</b> An XDND source proposes one action with each position, already chosen from its modifier keys; the
 /// core is offered that one (all of the source's <c>XdndActionList</c> when it proposes ask). A drag of this process is
 /// offered its source's effects narrowed by the keys (<see cref="DragFormats.Narrow"/>). The keys come from the XKB
@@ -56,6 +63,7 @@ namespace Fuju.Linux.X11;
 internal sealed unsafe class X11DragDrop : X11DragHook
 {
     private const int ConversionTimeout = 3000; // Ours: a protocol wait for the source's data.
+    private const int DirectSaveTimeout = 60_000; // Ours: the source writes the whole file before it answers, perhaps after a download.
     private const int FinishTimeout = 5000; // Ours: a protocol wait for the target's XdndFinished.
     private const uint XkEscape = 0xff1b;
 
@@ -99,6 +107,7 @@ internal sealed unsafe class X11DragDrop : X11DragHook
         public X11DragDrop Owner = null!;
         public X11DragData Data = null!;
         public uint Target;
+        public int Timeout;
         public TaskCompletionSource<byte[]?> Completion = null!;
         public CancellationTokenRegistration Registration;
         public bool Incremental;
@@ -521,7 +530,7 @@ internal sealed unsafe class X11DragDrop : X11DragHook
     // ---- Conversions ----
 
     /// <summary>Converts the dropped drag's selection to one type; completes with its bytes, or null.</summary>
-    internal Task<byte[]?> Convert(X11DragData data, string type, CancellationToken cancellationToken)
+    internal Task<byte[]?> Convert(X11DragData data, string type, CancellationToken cancellationToken, int timeout = ConversionTimeout)
     {
         if (data.FinishSent)
             return Task.FromResult<byte[]?>(null);
@@ -530,6 +539,7 @@ internal sealed unsafe class X11DragDrop : X11DragHook
             Owner = this,
             Data = data,
             Target = Intern(type),
+            Timeout = timeout,
             Completion = new TaskCompletionSource<byte[]?>(TaskCreationOptions.RunContinuationsAsynchronously),
         };
         if (cancellationToken.CanBeCanceled)
@@ -546,6 +556,26 @@ internal sealed unsafe class X11DragDrop : X11DragHook
         return conversion.Completion.Task;
     }
 
+    /// <summary>The name of the file a dropped drag's source would write itself (<see cref="DragFormats.DirectSave"/>); null when it gives none.</summary>
+    internal string? DirectSaveName(X11DragData data) =>
+        !data.FinishSent && _display.ReadProperty(data.Source, Intern(DragFormats.DirectSave), Xcb.AtomAny, out _) is { Length: > 0 } name
+            ? Encoding.UTF8.GetString(name).TrimEnd('\0') : null;
+
+    /// <summary>Tells the source where to write its file, then asks it to; its answer (<c>S</c>, <c>F</c> or <c>E</c>), or null.</summary>
+    internal Task<byte[]?> SaveDirectly(X11DragData data, string path, CancellationToken cancellationToken)
+    {
+        SetText(data.Source, Intern(DragFormats.DirectSave), Intern(DragFormats.TextPlain), DragFormats.FileUri(path));
+        return Convert(data, DragFormats.DirectSave, cancellationToken, DirectSaveTimeout);
+    }
+
+    private void SetText(uint window, uint property, uint type, string value)
+    {
+        byte[] bytes = Encoding.UTF8.GetBytes(value);
+        fixed (byte* p = bytes)
+            _display.SetProperty(window, property, type, 8, (uint)bytes.Length, p);
+        _display.Flush();
+    }
+
     private void StartConversion()
     {
         while (_converting is null && _conversions.TryDequeue(out Conversion? next))
@@ -555,7 +585,7 @@ internal sealed unsafe class X11DragDrop : X11DragHook
             _converting = next;
             Xcb.ConvertSelection(_connection, _window, _xdndSelection, next.Target, _property, next.Data.DropTime);
             _display.Flush();
-            _conversionTimer.Start(ConversionTimeout, 0);
+            _conversionTimer.Start(next.Timeout, 0);
         }
     }
 
@@ -1285,7 +1315,7 @@ internal sealed unsafe class X11DragDrop : X11DragHook
 }
 
 /// <summary>The data of a drag over an X11 window: its types, converted from <c>XdndSelection</c> after the drop.</summary>
-internal sealed class X11DragData(X11DragDrop owner, string[] types, IPlatformDragSource? local) : LinuxDragData(types, local)
+internal sealed class X11DragData(X11DragDrop owner, string[] types, IPlatformDragSource? local) : LinuxDragData(types, local, directSave: true)
 {
     /// <summary>The source's window, the target window and the protocol version, known at the drop.</summary>
     public uint Source { get; set; }
@@ -1307,6 +1337,39 @@ internal sealed class X11DragData(X11DragDrop owner, string[] types, IPlatformDr
 
     protected override Task<byte[]?> ReadBytesAsync(string type, CancellationToken cancellationToken) =>
         owner.Convert(this, type, cancellationToken);
+
+    private const string OctetStream = "application/octet-stream";
+
+    protected override async Task<StorageItem[]?> ReadUnsavedAsync(CancellationToken cancellationToken)
+    {
+        if (Array.IndexOf(Types, DragFormats.DirectSave) < 0 || owner.DirectSaveName(this) is not { } name)
+            return null;
+        try
+        {
+            // A name, not a path: a folder is not the source's to choose.
+            string path = DroppedFiles.PathFor(DroppedFiles.NewFolder(), name[(name.LastIndexOf('/') + 1)..], out _);
+            byte[]? answer = await owner.SaveDirectly(this, path, cancellationToken).ConfigureAwait(true);
+            if (answer is [(byte)'F', ..] && Array.IndexOf(Types, OctetStream) >= 0)
+            {
+                if (await ReadBytesAsync(OctetStream, cancellationToken).ConfigureAwait(true) is not { } contents)
+                    return null;
+                await File.WriteAllBytesAsync(path, contents, cancellationToken).ConfigureAwait(true);
+            }
+            else if (answer is not [(byte)'S', ..])
+            {
+                return null;
+            }
+
+            if (!File.Exists(path))
+                return null;
+            DroppedFiles.Take(path);
+            return [StorageItem.FromPath(path)];
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null; // The temporary folder cannot be written.
+        }
+    }
 
     protected override void OnDisposed() => owner.OnDataDisposed(this);
 }

@@ -87,6 +87,13 @@ namespace Fuju.Apple.MacOS
             internal static readonly nint SetDataProviderForTypes = ObjC.Sel("setDataProvider:forTypes:"u8);
             internal static readonly nint InitWithPasteboardWriter = ObjC.Sel("initWithPasteboardWriter:"u8);
             internal static readonly nint SetDraggingFrameContents = ObjC.Sel("setDraggingFrame:contents:"u8);
+            internal static readonly nint ReadableDraggedTypes = ObjC.Sel("readableDraggedTypes"u8);
+            internal static readonly nint ArrayWithObject = ObjC.Sel("arrayWithObject:"u8);
+            internal static readonly nint CanReadObjectForClasses = ObjC.Sel("canReadObjectForClasses:options:"u8);
+            internal static readonly nint ReadObjectsForClasses = ObjC.Sel("readObjectsForClasses:options:"u8);
+            internal static readonly nint ReceivePromisedFiles = ObjC.Sel("receivePromisedFilesAtDestination:options:operationQueue:reader:"u8);
+            internal static readonly nint FileNames = ObjC.Sel("fileNames"u8);
+            internal static readonly nint Dictionary = ObjC.Sel("dictionary"u8);
             internal static readonly nint InitWithCGImageSize = ObjC.Sel("initWithCGImage:size:"u8);
         }
 
@@ -447,11 +454,21 @@ namespace Fuju.Apple.MacOS
     /// <summary>
     /// The data of a drag over a window, read from the drag's pasteboard, which is retained until the core disposes this
     /// object. Reads are synchronous pasteboard calls (another application's promised data is produced while the read
-    /// waits), so their tasks complete at once. A drag this process started reports its source and is never read here.
+    /// waits), so their tasks complete at once, except for promised files. A drag this process started reports its source
+    /// and is never read here.
     /// </summary>
+    /// <remarks>
+    /// <b>Promised files.</b> A source without files on the disk (a mail's attachment, a picture in a library or on a web
+    /// page) promises them. Where no item has a file URL, <c>NSFilePromiseReceiver</c> has the source write them to a
+    /// temporary folder (<see cref="DroppedFiles"/>), off the main thread; the read completes once each is written or
+    /// refused. AppKit lets a promise be called in only while the window performs the drop, so one no handler has read by
+    /// then is called in when the handler is still running (<see cref="EndDrop"/>), for the read that may follow.
+    /// </remarks>
     internal sealed unsafe class MacDragData : IPlatformDragData
     {
         private nint _pasteboard;
+        private Task<object?>? _promised;
+        private bool _dropping;
 
         public MacDragData(nint pasteboard, IPlatformDragSource? local)
         {
@@ -469,8 +486,37 @@ namespace Fuju.Apple.MacOS
             if (cancellationToken.IsCancellationRequested)
                 return ValueTask.FromCanceled<object?>(cancellationToken);
             ObjectDisposedException.ThrowIf(_pasteboard == 0, this);
-            return new ValueTask<object?>(Read(_pasteboard, format));
+            object? read = Read(_pasteboard, format);
+            if (read is not null || format.Kind != DataFormatKind.Files)
+                return new ValueTask<object?>(read);
+            CallInPromises();
+            if (_promised is not { } promised)
+                return new ValueTask<object?>((object?)null);
+            return new ValueTask<object?>(cancellationToken.CanBeCanceled ? promised.WaitAsync(cancellationToken) : promised);
         }
+
+        /// <summary>The window performs the drop: promises can be called in until <see cref="EndDrop"/>.</summary>
+        internal void BeginDrop() => _dropping = true;
+
+        /// <summary>The window has performed the drop; a handler that is still running may yet read the files.</summary>
+        internal void EndDrop()
+        {
+            if (_pasteboard != 0 && Array.IndexOf(Formats, DataFormat.Files) >= 0 && Read(_pasteboard, DataFormat.Files) is null)
+                CallInPromises();
+            _dropping = false;
+        }
+
+        private void CallInPromises()
+        {
+            if (!_dropping || _promised is not null || LocalSource is not null || !HasPromises(_pasteboard))
+                return;
+            using ObjC.AutoreleasePoolScope pool = ObjC.AutoreleasePool();
+            _promised = FilePromises.Receive(Msg.Id(_pasteboard, MacDesktop.DragSel.ReadObjectsForClasses, FilePromises.Classes, 0));
+        }
+
+        /// <summary>Whether the source promises files.</summary>
+        private static bool HasPromises(nint pasteboard) =>
+            Msg.Bool(pasteboard, MacDesktop.DragSel.CanReadObjectForClasses, FilePromises.Classes, 0) != 0;
 
         public void Dispose()
         {
@@ -515,6 +561,8 @@ namespace Fuju.Apple.MacOS
                 }
             }
 
+            if (!files && count > 0)
+                files = HasPromises(pasteboard);
             var formats = new DataFormat[(files ? 1 : 0) + (url ? 1 : 0) + (text ? 1 : 0) + customCount];
             int n = 0;
             if (files)
@@ -585,6 +633,74 @@ namespace Fuju.Apple.MacOS
                     return length == 0 || bytes == null ? [] : new ReadOnlySpan<byte>(bytes, length).ToArray();
                 }
             }
+        }
+    }
+
+    /// <summary>The files a drop's source promised, while it writes them. Main thread, but for <see cref="OnFile"/>.</summary>
+    internal sealed unsafe class FilePromises
+    {
+        private readonly TaskCompletionSource<object?> _completion = new();
+        private readonly List<StorageItem> _items = [];
+        private nint _receivers;
+        private nint _queue;
+        private int _left;
+
+        private FilePromises()
+        {
+        }
+
+        /// <summary>An array with the receiver's class, autoreleased.</summary>
+        public static nint Classes =>
+            Msg.Id(ObjC.Class("NSArray"u8), MacDesktop.DragSel.ArrayWithObject, ObjC.Class("NSFilePromiseReceiver"u8));
+
+        /// <summary>Has the source write what it promised to an array of receivers; the files, or null when it wrote none.</summary>
+        public static Task<object?> Receive(nint receivers)
+        {
+            using ObjC.AutoreleasePoolScope pool = ObjC.AutoreleasePool();
+            nuint count = receivers == 0 ? 0 : Msg.UInt(receivers, MacDesktop.Sel.Count);
+            if (count == 0)
+                return Task.FromResult<object?>(null);
+
+            var promises = new FilePromises
+            {
+                _receivers = ObjC.Retain(receivers),
+                _queue = Msg.Id(Msg.Id(ObjC.Class("NSOperationQueue"u8), Foundation.Sel.Alloc), Foundation.Sel.Init),
+            };
+            nint folder = MacDesktop.FileUrl(DroppedFiles.NewFolder());
+            nint options = Msg.Id(ObjC.Class("NSDictionary"u8), MacDesktop.DragSel.Dictionary);
+            void* reader = Blocks.WithObjects(promises, &OnFile);
+            for (nuint i = 0; i < count; i++)
+            {
+                nint receiver = Msg.Id(receivers, MacDesktop.Sel.ObjectAtIndex, i);
+                Msg.Void(receiver, MacDesktop.DragSel.ReceivePromisedFiles, folder, options, promises._queue, (nint)reader);
+                // Known from here on: an older source promises several files with one item.
+                nint names = Msg.Id(receiver, MacDesktop.DragSel.FileNames);
+                promises._left += Math.Max(1, names == 0 ? 0 : (int)Msg.UInt(names, MacDesktop.Sel.Count));
+            }
+
+            Blocks.Release(reader);
+            return promises._completion.Task;
+        }
+
+        /// <summary>A promised file is written, or refused with an error. On a thread of the queue.</summary>
+        private static void OnFile(object state, nint url, nint error)
+        {
+            string? path = error == 0 ? MacDesktop.PathOfUrl(url) : null;
+            if (path is not null)
+                DroppedFiles.Take(path);
+            MainThreadQueue.Post(() => ((FilePromises)state).Add(path));
+        }
+
+        private void Add(string? path)
+        {
+            if (path is not null)
+                _items.Add(StorageItem.FromPath(path));
+            if (--_left != 0)
+                return;
+            ObjC.Release(_receivers);
+            ObjC.Release(_queue);
+            _receivers = _queue = 0;
+            _completion.TrySetResult(_items.Count == 0 ? null : _items.ToArray());
         }
     }
 

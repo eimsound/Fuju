@@ -48,6 +48,13 @@ internal static class OleSlots
 
     public const int IEnumFORMATETC_Next = 3;
 
+    // IStream : ISequentialStream : IUnknown.
+    public const int ISequentialStream_Read = 3;
+    public const int IStream_Seek = 5;
+
+    public const int IStorage_CopyTo = 7;
+    public const int IStorage_Commit = 9;
+
     public const int IDropTarget_DragEnter = 3;
     public const int IDropTarget_DragOver = 4;
     public const int IDropTarget_DragLeave = 5;
@@ -97,7 +104,7 @@ internal unsafe struct FORMATETC
     public uint Tymed;
 }
 
-/// <summary><c>STGMEDIUM</c>: the medium and, for <c>TYMED_HGLOBAL</c>, the memory handle in its union.</summary>
+/// <summary><c>STGMEDIUM</c>: the medium and its union: the memory handle of <c>TYMED_HGLOBAL</c>, the interface of <c>TYMED_ISTREAM</c> and <c>TYMED_ISTORAGE</c>.</summary>
 [StructLayout(LayoutKind.Sequential)]
 internal unsafe struct STGMEDIUM
 {
@@ -190,6 +197,12 @@ internal static unsafe partial class Ole
 
     internal const ushort CF_HDROP = 15;
     internal const uint TYMED_HGLOBAL = 1;
+    internal const uint TYMED_ISTREAM = 4;
+    internal const uint TYMED_ISTORAGE = 8;
+    internal const uint STREAM_SEEK_SET = 0;
+    internal const uint STGM_READWRITE = 0x00000002;
+    internal const uint STGM_SHARE_EXCLUSIVE = 0x00000010;
+    internal const uint STGM_CREATE = 0x00001000;
     internal const uint DVASPECT_CONTENT = 1;
     internal const uint DATADIR_GET = 1;
     internal const uint CLSCTX_INPROC_SERVER = 1;
@@ -229,6 +242,9 @@ internal static unsafe partial class Ole
 
     [LibraryImport(Libraries.Ole32)]
     internal static partial void ReleaseStgMedium(STGMEDIUM* medium);
+
+    [LibraryImport(Libraries.Ole32)]
+    internal static partial int StgCreateDocfile(char* name, uint mode, uint reserved, void** storage);
 
     [LibraryImport(Libraries.Ole32)]
     internal static partial int CoCreateInstance(Guid* classId, void* outer, uint context, Guid* iid, void** result);

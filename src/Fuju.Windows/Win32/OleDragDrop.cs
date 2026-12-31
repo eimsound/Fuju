@@ -649,7 +649,7 @@ internal static unsafe class OleDropSource
 /// <summary>
 /// The data of a drag over a window, read from its <c>IDataObject</c>: a reference is held until the core disposes
 /// it. Formats are found when the drag enters; reads are synchronous <c>GetData</c> calls, so their tasks complete at
-/// once. A drag this process started reports its source and is never read through OLE.
+/// once. Files are paths (<c>CF_HDROP</c>) or, where the source has none, contents (<see cref="OleVirtualFiles"/>). A drag this process started reports its source and is never read through OLE.
 /// </summary>
 internal sealed unsafe class OleDragData : IPlatformDragData
 {
@@ -688,6 +688,14 @@ internal sealed unsafe class OleDragData : IPlatformDragData
     /// <summary>Reads one format from any <c>IDataObject</c>: text, a URL, files or a custom format's bytes; null if absent.</summary>
     internal static object? Read(void* dataObject, DataFormat format)
     {
+        object? read = ReadMemory(dataObject, format);
+        if (format.Kind == DataFormatKind.Files && read is not StorageItem[] { Length: > 0 })
+            return OleVirtualFiles.AreOffered(dataObject) ? OleVirtualFiles.Read(dataObject) : null;
+        return read;
+    }
+
+    private static object? ReadMemory(void* dataObject, DataFormat format)
+    {
         FORMATETC request = OleDataObject.Describe(OleThread.FormatOf(format));
         STGMEDIUM medium;
         int hr = ((delegate* unmanaged[Stdcall]<void*, FORMATETC*, STGMEDIUM*, int>)Com.Slot(dataObject, OleSlots.IDataObject_GetData))(
@@ -721,7 +729,7 @@ internal sealed unsafe class OleDragData : IPlatformDragData
         var formats = new DataFormat[8];
         int count = 0;
         ushort url = OleThread.FormatOf(DataFormat.Url);
-        if (Offers(dataObject, Ole.CF_HDROP))
+        if (Offers(dataObject, Ole.CF_HDROP) || OleVirtualFiles.AreOffered(dataObject))
             formats[count++] = DataFormat.Files;
         if (Offers(dataObject, url))
             formats[count++] = DataFormat.Url;
@@ -768,7 +776,8 @@ internal sealed unsafe class OleDragData : IPlatformDragData
         return formats.AsSpan(0, count).ToArray();
     }
 
-    private static bool Offers(void* dataObject, ushort format)
+    /// <summary>Whether a data object offers a clipboard format as global memory.</summary>
+    internal static bool Offers(void* dataObject, ushort format)
     {
         FORMATETC request = OleDataObject.Describe(format);
         return ((delegate* unmanaged[Stdcall]<void*, FORMATETC*, int>)Com.Slot(dataObject, OleSlots.IDataObject_QueryGetData))(dataObject, &request) == 0;

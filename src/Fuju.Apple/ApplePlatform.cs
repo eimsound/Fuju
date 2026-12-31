@@ -68,6 +68,7 @@ public sealed class ApplePlatform : IPlatform, IPlatformLocale, IPlatformScrollB
         _disposed = true;
         _ownTextSystem?.Dispose();
         _ownTextSystem = null;
+        DroppedFiles.DeleteAll();
     }
 
     /// <inheritdoc />

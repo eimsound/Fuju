@@ -153,6 +153,31 @@ public sealed class X11DragDropTests
     }
 
     [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void AFileTheSourceWritesItselfIsSavedToATemporaryFolder(bool saves)
+    {
+        using Session s = new();
+        RecordingDrop drop = new() { ReadAtDrop = [DataFormat.Files] };
+        s.DragDrop.EnableDrop(drop);
+        s.Peer.Send(s.Platform, "directsave ../report.txt " + (saves ? "saved" : "-"));
+        s.Peer.Send(s.Platform, "offer application/octet-stream converted");
+        uint target = s.Window.Id;
+        s.Peer.Send(s.Platform, "enter " + target);
+        s.Peer.Send(s.Platform, "position " + target + " " + (s.Origin.X + 100) + " " + (s.Origin.Y + 80) + " copy");
+        s.Peer.WaitFor(s.Platform, "status");
+        Assert.AreEqual(DataFormat.Files, drop.Data!.Formats[0]);
+        s.Peer.Send(s.Platform, "drop " + target);
+        s.Pump(() => drop.ReadsDone is { IsCompleted: true }, "the read did not complete: " + s.Peer.Output());
+        Assert.IsTrue(drop.ReadsDone!.IsCompletedSuccessfully, drop.ReadsDone.Exception?.ToString());
+        StorageItem file = ((StorageItem[])drop.Reads[DataFormat.Files]!).Single();
+        Assert.AreEqual("report.txt", file.Name, "a name, whatever folder the source put before it");
+        Assert.AreEqual(saves ? "saved" : "converted", File.ReadAllText(file.LocalPath!), "written by the source, or its contents when it cannot");
+        s.Platform.Dispose();
+        Assert.IsFalse(File.Exists(file.LocalPath), "deleted when the application ends");
+    }
+
+    [TestMethod]
     public void ADragToAnotherWindowOfTheProcessCarriesTheSourceAndMoves()
     {
         using Session s = new();

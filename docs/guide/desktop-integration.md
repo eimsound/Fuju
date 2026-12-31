@@ -427,6 +427,22 @@ completes. The read may complete later. Once the drop handler has finished, the 
 throws `ObjectDisposedException`. In a drop handler, a change to `Effect` made before the first `await` is what the
 source is told.
 
+### Files that are not on the disk
+
+A mail's attachment, a picture in a photo library or on a web page and a file inside an archive have no path to drop. They
+are offered as `DataFormat.Files` like any other, and `GetFilesAsync()` gives a **copy**: the source's contents are
+written to a temporary folder when the drop reads them.
+
+- The copy is read-only (`FileItem.CanWrite` is false) and is deleted when the application ends. Copy what is to be kept.
+- A file whose contents the source does not give is left out; when none is left, `GetFilesAsync()` returns `null`.
+- On Windows these are the files a source describes with `FileGroupDescriptorW` and gives as `FileContents`; a mail message
+  dragged out of Outlook is saved as a `.msg` file, and folders keep their contents. The read runs inside the drop, so the
+  window waits for it.
+- On macOS they are file promises. The source writes them while the application runs on, so the read may take a while.
+- On Linux they come from a source that saves directly (`XdndDirectSave0`), which exists on X11 only.
+- On iOS every file from another application may be such a copy, and on Android a file is read from the application that has
+  it through its `content://` address.
+
 ### Dragging out of the application
 
 `.DragSource(start, ended)` makes a node a drag source. When a primary press on it moves past the system's drag

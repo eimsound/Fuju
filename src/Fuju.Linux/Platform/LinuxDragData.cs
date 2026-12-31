@@ -16,11 +16,11 @@ internal abstract class LinuxDragData : IPlatformDragData
 {
     private CancellationTokenSource? _disposal;
 
-    protected LinuxDragData(string[] types, IPlatformDragSource? local)
+    protected LinuxDragData(string[] types, IPlatformDragSource? local, bool directSave = false)
     {
         Types = types;
         LocalSource = local;
-        Formats = local?.Formats ?? DragFormats.FormatsOf(types);
+        Formats = local?.Formats ?? DragFormats.FormatsOf(types, directSave);
     }
 
     /// <summary>The offered types.</summary>
@@ -61,15 +61,32 @@ internal abstract class LinuxDragData : IPlatformDragData
         }
 
         string? type = DragFormats.TypeToRead(format, Types);
-        if (type is null)
-            return null;
         _disposal ??= new CancellationTokenSource();
         using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(_disposal.Token, cancellationToken);
-        byte[]? bytes = await ReadBytesAsync(type, linked.Token).ConfigureAwait(true);
-        cancellationToken.ThrowIfCancellationRequested();
-        ObjectDisposedException.ThrowIf(IsDisposed, this);
-        return bytes is null ? null : DragFormats.Decode(format, type, bytes);
+        object? read = null;
+        if (type is not null)
+        {
+            byte[]? bytes = await ReadBytesAsync(type, linked.Token).ConfigureAwait(true);
+            cancellationToken.ThrowIfCancellationRequested();
+            ObjectDisposedException.ThrowIf(IsDisposed, this);
+            read = bytes is null ? null : DragFormats.Decode(format, type, bytes);
+        }
+
+        if (read is null && format.Kind == DataFormatKind.Files)
+        {
+            read = await ReadUnsavedAsync(linked.Token).ConfigureAwait(true);
+            cancellationToken.ThrowIfCancellationRequested();
+            ObjectDisposedException.ThrowIf(IsDisposed, this);
+        }
+
+        return read;
     }
+
+    /// <summary>
+    /// A file the source has not on the disk, written to a temporary folder for this drop; null where the window system or
+    /// the source has no way to.
+    /// </summary>
+    protected virtual Task<StorageItem[]?> ReadUnsavedAsync(CancellationToken cancellationToken) => Task.FromResult<StorageItem[]?>(null);
 
     /// <summary>Reads one offered type's bytes; null if the source gave none. Completes on the UI thread's loop.</summary>
     protected abstract Task<byte[]?> ReadBytesAsync(string type, CancellationToken cancellationToken);

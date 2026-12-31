@@ -52,6 +52,15 @@ public sealed unsafe partial class SignatureTests
         Check(f, "NSArray", array, "objectAtIndex:", "@@:Q");
         Check(f, "NSMutableArray", array, "addObject:", "v@:@");
 
+        nint receiver = ObjC.Class("NSFilePromiseReceiver"u8);
+        Check(f, "NSFilePromiseReceiver", receiver, "readableDraggedTypes", "@@:", classMethod: true);
+        Check(f, "NSFilePromiseReceiver", receiver, "fileNames", "@@:");
+        Check(f, "NSFilePromiseReceiver", receiver, "receivePromisedFilesAtDestination:options:operationQueue:reader:", "v@:@@@@?");
+        Check(f, "NSPasteboard", pasteboard, "canReadObjectForClasses:options:", "B@:@@");
+        Check(f, "NSPasteboard", pasteboard, "readObjectsForClasses:options:", "@@:@@");
+        Check(f, "NSArray", array, "arrayWithObject:", "@@:@", classMethod: true);
+        Check(f, "NSDictionary", ObjC.Class("NSDictionary"u8), "dictionary", "@@:", classMethod: true);
+
         Check(f, "NSOpenPanel", open, "openPanel", "@@:", classMethod: true);
         Check(f, "NSSavePanel", save, "savePanel", "@@:", classMethod: true);
         Check(f, "NSOpenPanel", open, "setCanChooseFiles:", "v@:B");

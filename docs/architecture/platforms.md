@@ -470,7 +470,9 @@ uses only when an application asks, so an application without them keeps none of
   finger, or a mouse press past the touch slop), and the core starts the pressed source's drag; no move past the
   threshold starts one there. iOS uses `UIDropInteraction` and `UIDragInteraction`; Android an `OnDragListener` on the
   view and `startDragAndDrop`, with `requestDragAndDropPermissions` for dropped `content://` URIs. The web receives
-  files through `IPlatformDropTarget`. Effects: Windows applies the shell's modifier rule, macOS has the system mask them, Wayland has no link
+  files through `IPlatformDropTarget`. Files a source has only as contents are written to a temporary folder of the drop's
+  (`src/Shared/Desktop/DroppedFiles.cs`), which goes when the platform is disposed: `FileContents` on Windows
+  (`OleVirtualFiles`), `NSFilePromiseReceiver` on macOS, the X Direct Save Protocol on X11. Effects: Windows applies the shell's modifier rule, macOS has the system mask them, Wayland has no link
   and does not know the modifiers of another client's drag. Tests: `DragDropTests` (macOS, Windows),
   `WaylandDragDropTests`, `X11DragDropTests`, `DragDropApplicationTests` (Linux), `DragSourceTests`, `DropTargetTests`
   (core).

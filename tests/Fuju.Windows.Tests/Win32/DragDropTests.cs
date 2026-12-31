@@ -146,6 +146,58 @@ public sealed unsafe class DragDropTests
     }
 
     [TestMethod]
+    public void FilesGivenAsContentsAreWrittenToATemporaryFolderWithTheirFolders()
+    {
+        StaThread.Run(() =>
+        {
+            OleThread.EnsureInitialized();
+            var virtualFiles = new VirtualFiles(
+                new VirtualFile("report.txt") { Bytes = "in a stream"u8.ToArray(), Medium = Ole.TYMED_ISTREAM },
+                new VirtualFile("notes.txt") { Bytes = "in memory"u8.ToArray(), Medium = Ole.TYMED_HGLOBAL },
+                new VirtualFile("message.msg") { Medium = Ole.TYMED_ISTORAGE },
+                new VirtualFile("archive") { IsFolder = true },
+                new VirtualFile(@"archive\inner.txt") { Bytes = "inside"u8.ToArray(), Medium = Ole.TYMED_ISTREAM },
+                new VirtualFile(@"..\..\escape.txt") { Bytes = "kept in"u8.ToArray(), Medium = Ole.TYMED_HGLOBAL },
+                new VirtualFile("refused.txt"));
+            try
+            {
+                CollectionAssert.AreEqual(new[] { DataFormat.Files }, OleDragData.ReadFormats(virtualFiles.Native).Where(f => f.Kind == DataFormatKind.Files).ToArray());
+                Assert.AreEqual(0, virtualFiles.ContentsRead, "Listing formats reads nothing.");
+
+                StorageItem[] items = (StorageItem[])OleDragData.Read(virtualFiles.Native, DataFormat.Files)!;
+                CollectionAssert.AreEqual(new[] { "report.txt", "notes.txt", "message.msg", "archive", "_" }, items.Select(i => i.Name).ToArray(),
+                    "The items at the top, without the one whose contents the source did not give.");
+                Assert.AreEqual("in a stream", File.ReadAllText(items[0].LocalPath!));
+                Assert.AreEqual("in memory", File.ReadAllText(items[1].LocalPath!), "As long as the source says, whatever the block's size.");
+                CollectionAssert.AreEqual(new byte[] { 0xD0, 0xCF, 0x11, 0xE0 }, File.ReadAllBytes(items[2].LocalPath!)[..4], "A compound file.");
+                Assert.IsInstanceOfType<FolderItem>(items[3]);
+                Assert.AreEqual("inside", File.ReadAllText(Path.Combine(items[3].LocalPath!, "inner.txt")));
+                string folder = Path.GetDirectoryName(items[0].LocalPath!)!;
+                Assert.AreEqual("kept in", File.ReadAllText(Path.Combine(folder, "_", "_", "escape.txt")), "No name leads out of the folder.");
+                Assert.IsFalse(((FileItem)items[0]).CanWrite, "A copy.");
+
+                DroppedFiles.DeleteAll();
+                Assert.IsFalse(Directory.Exists(folder));
+            }
+            finally
+            {
+                Assert.AreEqual(0u, Com.Release(virtualFiles.Native), "Everything read was released.");
+            }
+        });
+    }
+
+    [TestMethod]
+    public void AListOfContentsThatClaimsMoreFilesThanItHoldsGivesThoseItHolds()
+    {
+        byte[] list = VirtualFiles.Describe([new VirtualFile("a.txt") { Bytes = [1, 2, 3] }]);
+        list[0] = 200;
+        OleVirtualFiles.Entry entry = OleVirtualFiles.Parse(list).Single();
+        Assert.AreEqual("a.txt", entry.Name);
+        Assert.AreEqual(3L, entry.Size);
+        Assert.IsEmpty(OleVirtualFiles.Parse([1, 0]));
+    }
+
+    [TestMethod]
     public void TheDropTargetRecognisesADragFromThisProcessAndReadsNothingThroughOle()
     {
         StaThread.Run(() =>

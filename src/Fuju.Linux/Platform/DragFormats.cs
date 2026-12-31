@@ -41,6 +41,12 @@ internal static class DragFormats
     public const string UriList = "text/uri-list";
     public const string MozUrl = "text/x-moz-url";
     public const string NetscapeUrl = "_NETSCAPE_URL";
+
+    /// <summary>
+    /// The type of a source that writes its file where the target says (the X Direct Save Protocol): only X11 has the
+    /// window properties it needs.
+    /// </summary>
+    public const string DirectSave = "XdndDirectSave0";
     public const string CustomPrefix = "application/x-";
 
     /// <summary>Text types in the order they are read.</summary>
@@ -52,7 +58,9 @@ internal static class DragFormats
     public static string LocalToken => s_localToken ??= "application/x-dev.fuju.drag-" + Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>The formats a list of offered types carries, in the order <see cref="IPlatformDragData.Formats"/> gives them.</summary>
-    public static DataFormat[] FormatsOf(string[] types)
+    /// <param name="types">The offered types.</param>
+    /// <param name="directSave">Whether a file can be read through <see cref="DirectSave"/>.</param>
+    public static DataFormat[] FormatsOf(string[] types, bool directSave = false)
     {
         bool text = false, url = false, files = false;
         int custom = 0;
@@ -62,7 +70,7 @@ internal static class DragFormats
                 text = true;
             else if (type is MozUrl or NetscapeUrl)
                 url = true;
-            else if (type == UriList)
+            else if (type == UriList || (directSave && type == DirectSave))
                 files = true;
             else if (!IsProtocolType(type))
                 custom++;
@@ -77,7 +85,7 @@ internal static class DragFormats
             formats.Add(DataFormat.Files);
         foreach (string type in types)
         {
-            if (IsText(type) || type is MozUrl or NetscapeUrl or UriList || IsProtocolType(type))
+            if (IsText(type) || type is MozUrl or NetscapeUrl or UriList || (directSave && type == DirectSave) || IsProtocolType(type))
                 continue;
             DataFormat format = DataFormat.Custom(CustomName(type));
             if (!formats.Contains(format))

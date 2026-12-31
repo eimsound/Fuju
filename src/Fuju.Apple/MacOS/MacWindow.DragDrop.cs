@@ -10,7 +10,7 @@ namespace Fuju.Apple.MacOS;
 /// <remarks>
 /// <para>
 /// <b>Dropping.</b> <see cref="EnableDrop"/> adds the dragging destination methods to the view class (once per process)
-/// and registers the view for files, URLs, text and the type every Fuju drag carries; <see cref="AddDropFormats"/>
+/// and registers the view for files, promised files, URLs, text and the type every Fuju drag carries; <see cref="AddDropFormats"/>
 /// registers custom formats as targets that accept them mount. AppKit masks the source's operations with the
 /// modifier keys before the view sees them; generic and move both count as move. The pointer position is
 /// <c>draggingLocation</c> in the flipped view's points. A drag started by this process is recognised by its dragging
@@ -31,6 +31,7 @@ internal sealed unsafe partial class MacWindow : IPlatformDragDrop
 {
     private IDropEvents? _dropEvents;
     private nuint _dragOffered;
+    private MacDragData? _dragData;
 
     /// <inheritdoc />
     public float DragThreshold => 4;
@@ -47,6 +48,8 @@ internal sealed unsafe partial class MacWindow : IPlatformDragDrop
         MacDesktop.ExtendViewForDrops();
         _dropEvents = events;
         RegisterTypes([MacDesktop.TypeFileUrl, MacDesktop.TypeUrl, MacDesktop.TypeText, MacDesktop.TypeFujuDrag]);
+        using ObjC.AutoreleasePoolScope pool = ObjC.AutoreleasePool();
+        Msg.Void(_view, MacDesktop.DragSel.RegisterForDraggedTypes, Msg.Id(ObjC.Class("NSFilePromiseReceiver"u8), MacDesktop.DragSel.ReadableDraggedTypes));
     }
 
     /// <summary>Registers the view for custom formats as targets that accept them appear; registering adds to what is registered.</summary>
@@ -82,7 +85,7 @@ internal sealed unsafe partial class MacWindow : IPlatformDragDrop
             return MacDesktop.DragOperationNone;
         nint pasteboard = Msg.Id(info, MacDesktop.DragSel.DraggingPasteboard);
         IPlatformDragSource? local = MacDesktop.SessionOf(Msg.Id(info, MacDesktop.DragSel.DraggingSource))?.Source;
-        var data = new MacDragData(pasteboard, local);
+        var data = _dragData = new MacDragData(pasteboard, local);
         _dragOffered = Msg.UInt(info, MacDesktop.DragSel.DraggingSourceOperationMask);
         DragEffects effect = events.DragEnter(data, DragPosition(info), MacDesktop.ToEffects(_dragOffered), CurrentModifiers());
         return MacDesktop.ToOperation(effect, _dragOffered);
@@ -98,6 +101,7 @@ internal sealed unsafe partial class MacWindow : IPlatformDragDrop
 
     internal void OnDraggingExited()
     {
+        _dragData = null;
         if (_dropEvents is { } events && !_closed)
             events.DragLeave();
     }
@@ -107,7 +111,17 @@ internal sealed unsafe partial class MacWindow : IPlatformDragDrop
         if (_dropEvents is not { } events || _closed)
             return false;
         _dragOffered = Msg.UInt(info, MacDesktop.DragSel.DraggingSourceOperationMask);
-        return events.Drop(DragPosition(info), MacDesktop.ToEffects(_dragOffered), CurrentModifiers()) != DragEffects.None;
+        MacDragData? data = _dragData;
+        _dragData = null;
+        data?.BeginDrop();
+        try
+        {
+            return events.Drop(DragPosition(info), MacDesktop.ToEffects(_dragOffered), CurrentModifiers()) != DragEffects.None;
+        }
+        finally
+        {
+            data?.EndDrop();
+        }
     }
 
     private Point DragPosition(nint info)

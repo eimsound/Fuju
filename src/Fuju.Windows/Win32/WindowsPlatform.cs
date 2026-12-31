@@ -646,6 +646,7 @@ public sealed unsafe partial class WindowsPlatform : IPlatform, IPlatformScrollB
         }
         _notifications?.Dispose();
         _notifications = null;
+        DroppedFiles.DeleteAll();
         _pacer?.Dispose();
         _pacer = null;
         if (_cloakHook != 0)

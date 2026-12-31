@@ -57,6 +57,7 @@ internal static unsafe partial class Blocks
     private static Descriptor* s_integerDescriptor;
     private static Descriptor* s_objectDescriptor;
     private static Descriptor* s_booleanDescriptor;
+    private static Descriptor* s_objectsDescriptor;
 
     /// <summary>
     /// A heap block of type <c>void (^)(NSInteger)</c> that calls <paramref name="callback"/> with <paramref name="state"/>.
@@ -91,6 +92,18 @@ internal static unsafe partial class Blocks
         if (s_booleanDescriptor == null)
             s_booleanDescriptor = CreateDescriptor("v20@?0B8@12"u8);
         return Create(new BooleanHolder(state, callback), (delegate* unmanaged<Literal*, byte, nint, void>)&InvokeBoolean, s_booleanDescriptor);
+    }
+
+    /// <summary>
+    /// A heap block of type <c>void (^)(id, id)</c>, as completion handlers that report a result or an error are, that
+    /// calls <paramref name="callback"/> with <paramref name="state"/> and both objects. The caller owns one reference and
+    /// gives it back with <see cref="Release"/> once it has passed the block on.
+    /// </summary>
+    public static void* WithObjects(object state, delegate* managed<object, nint, nint, void> callback)
+    {
+        if (s_objectsDescriptor == null)
+            s_objectsDescriptor = CreateDescriptor("v24@?0@8@16"u8);
+        return Create(new ObjectsHolder(state, callback), (delegate* unmanaged<Literal*, nint, nint, void>)&InvokeObjects, s_objectsDescriptor);
     }
 
     /// <summary>Calls a block of type <c>void (^)(void)</c> that a framework passed in.</summary>
@@ -145,6 +158,12 @@ internal static unsafe partial class Blocks
         public readonly delegate* managed<object, bool, nint, void> Callback = callback;
     }
 
+    private sealed class ObjectsHolder(object state, delegate* managed<object, nint, nint, void> callback)
+    {
+        public readonly object State = state;
+        public readonly delegate* managed<object, nint, nint, void> Callback = callback;
+    }
+
     private static Descriptor* CreateDescriptor(ReadOnlySpan<byte> signature)
     {
         var descriptor = (Descriptor*)NativeMemory.Alloc((nuint)sizeof(Descriptor));
@@ -194,6 +213,20 @@ internal static unsafe partial class Blocks
         {
             if (block->Handle != 0 && GCHandle.FromIntPtr(block->Handle).Target is BooleanHolder holder)
                 holder.Callback(holder.State, flag != 0, argument);
+        }
+        catch (Exception e)
+        {
+            CallbackErrors.Report(e);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void InvokeObjects(Literal* block, nint first, nint second)
+    {
+        try
+        {
+            if (block->Handle != 0 && GCHandle.FromIntPtr(block->Handle).Target is ObjectsHolder holder)
+                holder.Callback(holder.State, first, second);
         }
         catch (Exception e)
         {

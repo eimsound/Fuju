@@ -391,6 +391,7 @@ public sealed partial class LinuxPlatform : IPlatform, IDisposable
         DisposeSessionBus();
         CloseSystemBus();
         _backend.Dispose();
+        DroppedFiles.DeleteAll();
         _loop.Dispose();
         _ownTextSystem?.Dispose();
     }

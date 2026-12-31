@@ -218,6 +218,101 @@ public sealed unsafe class DragDropTests
         Assert.AreEqual("/System/Library/CoreServices/SystemVersion.plist", dropped!.Single().LocalPath);
     }
 
+    // ---- File promises ----
+
+    private static nint s_receiverClass;
+
+    /// <summary>
+    /// A stand-in for an <c>NSFilePromiseReceiver</c> that promises two files with one item, as an older source does, and
+    /// writes one of them: AppKit calls real promises in only while it runs a drag.
+    /// </summary>
+    private static nint Receiver()
+    {
+        if (s_receiverClass == 0)
+        {
+            ObjC.ClassBuilder builder = ObjC.DefineClass(ObjC.Class("NSObject"u8), "FujuTestFilePromiseReceiver"u8);
+            builder.AddMethod(MacDesktop.DragSel.FileNames, (delegate* unmanaged<nint, nint, nint>)&PromisedNames, "@@:"u8);
+            builder.AddMethod(MacDesktop.DragSel.ReceivePromisedFiles, (delegate* unmanaged<nint, nint, nint, nint, nint, nint, void>)&ReceivePromised, "v@:@@@@?"u8);
+            s_receiverClass = builder.Register();
+        }
+
+        return Msg.Id(Msg.Id(s_receiverClass, Foundation.Sel.Alloc), Foundation.Sel.Init);
+    }
+
+    [UnmanagedCallersOnly]
+    private static nint PromisedNames(nint self, nint cmd) =>
+        Msg.Id(MacDesktop.NewStringArray(["promised.txt", "refused.txt"]), AppKit.Sel.Autorelease);
+
+    [UnmanagedCallersOnly]
+    private static void ReceivePromised(nint self, nint cmd, nint folder, nint options, nint queue, nint reader)
+    {
+        string path = Path.Combine(MacDesktop.PathOfUrl(folder)!, "promised.txt");
+        File.WriteAllText(path, "promised text");
+        // void (^)(NSURL *, NSError *): the invoke function is the block's fourth field.
+        var invoke = (delegate* unmanaged<nint, nint, nint, void>)(*(void**)(reader + 16));
+        invoke(reader, MacDesktop.FileUrl(path), 0);
+        invoke(reader, MacDesktop.FileUrl(path + ".refused"), Msg.Id(Msg.Id(ObjC.Class("NSError"u8), Foundation.Sel.Alloc), Foundation.Sel.Init));
+    }
+
+    [TestMethod]
+    public void PromisedFilesAreWrittenToATemporaryFolderAndReadOnceAllAreAnswered()
+    {
+        Task<object?>? read = null;
+        var platform = new ApplePlatform();
+        IDisposable? watchdog = null, poll = null;
+        MainThread.Invoke(() =>
+        {
+            platform.Run(() =>
+            {
+                using (ObjC.AutoreleasePool())
+                {
+                    nint receivers = Msg.Id(ObjC.Class("NSArray"u8), MacDesktop.DragSel.ArrayWithObject, Receiver());
+                    read = FilePromises.Receive(receivers);
+                }
+
+                Assert.IsFalse(read.IsCompleted, "Completes on the main thread, later.");
+                watchdog = RunLoopTimer.After(10, platform.Quit);
+                poll = RunLoopTimer.When(() => read.IsCompleted, platform.Quit);
+            });
+            poll?.Dispose();
+            watchdog?.Dispose();
+        }, TimeSpan.FromSeconds(30));
+
+        Assert.IsTrue(read!.IsCompletedSuccessfully);
+        StorageItem file = ((StorageItem[])read.Result!).Single();
+        Assert.AreEqual("promised.txt", file.Name);
+        Assert.AreEqual("promised text", File.ReadAllText(file.LocalPath!));
+        Assert.IsFalse(((FileItem)file).CanWrite, "A copy.");
+        MainThread.Invoke(platform.Dispose, TimeSpan.FromSeconds(10));
+        Assert.IsFalse(File.Exists(file.LocalPath), "Deleted when the application ends.");
+    }
+
+    [TestMethod]
+    public void APromiseShowsAsFilesAndIsNotCalledInOutsideTheDrop()
+    {
+        MainThread.Invoke(() =>
+        {
+            AppKit.EnsureLoaded();
+            using ObjC.AutoreleasePoolScope pool = ObjC.AutoreleasePool();
+            nint pasteboard = UniquePasteboard();
+            try
+            {
+                nint provider = Msg.Id(Msg.Id(ObjC.Class("NSFilePromiseProvider"u8), Foundation.Sel.Alloc), Foundation.Sel.Init);
+                Msg.Void(provider, ObjC.Sel("setFileType:"u8), Foundation.NewString("public.plain-text"));
+                Write(pasteboard, [provider]);
+                using var data = new MacDragData(pasteboard, null);
+                CollectionAssert.Contains(data.Formats, DataFormat.Files);
+                ValueTask<object?> read = data.ReadAsync(DataFormat.Files, default);
+                Assert.IsTrue(read.IsCompletedSuccessfully);
+                Assert.IsNull(read.Result, "AppKit would end the process.");
+            }
+            finally
+            {
+                Msg.Void(pasteboard, MacDesktop.Sel.ReleaseGlobally);
+            }
+        }, TimeSpan.FromSeconds(30));
+    }
+
     [TestMethod]
     public void ADragFromThisProcessIsRecognisedByItsSourceAndReadWithoutThePasteboard()
     {

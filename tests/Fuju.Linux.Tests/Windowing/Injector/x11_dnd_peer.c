@@ -4,6 +4,7 @@
 //   window W H TITLE           create and map an XdndAware (version 5) window; prints "event window ID"
 //   offer TYPE TEXT...         add a type to the source, with its bytes (the rest of the line; \n and \r as escapes)
 //   big TYPE N                 add a type whose bytes are N times the letter 'x' (for INCR transfers)
+//   directsave NAME TEXT...    offer a file through XdndDirectSave0, written where the target says; TEXT "-": fail to
 //   enter TARGET               own XdndSelection and send XdndEnter (the type list as a property beyond three types)
 //   position TARGET X Y ACTION send XdndPosition at root X Y with an action (copy, move, link, ask)
 //   positions TARGET X Y N ACTION  send N XdndPositions along a row from root X Y, without waiting for statuses
@@ -36,6 +37,10 @@ static xcb_atom_t types[MAX_TYPES];
 static char *datas[MAX_TYPES];
 static size_t lengths[MAX_TYPES];
 static int type_count;
+
+static char direct_name[256];
+static char *direct_text;
+static size_t direct_length;
 
 static char accept_type[256] = "-";
 static xcb_atom_t accept_action;
@@ -282,7 +287,27 @@ static void on_selection_request(xcb_selection_request_event_t *e)
     n.selection = e->selection;
     n.target = e->target;
     n.property = XCB_NONE;
-    for (int i = 0; i < type_count; i++)
+    if (direct_text && strcmp(name, "XdndDirectSave0") == 0)
+    {
+        // The target has put the file's address in the property that held its name.
+        char answer = 'F';
+        xcb_get_property_reply_t *r = xcb_get_property_reply(c,
+            xcb_get_property(c, 0, window, e->target, XCB_GET_PROPERTY_TYPE_ANY, 0, 4096), NULL);
+        char uri[4096] = "";
+        if (r)
+            snprintf(uri, sizeof uri, "%.*s", xcb_get_property_value_length(r), (char *)xcb_get_property_value(r));
+        free(r);
+        FILE *file = strcmp(direct_text, "-") != 0 && strncmp(uri, "file:///", 8) == 0 ? fopen(uri + 7, "w") : NULL;
+        if (file)
+        {
+            fwrite(direct_text, 1, direct_length, file);
+            fclose(file);
+            answer = 'S';
+        }
+        xcb_change_property(c, XCB_PROP_MODE_REPLACE, e->requestor, e->property, e->target, 8, 1, &answer);
+        n.property = e->property;
+    }
+    for (int i = 0; i < type_count && n.property == XCB_NONE; i++)
     {
         if (types[i] == e->target)
         {
@@ -405,6 +430,15 @@ int main(void)
                 }
                 type_count++;
             }
+            else if (strcmp(command, "directsave") == 0 && type_count < MAX_TYPES)
+            {
+                snprintf(direct_name, sizeof direct_name, "%s", strtok_r(NULL, " ", &rest));
+                direct_text = unescape(rest ? rest : "", &direct_length);
+                types[type_count] = atom("XdndDirectSave0");
+                datas[type_count] = calloc(1, 1);
+                lengths[type_count] = 0;
+                type_count++;
+            }
             else if (strcmp(command, "enter") == 0)
             {
                 xcb_window_t target = (xcb_window_t)strtoul(strtok_r(NULL, " ", &rest), NULL, 10);
@@ -415,6 +449,8 @@ int main(void)
                         XCB_WINDOW_CLASS_INPUT_ONLY, screen->root_visual, 0, NULL);
                 }
                 xcb_set_selection_owner(c, window, atom("XdndSelection"), XCB_CURRENT_TIME);
+                if (direct_text)
+                    xcb_change_property(c, XCB_PROP_MODE_REPLACE, window, atom("XdndDirectSave0"), atom("text/plain"), 8, (uint32_t)strlen(direct_name), direct_name);
                 uint32_t more = type_count > 3 ? 1 : 0;
                 if (more)
                     xcb_change_property(c, XCB_PROP_MODE_REPLACE, window, atom("XdndTypeList"), XCB_ATOM_ATOM, 32, (uint32_t)type_count, types);
