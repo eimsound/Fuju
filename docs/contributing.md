@@ -219,6 +219,9 @@ library").
 
 - **What a published executable needs.** The glibc it was published with, or later, and the system's Wayland or X11 libraries, which it
   opens at run time. `FUJU_LINUX_BACKEND=wayland|x11` forces the window system.
+- **What `tests/Fuju.Linux.Tests` runs against.** Servers and buses it starts itself: headless sway and weston, Xvfb and
+  `dbus-daemon` (the Linux job of `build.yml` installs them). It leaves the environment of your session as it starts
+  (`Support/PersonsSession.cs`), so none of its windows can open there.
 
 ### Allocation tests
 
