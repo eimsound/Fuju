@@ -1032,28 +1032,26 @@ public abstract partial class Node : Observable
         if ((_flags & NodeFlags.Hidden) != 0)
             return;
 
-        // Entered and left by saving the state, not by translating back, which would not return to it exactly. What it
-        // leaves is what it found, to the bit, so the state's number comes back too (ScenePaintTarget.NoteEntry).
-        ulong epoch = context.Epoch;
-        PaintContext.TransformState outside = context.EnterNode(this, ref _paint, _position);
+        // Entered and left by saving the state, not by translating back, which would not return to it exactly.
+        NodeEntry entry = context.EnterNode(this, _position);
         NodeExtras? extras = _extras;
         if (extras?.Style is null && (_flags & NodeFlags.Disabled) == 0)
         {
             // The common case: nothing to resolve and nothing inherited changes here.
-            if ((_flags & (NodeFlags.PaintDirty | NodeFlags.SubtreePaintDirty)) != 0 || !context.RetainNode(this, ref _paint, _position))
+            if ((_flags & (NodeFlags.PaintDirty | NodeFlags.SubtreePaintDirty)) != 0 || !context.RetainNode(this))
             {
-                context.BeginNode(this, ref _paint, _position, (_flags & PaintsAnew) != 0);
+                context.BeginNode(this, (_flags & PaintsAnew) != 0);
                 _flags &= ~(NodeFlags.PaintDirty | NodeFlags.SubtreePaintDirty | NodeFlags.LaidOut | NodeFlags.SubtreeLaidOut);
                 PaintPlain(context, extras);
-                context.EndNode(ref _paint);
+                context.EndNode();
             }
         }
         else
         {
-            PaintStyledTree(context, extras);
+            PaintStyledTree(context, extras, ref entry);
         }
 
-        context.LeaveNode(outside, epoch);
+        context.LeaveNode(in entry);
     }
 
     /// <summary>Paints the content and the children of a node without styling data, translated to the node.</summary>
@@ -1094,13 +1092,11 @@ public abstract partial class Node : Observable
     /// transform and passes on what it inherits.
     /// </summary>
     /// <remarks>
-    /// The transform is applied before the node's paint is recorded, so the record's position includes the
-    /// translation and a replayed range moves with it; into a sink it is part of the node's own commands, so that a
-    /// retained node keeps it and its parent's commands do not change with it. What the node passes to its subtree (theme, foreground,
-    /// disabled, scale) is compared with what it passed when it last painted; a difference marks the whole subtree
+    /// The transform is handed over between entering the node and retaining or beginning it
+    /// (<see cref="PaintTarget.TransformNode"/>). What the node passes to its subtree (theme, foreground, disabled, scale) is compared with what it passed when it last painted; a difference marks the whole subtree
     /// as needing paint, since descendants' recorded ranges were painted under the old values.
     /// </remarks>
-    private void PaintStyledTree(PaintContext context, NodeExtras? extras)
+    private void PaintStyledTree(PaintContext context, NodeExtras? extras, ref NodeEntry entry)
     {
         NodeStyle? style = extras?.Style;
         PaintEnvironment environment = _host!.PaintEnvironment;
@@ -1110,13 +1106,6 @@ public abstract partial class Node : Observable
 
         bool dirty = (_flags & (NodeFlags.PaintDirty | NodeFlags.SubtreePaintDirty)) != 0;
         bool anew = (_flags & PaintsAnew) != 0;
-        PaintContext.TransformState transform = default;
-        bool transformed = false;
-        bool sinkTransform = false;
-        float paintedX = 0, paintedY = 0, paintedScale = 1, shownX = 0, shownY = 0, shownScale = 1, pivotX = 0, pivotY = 0;
-        AffineTransform paintedMap = default, shownMap = default;
-        bool general = false;
-        Point position = _position;
         if (style is not null)
         {
             if (style.HasThemeOverride)
@@ -1133,35 +1122,22 @@ public abstract partial class Node : Observable
             // translation with one scale is painted at that scale; any other map is painted upright and drawn through it.
             ref readonly ResolvedStyle target = ref style.Target;
             bool transforms = r.HasTransform || target.HasTransform;
-            general = transforms && !(r.IsScaleTranslate && target.IsScaleTranslate);
             float rasterScale;
-            if (general)
+            if (transforms && !(r.IsScaleTranslate && target.IsScaleTranslate))
             {
-                paintedMap = target.MapIn(_size, keepZeroScale: false);
-                shownMap = r.MapIn(_size, keepZeroScale: false);
-                rasterScale = PaintContext.PaintedScaleOf(paintedMap);
+                AffineTransform painted = target.MapIn(_size, keepZeroScale: false);
+                rasterScale = PaintContext.PaintedScaleOf(painted);
+                context.TransformNode(ref entry, TransformPair.Of(painted, r.MapIn(_size, keepZeroScale: false)));
             }
             else
             {
                 rasterScale = target.ScaleX > 0 ? target.ScaleX : 1;
-                (pivotX, pivotY) = (r.Origin.X * _size.Width, r.Origin.Y * _size.Height);
-                (paintedX, paintedY, paintedScale) = (target.Translation.X, target.Translation.Y, rasterScale);
-                (shownX, shownY, shownScale) = (r.Translation.X, r.Translation.Y, MathF.Max(r.ScaleX, 1e-6f));
-            }
-
-            if (transforms && context.KeepsTransformsInNodes)
-            {
-                sinkTransform = true; // Pushed inside the node's own commands, once it begins (below).
-            }
-            else if (transforms)
-            {
-                Point origin = context.Origin;
-                transform = general
-                    ? context.PushTransform(paintedMap, shownMap)
-                    : context.PushTransform(paintedX, paintedY, paintedScale, pivotX, pivotY, shownX, shownY, shownScale);
-                transformed = true;
-                Point moved = context.Origin;
-                position = new Point(position.X + moved.X - origin.X, position.Y + moved.Y - origin.Y);
+                if (transforms)
+                {
+                    context.TransformNode(ref entry, TransformPair.Shifting(target.Translation.X, target.Translation.Y, rasterScale,
+                        new Point(r.Origin.X * _size.Width, r.Origin.Y * _size.Height),
+                        r.Translation.X, r.Translation.Y, MathF.Max(r.ScaleX, 1e-6f)));
+                }
             }
 
             if (_host.ActiveSemantics is { } semantics && (r.HasTransform || semantics.HasTransformedNodes))
@@ -1174,21 +1150,14 @@ public abstract partial class Node : Observable
                 MarkDescendantsPaintDirty();
         }
 
-        if (dirty || !context.RetainNode(this, ref _paint, position))
+        if (dirty || !context.RetainNode(this))
         {
-            context.BeginNode(this, ref _paint, position, anew);
+            context.BeginNode(this, anew);
             _flags &= ~(NodeFlags.PaintDirty | NodeFlags.SubtreePaintDirty | NodeFlags.LaidOut | NodeFlags.SubtreeLaidOut);
-            PaintContext.TransformState inside = !sinkTransform ? default
-                : general ? context.PushTransform(paintedMap, shownMap)
-                : context.PushTransform(paintedX, paintedY, paintedScale, pivotX, pivotY, shownX, shownY, shownScale);
             PaintStyled(context, extras, style);
-            if (sinkTransform)
-                context.PopTransform(inside);
-            context.EndNode(ref _paint);
+            context.EndNode();
         }
 
-        if (transformed)
-            context.PopTransform(transform);
         environment.Restore(saved);
     }
 

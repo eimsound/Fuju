@@ -135,12 +135,6 @@ public sealed class PaintContext
     internal bool ReadsText => _target.ReadsText;
 
     /// <summary>
-    /// Whether a node's style transform belongs to the node's own commands, inside the node, so that a node the target
-    /// keeps keeps it too; otherwise it is applied around the node, before the node begins.
-    /// </summary>
-    internal bool KeepsTransformsInNodes => _target.KeepsTransformsInNodes;
-
-    /// <summary>
     /// Whether what the target holds now draws <paramref name="bitmap"/>, so that a change of the bitmap's pixels alone
     /// needs a frame.
     /// </summary>
@@ -829,28 +823,6 @@ public sealed class PaintContext
     internal void Translate(float dx, float dy) => _target.Translate(dx, dy);
 
     /// <summary>
-    /// Moves into a node at its position, returning the state to go back to with <see cref="LeaveNode"/>. Called by
-    /// <see cref="Node.PaintTree"/> before anything else touches the record.
-    /// </summary>
-    internal TransformState EnterNode(Node node, ref PaintRecord record, Point position) => _target.EnterNode(node, ref record, position);
-
-    /// <summary>
-    /// Leaves the node <see cref="EnterNode"/> moved into: the state it found comes back exactly, and with it the state's
-    /// number (<see cref="Epoch"/>) as it was before the node was entered.
-    /// </summary>
-    internal void LeaveNode(in TransformState outside, ulong epoch)
-    {
-        _target.PopTransform(in outside);
-        _target.Epoch = epoch;
-    }
-
-    /// <summary>
-    /// A number for the state nodes are entered with, fresh whenever any of it changes; zero for a target that keeps
-    /// none. <see cref="Node.PaintTree"/> reads it before entering a node and gives it back when it leaves.
-    /// </summary>
-    internal ulong Epoch => _target.Epoch;
-
-    /// <summary>
     /// Applies a paint-time transform to what follows, for styling: a translation, then a uniform scale about a
     /// pivot, both in the current node's logical coordinates. Undo with <see cref="PopTransform"/>. Opacity is not
     /// part of it: it is a layer (<see cref="PushLayer(float)"/>).
@@ -860,7 +832,7 @@ public sealed class PaintContext
     /// </remarks>
     public TransformState PushTransform(float translateX, float translateY, float scale, float pivotX, float pivotY, bool subpixel = false)
     {
-        return _target.PushTransform(translateX, translateY, scale, pivotX, pivotY, subpixel);
+        return _target.PushTransform(TransformPair.Settled(translateX, translateY, scale, new Point(pivotX, pivotY), subpixel));
     }
 
     /// <summary>
@@ -877,7 +849,7 @@ public sealed class PaintContext
     public TransformState PushTransform(float translateX, float translateY, float scale, float pivotX, float pivotY,
         float shownTranslateX, float shownTranslateY, float shownScale)
     {
-        return _target.PushTransform(translateX, translateY, scale, pivotX, pivotY, shownTranslateX, shownTranslateY, shownScale);
+        return _target.PushTransform(TransformPair.Shifting(translateX, translateY, scale, new Point(pivotX, pivotY), shownTranslateX, shownTranslateY, shownScale));
     }
 
     /// <summary>
@@ -904,25 +876,14 @@ public sealed class PaintContext
     /// shown value without being painted again. Undo with <see cref="PopTransform"/>, after the node's range ends.
     /// </summary>
     /// <remarks>Both maps are of the current node's logical coordinates.</remarks>
-    public TransformState PushTransform(in AffineTransform painted, in AffineTransform shown)
-    {
-        if (IsScaleTranslate(painted) && IsScaleTranslate(shown))
-        {
-            if (painted == shown)
-                return PushTransform(painted.OffsetX, painted.OffsetY, painted.M11, 0, 0);
-            return PushTransform(painted.OffsetX, painted.OffsetY, painted.M11, 0, 0, shown.OffsetX, shown.OffsetY, shown.M11);
-        }
-
-        return _target.PushTransform(in painted, in shown);
-    }
+    public TransformState PushTransform(in AffineTransform painted, in AffineTransform shown) =>
+        _target.PushTransform(TransformPair.Of(painted, shown));
 
     /// <summary>
     /// The scale what is drawn through a map is painted at, upright: the map's largest scale, twice that when the map turns
     /// or skews what it draws (its pixels are then resampled, and twice as many keep it sharp).
     /// </summary>
     internal static float PaintedScaleOf(in AffineTransform painted) => painted.MaxScale * (painted.IsRectilinear ? 1 : 2);
-
-    private static bool IsScaleTranslate(in AffineTransform t) => t.M12 == 0 && t.M21 == 0 && t.M11 == t.M22 && t.M11 > 0 && float.IsFinite(t.M11);
 
     /// <summary>Restores the transform saved by <see cref="PushTransform(float, float, float, float, float, bool)"/>.</summary>
     public void PopTransform(in TransformState saved)
@@ -986,6 +947,10 @@ public sealed class PaintContext
             Transform = transform;
             Pushed = pushed;
         }
+
+        /// <summary>This state, putting back as well what a scene transform pushed since replaced.</summary>
+        internal TransformState With(ClipState clip, DrawTransform transform) =>
+            new(X, Y, K, Ix, Fx, Iy, Fy, Subpixel, clip, transform, pushed: true);
     }
 
     /// <summary>
@@ -1108,30 +1073,25 @@ public sealed class PaintContext
         _target.PlaceTextField(field, bounds);
     }
 
-    // ---- Nodes ----
+    // ---- Nodes: what Node.PaintTree brackets each node with; see PaintTarget ----
 
-    /// <summary>
-    /// Keeps a node nothing changed in as the target holds it from the last frame, where it is now, without running its
-    /// paint code. The origin must already be at the node (<see cref="EnterNode"/>).
-    /// </summary>
-    /// <param name="node">The node.</param>
-    /// <param name="record">The node's record.</param>
-    /// <param name="position">The node's position in its parent.</param>
-    /// <returns>Whether the target kept it; if not, the caller paints the node with <see cref="BeginNode"/>.</returns>
-    internal bool RetainNode(Node node, ref PaintRecord record, Point position) => _target.RetainNode(node, ref record, position);
+    /// <inheritdoc cref="PaintTarget.EnterNode"/>
+    internal NodeEntry EnterNode(Node node, Point position) => _target.EnterNode(node, position);
 
-    /// <summary>Starts a node that paints afresh. The origin must already be at the node (<see cref="EnterNode"/>).</summary>
-    /// <param name="node">The node.</param>
-    /// <param name="record">The node's record.</param>
-    /// <param name="position">The node's position in its parent.</param>
-    /// <param name="anew">
-    /// Whether the node's own paint may differ from its last painting; <see langword="false"/> when it is painted only
-    /// because something inside it changed (see <see cref="IPaintSink.BeginNode"/>).
-    /// </param>
-    internal void BeginNode(Node node, ref PaintRecord record, Point position, bool anew) => _target.BeginNode(node, ref record, position, anew);
+    /// <inheritdoc cref="PaintTarget.TransformNode"/>
+    internal void TransformNode(ref NodeEntry entry, in TransformPair transform) => _target.TransformNode(ref entry, in transform);
 
-    /// <summary>Ends the node started by <see cref="BeginNode"/>.</summary>
-    internal void EndNode(ref PaintRecord record) => _target.EndNode(ref record);
+    /// <inheritdoc cref="PaintTarget.RetainNode"/>
+    internal bool RetainNode(Node node) => _target.RetainNode(node);
+
+    /// <inheritdoc cref="PaintTarget.BeginNode"/>
+    internal void BeginNode(Node node, bool anew) => _target.BeginNode(node, anew);
+
+    /// <inheritdoc cref="PaintTarget.EndNode"/>
+    internal void EndNode() => _target.EndNode();
+
+    /// <inheritdoc cref="PaintTarget.LeaveNode"/>
+    internal void LeaveNode(in NodeEntry entry) => _target.LeaveNode(in entry);
 
     // ---- Borders ----
 

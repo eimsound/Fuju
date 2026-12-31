@@ -71,15 +71,16 @@ internal sealed partial class ScenePaintTarget
     private uint _stamp = 1;
 
     // A number for the state nodes are entered with (transform, clip, layers, the frame of the range being painted), fresh
-    // whenever any of it changes and given back by Node.PaintTree, which leaves the state exactly as it found it: siblings
+    // whenever any of it changes and put back by LeaveNode, which leaves the state exactly as EnterNode found it: siblings
     // entered one after another see the same number. With the environment's version, it says when the fingerprint of all
     // but a node's position, computed for the first of them, holds for the next (NoteEntry).
-    private ulong _epochs;
+    private ulong _epoch;
+    private ulong _epochs; // The numbers given out.
     private ulong _keyEpoch = ulong.MaxValue;
     private int _keyEnvironment;
     private ulong _contextKey;
 
-    private void StateChanged() => Epoch = ++_epochs;
+    private void StateChanged() => _epoch = ++_epochs;
 
     private Candidate[] _candidates = new Candidate[8];
     private int _candidateCount;
@@ -111,7 +112,7 @@ internal sealed partial class ScenePaintTarget
         // but the position, computed for the first, holds, and theirs, beside what replaying reads, says nothing changed.
         // Only the frame is written.
         PaintEnvironment? environment = Environment;
-        if (environment is not null && !_patching && Epoch == _keyEpoch && environment.Version == _keyEnvironment &&
+        if (environment is not null && !_patching && _epoch == _keyEpoch && environment.Version == _keyEnvironment &&
             record.EntryFrame != 0 && record.EntryKey == unchecked(_contextKey + (PaintEntry.Pair(position.X, position.Y) * PaintEntry.PositionFactor)))
         {
             record.EntryFrame = _stamp;
@@ -134,10 +135,10 @@ internal sealed partial class ScenePaintTarget
             _undo[_undoCount++] = new UndoEntry { Node = node, Record = record, Theme = node.EntryTheme, Flags = node.PaintFlags };
         }
 
-        if (Epoch != _keyEpoch || environment.Version != _keyEnvironment)
+        if (_epoch != _keyEpoch || environment.Version != _keyEnvironment)
         {
             _contextKey = CurrentEntry(environment).ContextKey(environment.Theme.Id);
-            _keyEpoch = Epoch;
+            _keyEpoch = _epoch;
             _keyEnvironment = environment.Version;
         }
 

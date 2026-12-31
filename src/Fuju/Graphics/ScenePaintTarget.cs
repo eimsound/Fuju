@@ -77,6 +77,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     private float _iy;
     private float _fy;
     private bool _subpixel;
+    private Point _position; // Of the node entered last in its parent, with what its style's painted transform moved it.
     private Scene _scene = null!;
     private Scene? _previous;
 
@@ -900,12 +901,35 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         StateChanged();
     }
 
-    internal override TransformState EnterNode(Node node, ref PaintRecord record, Point position)
+    /// <summary>The origin and scale now, for a push that opens no transform of the scene's.</summary>
+    private TransformState State() => new(_x, _y, _k, _ix, _fx, _iy, _fy, _subpixel);
+
+    internal override NodeEntry EnterNode(Node node, Point position)
     {
-        NoteEntry(node, ref record, position);
-        var saved = new TransformState(_x, _y, _k, _ix, _fx, _iy, _fy, _subpixel);
+        var entry = new NodeEntry { Outside = State(), Epoch = _epoch };
+        NoteEntry(node, ref node.PaintRecordRef, position);
+        _position = position;
         Translate(position.X, position.Y);
-        return saved;
+        return entry;
+    }
+
+    /// <summary>
+    /// The transform is pushed around the node's range, before the node is recorded: the recorded position includes the
+    /// painted translation, and the range replays under any shown value.
+    /// </summary>
+    internal override void TransformNode(ref NodeEntry entry, in TransformPair transform)
+    {
+        float x = _x, y = _y;
+        TransformState saved = PushTransform(in transform);
+        if (saved.Pushed)
+            entry.Outside = entry.Outside.With(saved.Clip, saved.Transform);
+        _position = new Point(_position.X + _x - x, _position.Y + _y - y);
+    }
+
+    internal override void LeaveNode(in NodeEntry entry)
+    {
+        PopTransform(in entry.Outside);
+        _epoch = entry.Epoch; // The state is what it was, to the bit, and so is its number (NoteEntry).
     }
 
     /// <summary>Adds a distance in device pixels to an origin kept as whole pixels and a fraction (see <see cref="_ix"/>).</summary>
@@ -940,19 +964,24 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     /// <summary>A device y coordinate <paramref name="offset"/> device pixels from the origin, without the origin's whole pixels.</summary>
     private float LocalY(float offset) => _fy + offset;
 
-    internal override TransformState PushTransform(float translateX, float translateY, float scale, float pivotX, float pivotY, bool subpixel)
+    internal override TransformState PushTransform(in TransformPair transform)
     {
-        var saved = new TransformState(_x, _y, _k, _ix, _fx, _iy, _fy, _subpixel);
-        Translate(translateX + pivotX * (1 - scale), translateY + pivotY * (1 - scale));
-        _k *= scale;
-        _subpixel = _subpixel || subpixel || MathF.Abs(scale - 1f) > 1e-5f;
-        StateChanged();
-        return saved;
-    }
+        if (!transform.IsScaleTranslate)
+            return PushMap(transform.Painted, transform.Shown);
 
-    internal override TransformState PushTransform(float translateX, float translateY, float scale, float pivotX, float pivotY,
-        float shownTranslateX, float shownTranslateY, float shownScale)
-    {
+        float scale = transform.Painted.M11;
+        float translateX = transform.Painted.OffsetX, translateY = transform.Painted.OffsetY;
+        float pivotX = transform.Pivot.X, pivotY = transform.Pivot.Y;
+        if (transform.IsSettled)
+        {
+            TransformState settled = State();
+            Translate(translateX + pivotX * (1 - scale), translateY + pivotY * (1 - scale));
+            _k *= scale;
+            _subpixel = _subpixel || transform.Subpixel || MathF.Abs(scale - 1f) > 1e-5f;
+            StateChanged();
+            return settled;
+        }
+
         // Where the node's origin is and how large a logical pixel is before the transform, in the coordinates painted in.
         float s = Scale * _k;
         var saved = new TransformState(_x, _y, _k, _ix, _fx, _iy, _fy, _subpixel, _clip, _transform, pushed: false);
@@ -963,23 +992,24 @@ internal sealed partial class ScenePaintTarget : PaintTarget
 
         // From what is painted to what is shown, in the coordinates around: x = O + s·(t + p + k·(q − p)) for a node point q,
         // painted with (t, k) and shown with (t', k'); so shown = O + f·(painted − O) + s·(t' + p) − f·s·(t + p), f = k'/k.
-        float f = shownScale / scale;
+        float f = transform.Shown.M11 / scale;
         record.M11 = record.M22 = f;
-        record.ShiftX = s * (shownTranslateX + pivotX) - f * s * (translateX + pivotX);
-        record.ShiftY = s * (shownTranslateY + pivotY) - f * s * (translateY + pivotY);
+        record.ShiftX = s * (transform.Shown.OffsetX + pivotX) - f * s * (translateX + pivotX);
+        record.ShiftY = s * (transform.Shown.OffsetY + pivotY) - f * s * (translateY + pivotY);
         if (!record.Relative.IsIdentity && f > 0 && float.IsFinite(f))
         {
             PushSceneTransform(record);
-            saved = new TransformState(saved.X, saved.Y, saved.K, saved.Ix, saved.Fx, saved.Iy, saved.Fy, saved.Subpixel, saved.Clip, saved.Transform, pushed: true);
+            saved = saved.With(saved.Clip, saved.Transform);
         }
 
         StateChanged();
         return saved;
     }
 
-    internal override TransformState PushTransform(in AffineTransform painted, in AffineTransform shown)
+    /// <summary>Maps of which at least one is not a translation with a positive uniform scale: painted upright, drawn through the map shown.</summary>
+    private TransformState PushMap(in AffineTransform painted, in AffineTransform shown)
     {
-        var saved = new TransformState(_x, _y, _k, _ix, _fx, _iy, _fy, _subpixel);
+        TransformState saved = State();
         if (!shown.IsInvertible || !painted.IsInvertible)
             return saved;
 
@@ -1001,7 +1031,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         if (!record.Relative.IsIdentity)
         {
             PushSceneTransform(record);
-            saved = new TransformState(saved.X, saved.Y, saved.K, saved.Ix, saved.Fx, saved.Iy, saved.Fy, saved.Subpixel, saved.Clip, saved.Transform, pushed: true);
+            saved = saved.With(saved.Clip, saved.Transform);
         }
 
         StateChanged();
@@ -1084,7 +1114,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
 
     internal override TransformState PushAlignedVerticalCenter(float logicalHeight, bool subpixel)
     {
-        var saved = new TransformState(_x, _y, _k, _ix, _fx, _iy, _fy, _subpixel);
+        TransformState saved = State();
         float s = Scale * _k;
         float rawTop = _fy;
         float rawBottom = _fy + (logicalHeight * s);
@@ -1339,8 +1369,9 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     /// Replays a clean node's range from the previous frame, if it has one that still applies here.
     /// The origin must already be translated to the node.
     /// </summary>
-    internal override bool RetainNode(Node node, ref PaintRecord record, Point position)
+    internal override bool RetainNode(Node node)
     {
+        ref PaintRecord record = ref node.PaintRecordRef;
         Scene? previous = _previous;
         if (previous is null || record.Version == 0 || record.K != _k)
             return false; // A range is recorded at one painted scale.
@@ -1363,7 +1394,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
             if (now.Intersects(_clip.Bounds))
                 return false;
             _scene.AddDropped(now);
-            Skipped(ref record, parent, position);
+            Skipped(ref record, parent);
             record.Clip = _clip.Bounds;
             _incomplete++;
             DroppedNodes++;
@@ -1393,7 +1424,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         if (Scene.SummaryBounds(previous, start, record.Count, rx, ry) is { IsEmpty: false } box && !box.Intersects(_clip.Bounds))
         {
             _scene.AddDropped(box);
-            Skipped(ref record, parent, position);
+            Skipped(ref record, parent);
             Drop(ref record, box);
             return true;
         }
@@ -1404,7 +1435,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         _scene.EndSpace();
         record.Start = newStart - parent.NewStart;
         record.ParentVersion = parent.NewVersion;
-        record.Position = position;
+        record.Position = _position;
         record.RelIx = _ix - parent.NewIx;
         record.RelIy = _iy - parent.NewIy;
         if (record.Incomplete)
@@ -1415,19 +1446,20 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     }
 
     /// <summary>Brings a record up to date for a range that adds nothing to this frame.</summary>
-    private void Skipped(ref PaintRecord record, in Frame parent, Point position)
+    private void Skipped(ref PaintRecord record, in Frame parent)
     {
         record.Start = _scene.OpCount - parent.NewStart;
         record.ParentVersion = parent.NewVersion;
-        record.Position = position;
+        record.Position = _position;
         record.RelIx = _ix - parent.NewIx;
         record.RelIy = _iy - parent.NewIy;
         ReplayedNodes++;
     }
 
     /// <summary>Starts recording a node that paints afresh. The origin must already be translated to the node.</summary>
-    internal override void BeginNode(Node node, ref PaintRecord record, Point position, bool anew)
+    internal override void BeginNode(Node node, bool anew)
     {
+        ref PaintRecord record = ref node.PaintRecordRef;
         ref Frame parent = ref _frames[_frameDepth - 1];
         var frame = new Frame
         {
@@ -1452,7 +1484,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         record.Version = frame.NewVersion;
         record.ParentVersion = parent.NewVersion;
         record.Start = frame.NewStart - parent.NewStart;
-        record.Position = position;
+        record.Position = _position;
         record.RelIx = _ix - parent.NewIx;
         record.RelIy = _iy - parent.NewIy;
         record.Fx = _fx;
@@ -1469,9 +1501,10 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     }
 
     /// <summary>Ends the recording started by <see cref="BeginNode"/>.</summary>
-    internal override void EndNode(ref PaintRecord record)
+    internal override void EndNode()
     {
         ref Frame frame = ref _frames[--_frameDepth];
+        ref PaintRecord record = ref frame.Node!.PaintRecordRef;
         frame.Node = null;
         StateChanged();
         Rect box = _scene.SpaceBounds();

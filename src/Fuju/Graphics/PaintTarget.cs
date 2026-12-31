@@ -30,10 +30,12 @@ namespace Fuju.Graphics;
 /// pop were pushed.
 /// </para>
 /// <para>
-/// <b>Retention.</b> For each node the tree walk says one of three things: keep it as it was
+/// <b>Retention.</b> The tree walk enters each node (<see cref="EnterNode"/>), hands over its style's transform if it has
+/// one (<see cref="TransformNode"/>), and says one of three things: keep it as it was
 /// (<see cref="RetainNode"/>, which a target may refuse, and the node is then painted), paint it again though its own
 /// paint did not change (<see cref="BeginNode"/> with <c>anew</c> false), or paint it again. What a target holds of a
-/// node from frame to frame it keeps in the node's <see cref="PaintRecord"/>, which no one else reads.
+/// node from frame to frame it keeps in the node's <see cref="PaintRecord"/>, which no one else reads. Then it leaves the
+/// node (<see cref="LeaveNode"/>).
 /// </para>
 /// <para>
 /// <b>Capabilities.</b> What only some targets can do is asked, never assumed from the kind of target: effect shaders
@@ -76,11 +78,6 @@ internal abstract class PaintTarget
     /// <summary>The number of layers open.</summary>
     internal int LayerDepth => _layerDepth;
 
-    /// <summary>
-    /// A number for the state nodes are entered with, fresh whenever any of it changes; zero for a target that keeps none.
-    /// </summary>
-    internal ulong Epoch { get; set; }
-
     /// <summary>The number of nodes whose paint code ran in the last frame.</summary>
     internal int PaintedNodes { get; private protected set; }
 
@@ -108,12 +105,6 @@ internal abstract class PaintTarget
     internal virtual bool ReadsText => false;
 
     /// <summary>
-    /// Whether a node's style transform is pushed inside the node, as part of the node's own commands, which a kept node
-    /// keeps; otherwise it is pushed around the node, before the node begins.
-    /// </summary>
-    internal virtual bool KeepsTransformsInNodes => false;
-
-    /// <summary>
     /// Whether a node that draws several runs strokes them itself as one path (<see cref="AddGlyphOutlines"/>,
     /// <see cref="StrokeGlyphOutlines"/>) instead of giving each run its stroke.
     /// </summary>
@@ -135,29 +126,37 @@ internal abstract class PaintTarget
     // ---- Nodes ----
 
     /// <summary>
-    /// Moves the origin into a node at <paramref name="position"/>, returning the state <see cref="PopTransform"/> goes
-    /// back to. Called before anything else touches the node's record.
+    /// Moves the origin into a node at <paramref name="position"/> in its parent, returning what <see cref="LeaveNode"/>
+    /// goes back to. Called before anything else touches the node's record.
     /// </summary>
-    internal abstract TransformState EnterNode(Node node, ref PaintRecord record, Point position);
+    internal abstract NodeEntry EnterNode(Node node, Point position);
 
     /// <summary>
-    /// Keeps a node nothing changed in as the target holds it from the last frame, where it is now. The origin is at the node.
+    /// Applies the transform of the style of the node just entered to the whole of the node, before it is retained or begun;
+    /// it ends with the node. A node retained keeps the transform it was painted with where the target holds it as part of
+    /// the node.
+    /// </summary>
+    internal abstract void TransformNode(ref NodeEntry entry, in TransformPair transform);
+
+    /// <summary>
+    /// Keeps the node entered, in which nothing changed, as the target holds it from the last frame, where it is now.
     /// </summary>
     /// <returns>Whether it was kept; if not, the node is painted, starting with <see cref="BeginNode"/>.</returns>
-    internal abstract bool RetainNode(Node node, ref PaintRecord record, Point position);
+    internal abstract bool RetainNode(Node node);
 
-    /// <summary>Starts a node that paints afresh. The origin is at the node.</summary>
+    /// <summary>Starts painting the node entered afresh.</summary>
     /// <param name="node">The node.</param>
-    /// <param name="record">The node's record.</param>
-    /// <param name="position">The node's position in its parent.</param>
     /// <param name="anew">
     /// Whether the node's own paint may differ from its last painting; <see langword="false"/> when it is painted only
     /// because something inside it changed (see <see cref="IPaintSink.BeginNode"/>).
     /// </param>
-    internal abstract void BeginNode(Node node, ref PaintRecord record, Point position, bool anew);
+    internal abstract void BeginNode(Node node, bool anew);
 
-    /// <summary>Ends the node started by <see cref="BeginNode"/>.</summary>
-    internal abstract void EndNode(ref PaintRecord record);
+    /// <summary>Ends the innermost node started by <see cref="BeginNode"/>.</summary>
+    internal abstract void EndNode();
+
+    /// <summary>Leaves the node <see cref="EnterNode"/> moved into: the state it found comes back exactly.</summary>
+    internal abstract void LeaveNode(in NodeEntry entry);
 
     // ---- The origin and transforms ----
 
@@ -165,25 +164,12 @@ internal abstract class PaintTarget
     internal abstract void Translate(float dx, float dy);
 
     /// <summary>
-    /// Applies a translation, then a uniform scale about a pivot, to what follows, painted at that value; see
-    /// <see cref="PaintContext.PushTransform(float, float, float, float, float, bool)"/>.
+    /// Applies a transform to what follows, painted at one value and shown at the same or another; see the overloads of
+    /// <see cref="PaintContext.PushTransform(in AffineTransform, in AffineTransform)"/>.
     /// </summary>
-    internal abstract TransformState PushTransform(float translateX, float translateY, float scale, float pivotX, float pivotY, bool subpixel);
+    internal abstract TransformState PushTransform(in TransformPair transform);
 
-    /// <summary>
-    /// Applies a translation and scale painted at one value and shown at another; see
-    /// <see cref="PaintContext.PushTransform(float, float, float, float, float, float, float, float)"/>.
-    /// </summary>
-    internal abstract TransformState PushTransform(float translateX, float translateY, float scale, float pivotX, float pivotY,
-        float shownTranslateX, float shownTranslateY, float shownScale);
-
-    /// <summary>
-    /// Applies affine maps, painted at one and shown at another, of which at least one is not a translation with a
-    /// positive uniform scale; see <see cref="PaintContext.PushTransform(in AffineTransform, in AffineTransform)"/>.
-    /// </summary>
-    internal abstract TransformState PushTransform(in AffineTransform painted, in AffineTransform shown);
-
-    /// <summary>Goes back to the state a push or <see cref="EnterNode"/> saved.</summary>
+    /// <summary>Goes back to the state <see cref="PushTransform"/> or <see cref="PushAlignedVerticalCenter"/> saved.</summary>
     internal abstract void PopTransform(in TransformState saved);
 
     /// <summary>Turns on drawing quads without snapping them, returning the flag before; a target that never snaps keeps none.</summary>
@@ -326,4 +312,14 @@ internal abstract class PaintTarget
 
     /// <summary>Ends the innermost layer.</summary>
     internal abstract void PopLayer();
+}
+
+/// <summary>What <see cref="PaintTarget.EnterNode"/> leaves with the tree walk for <see cref="PaintTarget.LeaveNode"/> to put back; only the target reads it.</summary>
+internal struct NodeEntry
+{
+    /// <summary>The origin, scale, clip and transform around the node.</summary>
+    public TransformState Outside;
+
+    /// <summary>The scene target's number for the state around the node (<see cref="ScenePaintTarget"/>).</summary>
+    public ulong Epoch;
 }

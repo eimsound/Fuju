@@ -41,6 +41,7 @@ internal sealed partial class SinkPaintTarget
         public ulong Version;
         public bool Held;
         public ulong LastVersion;
+        public bool Transformed; // Whether the node began with its style's transform, which ends with it.
     }
 
     /// <summary>Numbers a frame painted into the sink; a full frame forgets every bitmap the sink held drawn.</summary>
