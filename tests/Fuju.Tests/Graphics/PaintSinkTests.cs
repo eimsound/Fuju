@@ -644,6 +644,9 @@ public sealed class PaintSinkTests
     /// <summary>A sink that keeps no reference to what it is sent.</summary>
     private sealed class KeepingNothingSink : IPaintSink
     {
+        /// <summary>The fill rule and number of coordinates of each layer of the paths clipped to.</summary>
+        public List<(FillRule Rule, int Coordinates)> ClipLayers { get; } = [];
+
         public int MaxImageSize => 8192;
 
         public void BeginFrame(in PaintFrame frame) { }
@@ -670,7 +673,14 @@ public sealed class PaintSinkTests
 
         public void PushClip(Rect bounds, CornerRadii cornerRadii) { }
 
-        public void PushClip(in PaintPath path) { }
+        public void PushClip(in PaintPath path)
+        {
+            for (int i = 0; i < path.LayerCount; i++)
+            {
+                PaintPath layer = path.GetLayer(i);
+                ClipLayers.Add((layer.FillRule, layer.Coordinates.Length));
+            }
+        }
 
         public void PopClip() { }
 
@@ -799,6 +809,30 @@ public sealed class PaintSinkTests
         Assert.AreNotEqual(first, updated);
         StringAssert.Contains(updated, "rule=EvenOdd");
         AssertSameAsFullRepaint(ui);
+    }
+
+    [TestMethod]
+    public void AClipToAPathOfSeveralLayersGivesTheSinkEachWithItsRule()
+    {
+        // Two overlapping squares, one even-odd: filled together by one rule, either overlap or hole would come out wrong.
+        VectorPath under = VectorPath.Parse("M0 0H20V20H0Z");
+        VectorPath over = VectorPath.Parse("M10 10H30V30H10ZM15 15H25V25H15Z", FillRule.EvenOdd);
+        VectorPath color = new ColorPathBuilder().Add(under, VectorPaint.Solid(Red)).Add(over, VectorPaint.Solid(Blue)).ToPath();
+        var shape = new Signal<VectorPath>(color);
+        var sink = new KeepingNothingSink();
+        using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true }, () =>
+            Stack(Stack().Width(40).Height(40).Background(Red).Clip(() => Shapes.Path(shape.Value))).Padding(3));
+        StringAssert.Contains(ui.Window.RecordingSink!.Describe(), "layers=2");
+        ui.Host.AttachSink(sink);
+        ui.Host.InvalidatePaint();
+        ui.Settle();
+        CollectionAssert.AreEqual(new[] { (FillRule.NonZero, 8), (FillRule.EvenOdd, 16) }, sink.ClipLayers);
+
+        // One layer: the path itself.
+        sink.ClipLayers.Clear();
+        shape.Value = over;
+        ui.Settle();
+        CollectionAssert.AreEqual(new[] { (FillRule.EvenOdd, 16) }, sink.ClipLayers);
     }
 
     private sealed class CustomBitmapNode(Bitmap? bitmap) : Node

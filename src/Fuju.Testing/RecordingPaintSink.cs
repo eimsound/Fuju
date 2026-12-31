@@ -393,8 +393,9 @@ public sealed class RecordingPaintSink : IPaintSink
             FloatB = path.MirrorAxis,
             IntA = path.Commands.Length,
             IntB = path.Coordinates.Length,
+            IntC = path.LayerCount,
             ByteA = (byte)path.FillRule,
-            Hash = HashPaintPath(in path),
+            Hash = HashClipPath(in path),
         });
     }
 
@@ -531,6 +532,21 @@ public sealed class RecordingPaintSink : IPaintSink
         foreach (float coordinate in path.Coordinates)
             hash.Add(coordinate);
         return hash.ToHashCode();
+    }
+
+    /// <summary>The path and, when it is not one, the layers it is the union of, each with its fill rule.</summary>
+    private static int HashClipPath(in PaintPath path)
+    {
+        int hash = HashPaintPath(in path);
+        if (path.LayerCount == 1)
+            return hash;
+        for (int i = 0; i < path.LayerCount; i++)
+        {
+            PaintPath layer = path.GetLayer(i);
+            hash = HashCode.Combine(hash, (int)layer.FillRule, HashPaintPath(in layer));
+        }
+
+        return hash;
     }
 
     private static string WrapName(int wrap) => wrap switch { 1 => "Repeat", 2 => "Mirror", _ => "Clamp" };
@@ -716,6 +732,8 @@ public sealed class RecordingPaintSink : IPaintSink
                       .Append(" cmds=").Append(cmd.IntA)
                       .Append(" coords=").Append(cmd.IntB)
                       .Append(" rule=").Append((FillRule)cmd.ByteA == FillRule.EvenOdd ? "EvenOdd" : "NonZero");
+                    if (cmd.IntC != 1)
+                        sb.Append(" layers=").Append(cmd.IntC);
                     break;
                 case CommandKind.PopClip:
                     sb.Append("PopClip");

@@ -121,6 +121,12 @@ public interface IPaintSink
     void PushClip(Rect bounds, CornerRadii cornerRadii);
 
     /// <summary>Confines subsequent drawing inside the current node to a vector path.</summary>
+    /// <remarks>
+    /// A path of several layers or colours clips to what any of its layers fills, each by its own fill rule. Where
+    /// <see cref="PaintPath.LayerCount"/> is not one, clip to the union of the layers <see cref="PaintPath.GetLayer"/>
+    /// gives; <see cref="PaintPath.Commands"/> hold the outlines of all of them together, and filling those by one rule
+    /// leaves holes where layers overlap.
+    /// </remarks>
     void PushClip(in PaintPath path);
 
     /// <summary>Ends the clip started by the innermost <see cref="PushClip(Rect, CornerRadii)"/> overload.</summary>
@@ -286,9 +292,14 @@ public readonly ref struct PaintGlyphRun
     public TextStroke Stroke { get; }
 }
 
-/// <summary>Vector geometry and placement passed to <see cref="IPaintSink.DrawPath"/>.</summary>
+/// <summary>
+/// Vector geometry and placement passed to <see cref="IPaintSink.DrawPath"/> and
+/// <see cref="IPaintSink.PushClip(in PaintPath)"/>.
+/// </summary>
 public readonly ref struct PaintPath
 {
+    private readonly VectorPath? _layers;
+
     internal PaintPath(
         VectorPath? source,
         ReadOnlySpan<byte> commands,
@@ -296,8 +307,10 @@ public readonly ref struct PaintPath
         FillRule fillRule,
         Point origin,
         float scale,
-        float mirrorAxis)
+        float mirrorAxis,
+        VectorPath? layers = null)
     {
+        _layers = layers;
         Source = source;
         Commands = commands;
         Coordinates = coordinates;
@@ -327,6 +340,55 @@ public readonly ref struct PaintPath
 
     /// <summary>The vertical line in path units about which x is mirrored, or <see cref="float.NaN"/> when unmirrored.</summary>
     public float MirrorAxis { get; }
+
+    /// <summary>
+    /// The number of layers, each filled by itself, that the path is the union of. Always one for a path to draw, whose
+    /// layers are drawn one by one; a path to clip to has those of its <see cref="VectorPath"/> that show, or one for each
+    /// colour of a colour path.
+    /// </summary>
+    public int LayerCount => _layers is null ? 1 : CountLayers(_layers);
+
+    /// <summary>
+    /// A layer as a path of its own, with its outline and fill rule and this path's placement; this path itself when it
+    /// has only one.
+    /// </summary>
+    /// <param name="index">The layer, from zero to less than <see cref="LayerCount"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is not a layer's.</exception>
+    public PaintPath GetLayer(int index)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, LayerCount);
+        if (_layers is not { } path)
+            return this;
+        if (path.ColorData is ColorPath colors)
+        {
+            colors.GetShape(path, index, out ReadOnlySpan<byte> verbs, out ReadOnlySpan<float> coordinates);
+            return new PaintPath(null, verbs, coordinates, colors.Shapes[index].FillRule, Origin, Scale, MirrorAxis);
+        }
+
+        for (int i = 0; ; i++)
+        {
+            path.GetLayer(i, out ReadOnlySpan<byte> verbs, out ReadOnlySpan<float> coordinates, out byte alpha);
+            if (alpha != 0 && index-- == 0)
+                return new PaintPath(null, verbs, coordinates, path.FillRule, Origin, Scale, MirrorAxis);
+        }
+    }
+
+    /// <summary>The number of layers of a path that show anything: those a clip to it consists of.</summary>
+    internal static int CountLayers(VectorPath path)
+    {
+        if (path.ColorData is ColorPath colors)
+            return colors.Shapes.Length;
+        int count = 0;
+        for (int i = 0; i < path.LayerCount; i++)
+        {
+            path.GetLayer(i, out _, out _, out byte alpha);
+            if (alpha != 0)
+                count++;
+        }
+
+        return count;
+    }
 }
 
 /// <summary>The kind of fill or stroke paint carried by a <see cref="PaintBrush"/>.</summary>

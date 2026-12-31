@@ -72,11 +72,15 @@ and FUJU0018:
 ## Drawing
 
 - **Sink.** `IPaintSink` (frames, `BeginNode`/`EndNode`/`RetainNode`, `contentChanged`, the drawing commands,
-  `PlaceTextField`), `PaintFrame`, `PaintGlyphRun` (glyphs with the `Text` they stand for), `PaintPath`, `PaintBrush`,
+  `PlaceTextField`), `PaintFrame`, `PaintGlyphRun` (glyphs with the `Text` they stand for), `PaintPath` (its `Source`, when it has one, is what to cache a converted path by), `PaintBrush`,
   `PaintLayer` (its `BlendMode` and `Operator`: how the layer is combined with what is behind it, which a sink maps to its own API; an operator replaces the backdrop inside the layer's bounds), `PaintTransform` (its `Matrix` any 2D affine map, a turn or a skew included, in the node's coordinates),
   `Bitmap.Pixels` and `Bitmap.Version`:
   [`IPaintSink.cs`](https://github.com/eimsound/Fuju/blob/main/src/Fuju/Graphics/IPaintSink.cs). Summary:
   [graphics, "Painting into a sink"](https://github.com/eimsound/Fuju/blob/main/docs/architecture/graphics.md#painting-into-a-sink).
+  A clip to a path (`PushClip(in PaintPath)`) may have several layers, each with a fill rule of its own: build the native
+  path of each, `for (int i = 0; i < path.LayerCount; i++) path.GetLayer(i)`, and clip to their union (a GPU or system
+  API that clips to one path only: a mask drawn with every layer opaque). `Commands` of such a path are all the outlines
+  together, which one fill rule fills with holes where layers overlap. A path to draw always has one layer.
   The core's side is guarded by `PaintSinkTests` (`tests/Fuju.Tests/Graphics`); `RecordingPaintSink` (Fuju.Testing)
   checks the `contentChanged` promise in any test.
 - **Renderer.** `IRenderer`: [`IRenderer.cs`](https://github.com/eimsound/Fuju/blob/main/src/Fuju/Graphics/IRenderer.cs),

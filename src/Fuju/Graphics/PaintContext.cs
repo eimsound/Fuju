@@ -2380,14 +2380,18 @@ public sealed partial class PaintContext
 
         if (_sink is { } sink)
         {
+            bool layered = path.HasLayers || path.IsColor;
+            if (layered && PaintPath.CountLayers(path) == 0)
+                return MarkClipVanished();
             var paintPath = new PaintPath(
-                path.HasLayers || path.IsColor ? null : path,
+                layered ? null : path,
                 path.Commands,
                 path.Coordinates,
                 path.FillRule,
                 new Point(origin.X + _ix, origin.Y + _iy),
                 scale,
-                mirrorAxis);
+                mirrorAxis,
+                layered ? path : null);
             sink.PushClip(in paintPath);
             _clipDepth++;
             return true;
