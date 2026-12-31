@@ -41,7 +41,7 @@ internal sealed unsafe partial class AndroidWindow : IPlatformPopup
     private PopupPlacement _placement;
     private PixelRect _popupFrame;
     private BackCallback? _backCallback;
-    private bool _backClosesPopup;
+    private bool _backTaken;
 
     // Text-input state: what this window's own content asked for, and which popup's state applies instead.
     private TextInputState _ownTextInput;
@@ -294,17 +294,25 @@ internal sealed unsafe partial class AndroidWindow : IPlatformPopup
         return top;
     }
 
-    /// <summary>The back gesture or key: the last popup opened is asked to close. Whether there was one.</summary>
-    private bool CloseTopPopup()
+    /// <summary>The back gesture or key: the last popup opened is asked to close, else the window leaves full screen. Whether it did either.</summary>
+    private bool TakeBack()
     {
-        if (_closed || TopPopup() is not { } top)
+        if (_closed)
             return false;
-        top._events.OnCloseRequested();
+        if (TopPopup() is { } top)
+        {
+            top._events.OnCloseRequested();
+            return true;
+        }
+
+        if (!_fullScreen)
+            return false;
+        SetState(WindowState.Normal);
         return true;
     }
 
     /// <summary>
-    /// While the main window has popups, the back gesture closes them (Android 13 and later deliver it as a callback,
+    /// While the main window has popups or is full screen, the back gesture closes them and leaves it (Android 13 and later deliver it as a callback,
     /// not as the back key).
     /// </summary>
     private void UpdateBackCallback()
@@ -312,7 +320,7 @@ internal sealed unsafe partial class AndroidWindow : IPlatformPopup
         if (!OperatingSystem.IsAndroidVersionAtLeast(33) || _popupOwner is not null ||
             _activity?.OnBackInvokedDispatcher is not { } dispatcher)
             return;
-        bool wanted = !_closed && _popups is { Count: > 0 };
+        bool wanted = !_closed && (_fullScreen || _popups is { Count: > 0 });
         if (wanted && _backCallback is null)
         {
             _backCallback = new BackCallback(this);
@@ -326,16 +334,16 @@ internal sealed unsafe partial class AndroidWindow : IPlatformPopup
         }
     }
 
-    /// <summary>The back key before Android 13: closes the last popup, and its release goes with it.</summary>
+    /// <summary>The back key before Android 13: does what the back gesture does, and its release goes with it.</summary>
     private bool OnBackKey(KeyEventKind kind)
     {
         if (kind == KeyEventKind.Down)
         {
-            _backClosesPopup = CloseTopPopup();
-            return _backClosesPopup;
+            _backTaken = TakeBack();
+            return _backTaken;
         }
-        bool consumed = _backClosesPopup;
-        _backClosesPopup = false;
+        bool consumed = _backTaken;
+        _backTaken = false;
         return consumed;
     }
 
@@ -387,6 +395,6 @@ internal sealed unsafe partial class AndroidWindow : IPlatformPopup
 
     private sealed class BackCallback(AndroidWindow window) : Java.Lang.Object, IOnBackInvokedCallback
     {
-        public void OnBackInvoked() => window.CloseTopPopup();
+        public void OnBackInvoked() => window.TakeBack();
     }
 }

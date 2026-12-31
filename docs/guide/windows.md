@@ -187,6 +187,57 @@ var window = new Window("Viewer", new Size(800, 600), () => viewer) { Control = 
 Values written to an `AppWindow` before its window opens are what the window opens with, instead of the
 description's. One belongs to one open window at a time. A value a system cannot apply is kept and has no effect.
 
+### One part of the window in full screen
+
+`ToggleFullScreen()` makes the whole window full screen, its toolbars included. To give the screen to one part of it, a
+picture, a canvas, a chart or a presentation, put that part in a `FullScreenArea`. It takes the state that says whether
+the content fills the screen and an action that writes it, as a check box does:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Windows/FullScreen.cs#area -->
+```csharp
+public sealed partial class PictureViewer : Component
+{
+    [State] public partial bool FullScreen { get; set; }
+
+    [State] public partial int Page { get; set; } = 1;
+
+    protected override Node Build() =>
+        Column(
+            Text("Holiday pictures"),
+            FullScreenArea(() => FullScreen, v => FullScreen = v,
+                Column(
+                    Text(() => $"Picture {Page}").Grow(),
+                    Row(
+                        Button("Next", () => Page++),
+                        Button(() => FullScreen ? "Leave full screen" : "Full screen", () => FullScreen = !FullScreen)
+                    ).Gap(8)
+                ).Padding(() => FullScreen ? AppWindow.Current.SafeAreaInsets : default)
+            ).Grow()
+        ).Gap(8);
+}
+```
+<!-- endsnippet -->
+
+- **The content is moved, not built again.** Its state, bindings, scrolling, focus, animations and native views go on, in
+  both directions. It inherits the same theme, text settings, language, direction and provided values in full screen as
+  in its place, and the place keeps its size meanwhile.
+- **It gets the whole window**, edge to edge, over the theme's window background. Keep controls clear of a notch or a
+  rounded corner with `SafeAreaInsets`, as the example does.
+- **What is behind is out of reach** of the pointer, of `Tab` and of screen readers. Focus outside the content is given
+  up, and comes back at the end. Dialogs, menus, tooltips and toasts still show above the content.
+- **Ways out.** `Esc`, unless the content, a menu or a dialog takes it; the system's own (the green button on macOS, a
+  browser's `Esc`, Android's back gesture); and the state. For the first two the area calls the action with `false`. A
+  touch screen has no `Esc` and iOS no way out of its own, so always put a button in the content.
+- **The window's state** is set to full screen and goes back to what it was, normal or maximised. A window that was full
+  screen before stays so.
+- **Where the window cannot be full screen**, the content fills the window all the same: a browser allows full screen
+  only in answer to a click or a key press, and an iPhone's not at all. `AppWindow.State` says which it is.
+- **An area that leaves the tree** while it is full screen takes its content with it, restores the window and calls the
+  action with `false`. An area inside another, or a second one, goes above the first. In a popup an area does nothing.
+
+A component that places a native view over its part of the window, which nothing Fuju paints can cover, hides the view
+while `FullScreenAreaNode.Covers(node)` is true: the node is behind an area in full screen.
+
 ## More windows
 
 A second window exists while state says so. `ShowWindow(when, window, closed)` is a node that takes no space and
@@ -1069,6 +1120,12 @@ what a second window would show (a page, a dialog).
 Popups are views over their window, placed inside its safe area, clear of its edges and above the on-screen keyboard, and moved when the
 keyboard comes or goes. Title bars, a window's material, always-on-top and remembered placements have no meaning on
 these systems; on iOS a popup shows the material its backdrop states ([iOS](#ios)).
+
+A window on iOS and Android has the whole of what the system gives it already. Full screen (`ToggleFullScreen()`, a
+description's `State`, a [`FullScreenArea`](#one-part-of-the-window-in-full-screen)) hides the system's bars around it:
+on Android the status and navigation bars, which a swipe from the edge shows for a moment and the back gesture brings
+back, leaving full screen; on iOS the status bar, and the home indicator while the screen is not touched. Maximising
+and minimising change nothing.
 
 On the web the main window is the page's application area: it fills its host element whatever size it asks for, and
 its title is the document's. Every further window is an element of the requested size centred over the page, above

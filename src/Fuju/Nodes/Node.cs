@@ -538,6 +538,34 @@ public abstract partial class Node : Observable
         _host?.ActiveSemantics?.OnChildrenChanged(this);
     }
 
+    /// <summary>
+    /// Takes the child at an index out without unmounting it, to be given to another node of the same window at once
+    /// (<see cref="AdoptChild"/>): its state, its bindings and its native views go on. The caller has moved out what points
+    /// into it from the way up (<see cref="WindowHost.OnSubtreeMoving"/>).
+    /// </summary>
+    internal void GiveUpChild(int index)
+    {
+        Node child = _children![index];
+        child._parent = null;
+        _childCount--;
+        Array.Copy(_children, index + 1, _children, index, _childCount - index);
+        _children[_childCount] = null!;
+        Counters.TreeMutations++;
+        InvalidateLayout();
+        _host?.ActiveSemantics?.OnChildrenChanged(this);
+    }
+
+    /// <summary>Appends a child another node gave up (<see cref="GiveUpChild"/>), mounted or not as it is.</summary>
+    internal void AdoptChild(Node child)
+    {
+        EnsureChildCapacity(_childCount + 1);
+        _children![_childCount++] = child;
+        child._parent = this;
+        Counters.TreeMutations++;
+        InvalidateLayout();
+        _host?.ActiveSemantics?.OnChildrenChanged(this);
+    }
+
     /// <summary>The index of a child, or -1.</summary>
     public int IndexOfChild(Node child)
     {
@@ -1368,6 +1396,16 @@ public abstract partial class Node : Observable
 
     /// <summary>The node an overlay's root was shown from, while it is in the same window; see <see cref="NodeExtras.Origin"/>.</summary>
     internal Node? LiveOrigin => _extras?.Origin is { IsMounted: true } origin && origin._host == _host ? origin : null;
+
+    /// <summary>Whether this overlay's root passes on the text settings at its origin too, as if it were placed there.</summary>
+    internal bool InheritsTextFromOrigin
+    {
+        get => _extras is { InheritsTextFromOrigin: true };
+        set => Extras.InheritsTextFromOrigin = value;
+    }
+
+    /// <summary>The node text settings are inherited from: the parent, or for a root with <see cref="InheritsTextFromOrigin"/> its origin.</summary>
+    internal Node? TextParent => _parent ?? (InheritsTextFromOrigin ? LiveOrigin : null);
 
     /// <summary>
     /// The language of text at this node: the nearest <c>.Language(...)</c> of the node or an ancestor, else its window's

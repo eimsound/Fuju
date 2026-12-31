@@ -317,10 +317,12 @@ public sealed partial class iOSPlatform : IPlatform, IPlatformLocale, IPlatformU
         {
             _connecting = null;
             window = new iOSWindow(this, connecting.Delegate, connecting.Scene, options, events);
+            window.OpenIn(options.State);
         }
         else if (SupportsMultipleWindows)
         {
             window = new iOSWindow(this, null, null, options, events);
+            window.OpenIn(options.State);
             if (!options.Hidden)
                 window.RequestScene();
         }

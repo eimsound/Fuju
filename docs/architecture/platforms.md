@@ -87,7 +87,9 @@ the contract leaves a choice. Every platform, mobile and web included, follows t
   `StartupPart`). Tests: `WindowFeatureTests` (macOS, Windows), `WaylandFeatureTests`, `X11FeatureTests`.
 - **State and geometry.** `IPlatformWindow.State`/`SetState`, `SetAlwaysOnTop`, `SetSizeLimits`, `SetContentSize`,
   `Position`/`SetPosition`, `SetTitle` and `SetBackdrop`, with `OnStateChanged` and `OnMoved`. Their defaults are those
-  of a platform that cannot change them. `Position` is the content's top-left corner in logical pixels from the
+  of a platform that cannot change them. A platform that refuses a state reports the one it still has, so that the core
+  does not keep the state it asked for (`fuju_web_window_set_state`). On iOS and Android full screen hides the system's
+  bars; Android's back gesture leaves it. `Position` is the content's top-left corner in logical pixels from the
   top-left of the primary screen's work area.
 - **Focus on opening.** A window an application opens takes the keyboard focus, and a
   window which should not sets `ShowInactive` (`Window.ShowInactive`). macOS activates the application and makes the

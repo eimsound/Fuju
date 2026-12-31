@@ -70,9 +70,12 @@ public abstract partial class Node
     }
 
     /// <summary>The foreground in effect at the node, as painting passes it down.</summary>
-    private Color ResolveForeground(Theme theme)
+    private Color ResolveForeground(Theme theme) => StatedForeground(theme) ?? theme.Get(ThemeColors.Foreground);
+
+    /// <summary>The foreground this node or the nearest above it states, or null where none does.</summary>
+    internal Color? StatedForeground(Theme theme)
     {
-        for (Node? node = this; node is not null; node = node.Parent)
+        for (Node? node = this; node is not null; node = node.TextParent)
         {
             if (node is TextNode text && text.OwnColorOrNull(theme) is { } own)
                 return own;
@@ -84,6 +87,6 @@ public abstract partial class Node
             }
         }
 
-        return theme.Get(ThemeColors.Foreground);
+        return null;
     }
 }

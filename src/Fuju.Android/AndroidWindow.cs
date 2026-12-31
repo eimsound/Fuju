@@ -62,6 +62,7 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
     private bool _frameScheduled;
     private bool _focused;
     private bool _occluded; // The window's activity is stopped, or it has none yet.
+    private bool _fullScreen;
     private bool _closed;
     private bool _disposed;
 
@@ -169,6 +170,12 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
         view.RequestFocus();
         if (_isDark is { } isDark)
             SetAppearance(isDark);
+        if (_fullScreen)
+        {
+            ApplyFullScreen();
+            UpdateBackCallback();
+        }
+
         if (AndroidAccessibility.IsSupported && _accessibility is { } accessibility)
         {
             accessibility.AttachView(view);
@@ -516,6 +523,54 @@ internal sealed unsafe partial class AndroidWindow : IPlatformWindow
         int mask = (int)(WindowInsetsControllerAppearance.LightStatusBars | WindowInsetsControllerAppearance.LightNavigationBars);
         int value = isDark ? 0 : mask;
         controller.SetSystemBarsAppearance(value, mask);
+    }
+
+    /// <inheritdoc/>
+    public WindowState State => _fullScreen ? WindowState.FullScreen : WindowState.Normal;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The window has its whole activity already: full screen hides the system bars, which a swipe from the edge shows for
+    /// a moment (the system's sticky immersive mode), and the back gesture leaves it. Any other state is the normal one.
+    /// </remarks>
+    public void SetState(WindowState state)
+    {
+        if (_closed || IsPopup)
+            return;
+        bool fullScreen = state == WindowState.FullScreen;
+        if (fullScreen != _fullScreen)
+        {
+            _fullScreen = fullScreen;
+            ApplyFullScreen();
+            UpdateBackCallback();
+        }
+
+        _events.OnStateChanged(State);
+    }
+
+    /// <summary>The state the window opens in, before it reports any.</summary>
+    internal void OpenIn(WindowState state)
+    {
+        if (state != WindowState.FullScreen)
+            return;
+        _fullScreen = true;
+        ApplyFullScreen();
+        UpdateBackCallback();
+    }
+
+    private void ApplyFullScreen()
+    {
+        if (_activity?.Window?.InsetsController is not { } controller)
+            return;
+        if (_fullScreen)
+        {
+            controller.SystemBarsBehavior = (int)WindowInsetsControllerBehavior.ShowTransientBarsBySwipe;
+            controller.Hide(WindowInsets.Type.SystemBars());
+        }
+        else
+        {
+            controller.Show(WindowInsets.Type.SystemBars());
+        }
     }
 
     // ---- Surface lifecycle ----

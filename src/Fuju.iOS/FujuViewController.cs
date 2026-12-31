@@ -13,6 +13,7 @@ internal sealed class FujuViewController : UIViewController
 {
     private readonly FujuMetalView _metalView;
     private UIStatusBarStyle _statusBarStyle = UIStatusBarStyle.Default;
+    private bool _fullScreen;
 
     public FujuViewController()
     {
@@ -39,6 +40,18 @@ internal sealed class FujuViewController : UIViewController
     }
 
     public override UIStatusBarStyle PreferredStatusBarStyle() => _statusBarStyle;
+
+    public override bool PrefersStatusBarHidden() => _fullScreen;
+
+    public override bool PrefersHomeIndicatorAutoHidden => _fullScreen;
+
+    /// <summary>Hides the status bar, and the home indicator once the screen is left alone, or shows them again.</summary>
+    internal void SetFullScreen(bool fullScreen)
+    {
+        _fullScreen = fullScreen;
+        SetNeedsStatusBarAppearanceUpdate();
+        SetNeedsUpdateOfHomeIndicatorAutoHidden();
+    }
 
     internal void SetStatusBarAppearance(bool isDark)
     {

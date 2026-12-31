@@ -28,6 +28,17 @@ public sealed class WindowsTests
             Assert.AreEqual(WindowState.Maximized, ui.Window.State);
         }
 
+        using (var ui = UITest.Mount(() => new PictureViewer()))
+        {
+            ui.Click(ui.FindByText("Next"));
+            ui.Click(ui.FindByText("Full screen"));
+            Assert.AreEqual(WindowState.FullScreen, ui.Window.State);
+            ui.Click(ui.FindByText("Next"));
+            ui.Press(NamedKey.Escape);
+            Assert.AreEqual(WindowState.Normal, ui.Window.State);
+            _ = ui.FindByText("Picture 3");
+        }
+
         using (var ui = UITest.Mount(() => new Workspace()))
         {
             ui.Click(ui.FindByText("Settings"));

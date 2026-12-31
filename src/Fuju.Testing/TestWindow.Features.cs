@@ -132,11 +132,23 @@ public partial class TestWindow
     /// <inheritdoc/>
     public Rect SystemTitleBarControls { get; set; }
 
+    /// <summary>
+    /// Whether the window may be full screen. When <see langword="false"/>, a request for it is refused as a browser refuses
+    /// one: the state the window still has is reported.
+    /// </summary>
+    public bool AllowsFullScreen { get; set; } = true;
+
     /// <inheritdoc/>
     public void SetState(WindowState state)
     {
         StateRequests++;
         _ = State;
+        if (state == WindowState.FullScreen && !AllowsFullScreen)
+        {
+            Events.OnStateChanged(_state);
+            return;
+        }
+
         if (state == _state)
             return;
         _state = state;

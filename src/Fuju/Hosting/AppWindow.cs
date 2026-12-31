@@ -49,6 +49,9 @@ public sealed partial class AppWindow : Observable
         }
     }
 
+    /// <summary><see cref="State"/>, for the framework's own code, which must not make what runs depend on it.</summary>
+    internal WindowState UntrackedState => (WindowState)_state;
+
     /// <summary>Whether the window stays above windows that are not.</summary>
     public bool IsAlwaysOnTop
     {

@@ -114,6 +114,25 @@ public sealed partial class WindowHost
             _pointerBar = null;
     }
 
+    /// <summary>
+    /// A subtree is about to move to another place in the window without being unmounted: a press or a drag in it ends,
+    /// and what is hovered is found again once the frame is laid out. Focus stays.
+    /// </summary>
+    internal void OnSubtreeMoving(Node subtree)
+    {
+        if (subtree.IsAncestorOrSelf(_captured) || subtree.IsAncestorOrSelf(_trackerNode))
+            CancelPress();
+        if (subtree.IsAncestorOrSelf(_hovered))
+            ClearInteraction(ref _hovered, hovered: true);
+        if (_pointerBar is { } bar && subtree.IsAncestorOrSelf(bar))
+        {
+            bar.SetPointerOver(false);
+            _pointerBar = null;
+        }
+
+        ContentMoved();
+    }
+
     private static void ClearInteraction(ref Node? field, bool hovered)
     {
         Node? from = field;
@@ -155,6 +174,9 @@ internal abstract class WindowLayers
     /// </summary>
     public abstract bool TryHitTest(Point point, out Node? hit);
 
+    /// <summary>An <c>Esc</c> that nothing in the window handled: whether an overlay goes on it.</summary>
+    public virtual bool OnEscape() => false;
+
     /// <summary>The window is closing: every overlay goes.</summary>
     public abstract void CloseAll();
 
@@ -175,6 +197,11 @@ internal sealed class OverlayLayers(WindowHost host) : WindowLayers
     private readonly List<bool> _passive = [];
     private int _origins; // How many overlays were shown from a node.
     private Action<Node>? _exited;
+
+    /// <summary>What an <c>Esc</c> left by the window does, once an area has been full screen in it.</summary>
+    public Func<bool>? Escape { get; set; }
+
+    public override bool OnEscape() => Escape is { } escape && escape();
 
     public override int Count => _roots.Count;
 
@@ -204,7 +231,24 @@ internal sealed class OverlayLayers(WindowHost host) : WindowLayers
     /// <param name="root">The overlay's root. It must have no parent.</param>
     /// <param name="modal">Whether it blocks the input to everything below it.</param>
     /// <param name="origin">The node it inherits from, or null for the window.</param>
-    public void Show(Node root, bool modal, Node? origin = null)
+    public void Show(Node root, bool modal, Node? origin = null) => Insert(root, modal, origin, _roots.Count);
+
+    /// <summary>
+    /// Shows a modal overlay just above the tree its origin is in, below what is shown over that tree already (a dialog,
+    /// the toasts), but above the other overlays shown this way from it.
+    /// </summary>
+    public void ShowAtOrigin(Node root, Node origin)
+    {
+        Node tree = origin;
+        while (tree.Parent is { } parent)
+            tree = parent;
+        int index = _roots.IndexOf(tree) + 1; // The page is in no overlay: at the bottom.
+        while (index < _roots.Count && _roots[index].InheritsTextFromOrigin)
+            index++;
+        Insert(root, modal: true, origin, index);
+    }
+
+    private void Insert(Node root, bool modal, Node? origin, int index)
     {
         ArgumentNullException.ThrowIfNull(root);
         if (root.IsExiting)
@@ -221,9 +265,9 @@ internal sealed class OverlayLayers(WindowHost host) : WindowLayers
             _origins++;
         }
 
-        _roots.Add(root);
-        _modal.Add(modal);
-        _passive.Add(false);
+        _roots.Insert(index, root);
+        _modal.Insert(index, modal);
+        _passive.Insert(index, false);
         root.Mount(host);
         host.InvalidatePaint();
         host.ScheduleLayout(root);

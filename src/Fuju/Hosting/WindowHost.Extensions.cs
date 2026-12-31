@@ -713,7 +713,7 @@ public sealed partial class WindowHost
         public override bool OnPopupKey(in KeyEvent keyEvent) => PopupRole!.OnKey(keyEvent);
 
         public override bool DismissOnEscape() =>
-            Popups is { HasOpen: true } popups && popups.DismissOnEscape();
+            (Popups is { HasOpen: true } popups && popups.DismissOnEscape()) || (Layers is { Count: > 0 } layers && layers.OnEscape());
 
         public override void OnFocusChanged(bool focused)
         {

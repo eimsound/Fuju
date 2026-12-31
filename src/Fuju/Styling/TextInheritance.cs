@@ -138,7 +138,7 @@ internal struct TextInheritance
     public void Collect(Node start, Theme theme, int ownTextStyle = 0)
     {
         // To the root, whatever is complete: feature and axis settings gather from every level.
-        for (Node? node = start; node is not null; node = node.Parent)
+        for (Node? node = start; node is not null; node = node.TextParent)
         {
             if (node.StyleDataOrNull is { } style)
             {

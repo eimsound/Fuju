@@ -112,6 +112,7 @@ Guide: [accessibility](https://github.com/eimsound/Fuju/blob/main/docs/guide/acc
 `MenuFlyoutItem`, `ToggleMenuFlyoutItem`, `RadioMenuFlyoutItem`, `MenuFlyoutSubItem`, `MenuFlyoutSeparator`,
 `MenuFlyoutHeader`, `UI.ShowPopup(...)`. In-window overlays (a dialog, a toast): `WindowHost.Current`, `host.TopLevel`, `host.ShowOverlay(root, modal, origin)` (the overlay inherits the origin node's theme, language, direction and provided values), `node.EffectiveTheme`, `host.SetOverlayPassive`,
 `host.RemoveOverlay`, `host.LastFocused`.
+One part of the window over the whole screen (a picture, a canvas, a chart): `FullScreenArea(() => Full, v => Full = v, content)`; the content keeps its state, `Esc` leaves, and a touch screen needs a button in the content. The whole window: `AppWindow.Current.ToggleFullScreen()`.
 Guide: [overlays](https://github.com/eimsound/Fuju/blob/main/docs/guide/controls/overlays.md).
 
 ## Designs and presenters

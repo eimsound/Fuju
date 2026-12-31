@@ -419,10 +419,12 @@ public sealed partial class AndroidPlatform : IPlatform, IPlatformLocale, IPlatf
         {
             _connecting = null;
             window = new AndroidWindow(this, connecting.Activity, connecting.Holder, connecting.Width, connecting.Height, events);
+            window.OpenIn(options.State);
         }
         else if (_context is not null && SupportsMultipleWindows)
         {
             window = new AndroidWindow(this, options, events);
+            window.OpenIn(options.State);
             if (!options.Hidden)
                 window.StartActivity();
         }

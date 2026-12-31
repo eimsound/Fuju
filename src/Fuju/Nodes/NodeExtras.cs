@@ -68,6 +68,9 @@ internal sealed class NodeExtras
     /// <summary>The theme <see cref="Origin"/> last gave, kept for when it leaves the tree before the overlay does.</summary>
     public Theming.Theme? OriginTheme;
 
+    /// <summary>See <see cref="Node.InheritsTextFromOrigin"/>.</summary>
+    public bool InheritsTextFromOrigin;
+
     /// <summary>Custom clip shape, reusable contour builder and dependency tracker for <see cref="Node.ClipShape"/>.</summary>
     public ClipShapeState? ClipShape;
 }

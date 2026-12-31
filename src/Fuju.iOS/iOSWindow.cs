@@ -68,6 +68,7 @@ internal sealed partial class iOSWindow : IPlatformWindow
     private bool _focused;
     private bool _occluded; // The window's scene is in the background, or the window has none yet.
     private bool _frameRequested;
+    private bool _fullScreen;
     private bool _closed;
     private bool _disposed;
 
@@ -474,6 +475,37 @@ internal sealed partial class iOSWindow : IPlatformWindow
         if (_uiWindow is not null)
             _uiWindow.OverrideUserInterfaceStyle = isDark ? UIUserInterfaceStyle.Dark : UIUserInterfaceStyle.Light;
         _viewController.SetStatusBarAppearance(isDark);
+    }
+
+    /// <inheritdoc/>
+    public WindowState State => _fullScreen ? WindowState.FullScreen : WindowState.Normal;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The window has its whole scene already: full screen hides the status bar, and the home indicator while the screen
+    /// is not touched. The system gives no way out of its own. Any other state is the normal one.
+    /// </remarks>
+    public void SetState(WindowState state)
+    {
+        if (_closed || _popupOwner is not null)
+            return;
+        bool fullScreen = state == WindowState.FullScreen;
+        if (fullScreen != _fullScreen)
+        {
+            _fullScreen = fullScreen;
+            _viewController.SetFullScreen(fullScreen);
+        }
+
+        _events.OnStateChanged(State);
+    }
+
+    /// <summary>The state the window opens in, before it reports any.</summary>
+    internal void OpenIn(WindowState state)
+    {
+        if (state != WindowState.FullScreen)
+            return;
+        _fullScreen = true;
+        _viewController.SetFullScreen(true);
     }
 
     // ---- Geometry & lifecycle ----

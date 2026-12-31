@@ -355,7 +355,11 @@ own control" ([Styling and themes](../guide/styling.md)) builds one.
 - **Popups and overlays.** The tooltip, flyout, menu and combo box attach their popup to their node without making
   it a child (`Node.AttachFragment`: mounted and unmounted with the node, never laid out, painted or hit as its child)
   and open a platform popup (see "Popups" in [`platforms.md`](platforms.md)). The content dialog and toasts are
-  in-window overlays (`WindowHost.OverlayRoots`), opened by `Dialog.Show` and `Toast.Show`.
+  in-window overlays (`WindowHost.OverlayRoots`), opened by `Dialog.Show` and `Toast.Show`. A full-screen area
+  (`src/Fuju/Layout/FullScreenAreaNode.cs`) is one too, with a difference: its content moves into the overlay and back
+  without being unmounted (`Node.GiveUpChild`, `Node.AdoptChild`), since unmounting would dispose its scopes, and the
+  overlay's root stands at the area for everything inherited (`Node.InheritsTextFromOrigin`; text colour and the enabled
+  state are followed each frame). It goes just above the tree the area is in, so what is shown over that tree stays above it.
 - **Waits** use `WindowDelays` (above), never timers.
 - **Size traps met by controls**, listed in the constructs table of [`../architecture.md`](../architecture.md): a delegate
   over an enum or `TimeSpan`, an enum compared through `EqualityComparer<T>.Default` (`PopupNode.Side` is a byte), a
