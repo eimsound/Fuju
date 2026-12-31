@@ -919,7 +919,7 @@ WIC, written against Windows 11 only. The window's parts are partial files of `W
 - **DirectWrite** (`Typography/DirectWriteTextSystem.cs`): see [text.md](text.md).
 - **Tests that need a real window** call `InteractiveSession.Require()` (`tests/Fuju.Windows.Tests/Support/Session.cs`)
   and fail in session 0, where a Direct3D device works but no swap chain can be created; everything else, including
-  the renderer's pixel tests on WARP, runs in session 0.
+  the renderer's tests on WARP, runs in session 0.
 
 ## Linux platform bindings
 
