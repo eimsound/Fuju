@@ -135,10 +135,24 @@ public static Node Header(Action close) =>
 ```
 <!-- endsnippet -->
 
-`node.FirstLine` says where a node's first line is, from its top (`TextLine.None` for a node without text); a
+`Align.LastBaseline` places a child by its last line of text instead, for something beside the end of a longer text. The
+child joins the same group, so a total aligned by its first line can sit on the last line of the text before it:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Layout/Basics.cs#last-baseline -->
+```csharp
+public static Node OrderRow() =>
+    Row(
+        Text("Two tickets\nand a programme").AlignSelf(Align.LastBaseline).TestId("order"),
+        Text("48.00").FontSize(20).TestId("total")
+    ).Gap(12).AlignItems(Align.Baseline);
+```
+<!-- endsnippet -->
+
+`node.FirstLine` says where a node's first line is, from its top (`TextLine.None` for a node without text), and `node.LastLine` its last; a
 container you write reads it as `children[i].FirstLine` after measuring the child. A line of a horizontal
 [wrap](#wrapping) and a row of a [grid](#grids) align by baseline the same way; across a column, and in a stack, a
-vertical wrap, horizontally in a grid, a list, a viewbox or a relative panel, `Baseline` is `Start`.
+vertical wrap, horizontally in a grid, a list, a viewbox or a relative panel, `Baseline` is `Start` and `LastBaseline`
+is `End`.
 
 ### Distributing space along the axis
 

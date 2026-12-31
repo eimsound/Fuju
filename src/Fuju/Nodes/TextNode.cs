@@ -242,6 +242,15 @@ public sealed partial class TextNode : Node
         return new TextLine(baseline, baseline - _letterMiddle);
     }
 
+    /// <summary>The last line as laid out, within a line limit, as <see cref="GetFirstLine"/> gives the first.</summary>
+    protected override TextLine GetLastLine()
+    {
+        if (_layout is not { ParagraphCount: > 0 and int count } layout || layout.Paragraph(count - 1) is not { LineCount: > 0 } last)
+            return TextLine.None;
+        float baseline = ResolvedPadding.Top + (float)layout.ParagraphTop(count - 1) + last.LineAt(last.LineCount - 1).Baseline;
+        return new TextLine(baseline, baseline - _letterMiddle);
+    }
+
     /// <summary>The text's part in selection, installed by <c>.Selectable()</c> or by the selection area it is in, if any.</summary>
     internal TextBehavior? Behavior
     {

@@ -77,7 +77,9 @@ protected override Size Arrange(LayoutChildren children, Constraints constraints
   (its `Baseline` includes the half-leading of a fixed line height), with the letters' middle of its default font at
   its size (`FontMetrics.LetterMiddle`). `TextEditorNode` gives its text's first line where it is unscrolled (below the
   header, centred in a single-line field), so a label beside a field aligns with the typed text and the placeholder
-  alike. A `Scroller` (`ScrollViewNode`, the lists) gives none: its content moves.
+  alike. A `Scroller` (`ScrollViewNode`, the lists) gives none: its content moves. `Node.LastLine` and `GetLastLine` are the
+  same from the other end, for `Align.LastBaseline`: the last visible child's last line, a text's last laid-out line, and
+  a text area's only while all its text is in view.
 - The framework's nodes that are not containers in this sense (among them `ScrollViewNode`, `ListNode`, `ScrollBar`,
   `TextNode`, `TextEditorNode`, `IconNode`, `ImageNode`, `ViewboxNode`, `ProgressRing` and many controls) override
   the protected internal `Node.MeasureContent` instead of `Arrange`; a node that places children this way must mirror
@@ -170,10 +172,12 @@ among them the children are centred on each other, which puts the tallest at the
 them. The row is as tall as the group, or as its constraints or a taller child aligned otherwise make it; such children
 are never stretched. In a row taller than the group the group is centred as a whole (`BaselineGroup.OffsetIn`): half the
 free space, rounded to the grid once and added to every member's top, so distances inside the group stay as they are and
-`Baseline` serves wherever `Center` would beside text. The row's own first line is still found by the default search,
+`Baseline` serves wherever `Center` would beside text. A child aligned `Align.LastBaseline` joins the same group with its
+last line (`LinearLayout.LineOf`), rather than a group of its own as in CSS, so a first and a last line can share a
+baseline (`AChildAlignedByItsLastLineSharesTheBaselineOfTheFirstLinesBesideIt`). The row's own first line is still found by the default search,
 from where its children are placed, and the dependency on its children's lines is the one described under "The
 exception: a first line that was read". Elsewhere (a column's cross axis, `Stack`, a vertical `Wrap`, a `Grid`'s
-columns, the lists, `Viewbox`, `RelativePanel`, image alignment) `Baseline` is `Start`. Tests:
+columns, the lists, `Viewbox`, `RelativePanel`, image alignment) `Baseline` is `Start` and `LastBaseline` is `End`. Tests:
 `ARowAlignedByBaselineLinesUpFirstLinesAndCentresTheRestOnTheLetters`, `ARowTallerThanItsBaselineGroupCentresTheGroupAsAWhole`,
 `WithoutTextBaselineAlignedChildrenAreCentredOnEachOtherAtTheTop`.
 `Stack` (`StackLayout`) measures every child with its maximum and aligns each per axis; it is as large as its largest

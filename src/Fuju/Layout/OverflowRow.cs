@@ -222,8 +222,8 @@ public abstract class OverflowRowNode : Node
         // Across the row: the children aligned by baseline form one group, as in a line of a wrap.
         var group = new BaselineGroup(grid);
         float height = button ? OverflowButton.Size.Height : 0;
-        if (button && AlignmentOf(OverflowButton) == Align.Baseline)
-            group.Add(OverflowButton.FirstLine, height);
+        if (button && LinearLayout.IsBaseline(AlignmentOf(OverflowButton)))
+            group.Add(LinearLayout.LineOf(OverflowButton, AlignmentOf(OverflowButton)), height);
         if (_leading is { IsPresent: true })
             AddAcross(_leading, ref group, ref height);
         for (int i = 0; i < _slots.Count; i++)
@@ -259,8 +259,8 @@ public abstract class OverflowRowNode : Node
         {
             float tall = node.Size.Height;
             Align alignment = AlignmentOf(aligned);
-            float y = alignment == Align.Baseline
-                ? groupTop + group.TopOf(node.FirstLine, tall)
+            float y = LinearLayout.IsBaseline(alignment)
+                ? groupTop + group.TopOf(LinearLayout.LineOf(node, alignment), tall)
                 : LinearLayout.AlignOffset(alignment, own.Height, tall);
             node.SetPosition(new Point(padding.Left + (rtl ? own.Width - x - width : x), padding.Top + y));
             x += width + gap;
@@ -272,8 +272,9 @@ public abstract class OverflowRowNode : Node
     private void AddAcross(OverflowSlot slot, ref BaselineGroup group, ref float height)
     {
         float tall = slot.Size.Height;
-        if (AlignmentOf(slot.Content) == Align.Baseline)
-            group.Add(slot.FirstLine, tall);
+        Align alignment = AlignmentOf(slot.Content);
+        if (LinearLayout.IsBaseline(alignment))
+            group.Add(LinearLayout.LineOf(slot, alignment), tall);
         else
             height = MathF.Max(height, tall);
     }

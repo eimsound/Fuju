@@ -33,6 +33,14 @@ public static class Basics
         ).Gap(8).AlignItems(Align.Baseline);
     // endsnippet: baseline
 
+    // snippet: last-baseline
+    public static Node OrderRow() =>
+        Row(
+            Text("Two tickets\nand a programme").AlignSelf(Align.LastBaseline).TestId("order"),
+            Text("48.00").FontSize(20).TestId("total")
+        ).Gap(12).AlignItems(Align.Baseline);
+    // endsnippet: last-baseline
+
     // snippet: header
     public static Node Header(Action close) =>
         Row(

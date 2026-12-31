@@ -475,15 +475,57 @@ public abstract partial class Node
             if (!child.IsVisible)
                 continue;
             TextLine line = child.FirstLine;
-            if (line.IsNone)
-                continue;
-            float scale = ScaleOfChild(child);
-            if (scale != 1f)
-                line = new TextLine(line.Baseline * scale, line.Middle * scale);
-            return line.Offset(child.Position.Y);
+            if (!line.IsNone)
+                return FromChild(child, line);
         }
 
         return TextLine.None;
+    }
+
+    /// <summary>
+    /// The node's last line of text as of its last layout, from its top edge; <see cref="TextLine.None"/> when it shows no
+    /// text. As <see cref="FirstLine"/>, from the other end: a text reports its own last line, another node that of its
+    /// last visible child that has one. Read by a container that aligns by <see cref="Align.LastBaseline"/>, with the same
+    /// effect on its layout.
+    /// </summary>
+    public TextLine LastLine
+    {
+        get
+        {
+            _flags |= NodeFlags.FirstLineRead;
+            return GetLastLine();
+        }
+    }
+
+    /// <summary>
+    /// Finds the node's last line of text as of its last layout, for <see cref="LastLine"/>. The default returns the
+    /// <see cref="LastLine"/> of the last visible child that has one, moved by where the child is placed. A node that
+    /// overrides <see cref="GetFirstLine"/> overrides it as well.
+    /// </summary>
+    /// <returns>The line, from the node's top edge, or <see cref="TextLine.None"/>.</returns>
+    protected virtual TextLine GetLastLine()
+    {
+        ReadOnlySpan<Node> children = Children;
+        for (int i = children.Length - 1; i >= 0; i--)
+        {
+            Node child = children[i];
+            if (!child.IsVisible)
+                continue;
+            TextLine line = child.LastLine;
+            if (!line.IsNone)
+                return FromChild(child, line);
+        }
+
+        return TextLine.None;
+    }
+
+    /// <summary>A child's line seen from this node's top edge.</summary>
+    private TextLine FromChild(Node child, TextLine line)
+    {
+        float scale = ScaleOfChild(child);
+        if (scale != 1f)
+            line = new TextLine(line.Baseline * scale, line.Middle * scale);
+        return line.Offset(child.Position.Y);
     }
 
     internal RelativePlacement? RelativePlacementOrNull => _extras?.Layout?.Relative;

@@ -144,7 +144,7 @@ draws: hit testing and `PointFromWindow` follow a node's own transform (`.Transl
 Invalidation: `InvalidateLayout`, `InvalidatePaint`, `InvalidateSemantics`. Values
 that change: `Binding<T>.Start(node, value, static (n, v) => ...)`, `Effect.Start(...)`. State: `Bounds`,
 `IsRightToLeft`, `IsEffectivelyEnabled`, `WindowHost`. A node that draws text itself overrides `GetFirstLine` to report
-where its first line is, so that rows align by it. Something attached without being a child (a popup, a probe):
+where its first line is, and `GetLastLine` its last, so that rows align by it. Something attached without being a child (a popup, a probe):
 `AttachFragment`.
 
 ## Motion and waits

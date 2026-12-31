@@ -25,6 +25,12 @@ public sealed class LayoutTests
             ui.FindByTestId("dot");
         using (var ui = UITest.Mount(() => Column(Basics.NameRow()).AlignItems(Align.Start), new Size(400, 100)))
             ui.FindByTestId("icon");
+        using (var ui = UITest.Mount(() => Column(Basics.OrderRow()).AlignItems(Align.Start), new Size(400, 100)))
+        {
+            Node order = ui.FindByTestId("order"), total = ui.FindByTestId("total");
+            Assert.AreEqual(order.BoundsInWindow.Y + order.LastLine.Baseline, total.BoundsInWindow.Y + total.FirstLine.Baseline);
+        }
+
         using (var ui = UITest.Mount(() => Column(Basics.Header(() => { })).AlignItems(Align.Stretch), new Size(300, 100)))
             ui.FindByTestId("close");
         using (var ui = UITest.Mount(() => BaselineStrips.Item(), new Size(300, 100)))

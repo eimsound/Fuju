@@ -84,7 +84,7 @@ public abstract partial class Node : Observable
         // patched frame does not try to write in place (Node.CollectPatch).
         LaidOut = 1 << 13,
 
-        // Its first line was read (Node.FirstLine), so its parent's layout depends on it: a change inside does not stop at
+        // Its first or last line was read (Node.FirstLine, LastLine), so its parent's layout depends on it: a change inside does not stop at
         // it as a relayout boundary. Cleared when a change passes it on; the reader sets it again when it reads anew.
         FirstLineRead = 1 << 14,
 

@@ -135,6 +135,9 @@ public readonly ref struct LayoutChild
     /// </summary>
     public TextLine FirstLine => Node.FirstLine;
 
+    /// <summary>The child's last line of text, as <see cref="FirstLine"/> gives its first (see <see cref="Fuju.Node.LastLine"/>).</summary>
+    public TextLine LastLine => Node.LastLine;
+
     /// <summary>
     /// Measures the child under constraints, laying out its subtree, and returns its size, which is on the device pixel
     /// grid (<see cref="LayoutChildren.Grid"/>); the constraints are rounded to it first.

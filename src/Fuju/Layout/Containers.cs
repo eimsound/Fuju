@@ -25,7 +25,7 @@ namespace Fuju;
 /// icon, a box) has its centre on the middle of the letters of the child with the tallest ones, or, with no text among
 /// them, on the others' centres. The group is as tall as its largest extent above the shared baseline and below it;
 /// such children are never stretched, and a text that wraps grows downwards while what is beside it stays with its
-/// first line. A row as tall as the group has it at the top; a taller row (a fixed or minimum height, a tight height
+/// first line. <see cref="Align.LastBaseline"/> puts a child in the same group by its last line. A row as tall as the group has it at the top; a taller row (a fixed or minimum height, a tight height
 /// from the parent, a taller child aligned otherwise) centres the group as a whole, every member moved alike, so
 /// <see cref="Align.Baseline"/> serves wherever <see cref="Align.Center"/> would. Across a column,
 /// <see cref="Align.Baseline"/> is <see cref="Align.Start"/>.
@@ -171,11 +171,12 @@ public abstract class LinearLayout : Layout
             for (int i = 0; i < count; i++)
             {
                 LayoutChild child = children[i];
-                if (CrossAlignment(child.Node) != Align.Baseline)
+                Align own = CrossAlignment(child.Node);
+                if (!IsBaseline(own))
                     continue;
                 if (group.IsEmpty && _lines.Length < count)
                     _lines = new TextLine[Math.Max(count, _lines.Length * 2)];
-                TextLine line = _lines[i] = child.FirstLine;
+                TextLine line = _lines[i] = LineOf(child.Node, own);
                 group.Add(line, child.Size.Height);
             }
 
@@ -211,7 +212,7 @@ public abstract class LinearLayout : Layout
             float childMain = row ? size.Width : size.Height;
             float childCross = row ? size.Height : size.Width;
             Align alignment = CrossAlignment(child.Node);
-            float offset = baselines && alignment == Align.Baseline
+            float offset = baselines && IsBaseline(alignment)
                 ? groupTop + group.TopOf(_lines[i], childCross)
                 : AlignOffset(alignment, crossSize, childCross);
 
@@ -259,11 +260,20 @@ public abstract class LinearLayout : Layout
         _frozen = new bool[size];
     }
 
-    /// <summary>Where a child goes across an extent; <see cref="Align.Stretch"/> and <see cref="Align.Baseline"/> at the start.</summary>
+    /// <summary>Whether children aligned this way join their line's <see cref="BaselineGroup"/>.</summary>
+    internal static bool IsBaseline(Align alignment) => alignment is Align.Baseline or Align.LastBaseline;
+
+    /// <summary>The line of text a child aligned by baseline is placed by: its first, or its last.</summary>
+    internal static TextLine LineOf(Node child, Align alignment) => alignment == Align.LastBaseline ? child.LastLine : child.FirstLine;
+
+    /// <summary>
+    /// Where a child goes across an extent; <see cref="Align.Stretch"/> and <see cref="Align.Baseline"/> at the start,
+    /// <see cref="Align.LastBaseline"/> at the end.
+    /// </summary>
     internal static float AlignOffset(Align alignment, float available, float size) => alignment switch
     {
         Align.Center => (available - size) / 2,
-        Align.End => available - size,
+        Align.End or Align.LastBaseline => available - size,
         _ => 0,
     };
 

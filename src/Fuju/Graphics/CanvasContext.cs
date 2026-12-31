@@ -285,6 +285,34 @@ public sealed class CanvasContext
         return new Size(layout.Width, layout.Height);
     }
 
+    /// <summary>
+    /// Draws one line of text as <see cref="DrawText"/> does, with its baseline at <paramref name="origin"/>'s y instead
+    /// of its box's top there: for texts of different sizes on one line, and labels on an axis or a ruled line.
+    /// </summary>
+    /// <param name="text">The text; line breaks are not honoured.</param>
+    /// <param name="origin">The left end of the line's baseline.</param>
+    /// <param name="color">The colour.</param>
+    /// <param name="fontSize">The size in logical pixels; zero for the inherited one.</param>
+    /// <param name="weight">The weight, from 100 to 900; zero for the inherited one.</param>
+    /// <returns>The size of the line's box, as <see cref="MeasureText"/> returns it; <see cref="MeasureTextLine"/> says how
+    /// much of it is above the baseline.</returns>
+    public Size DrawTextOnBaseline(string text, Point origin, Color color, float fontSize = 0, int weight = 0) =>
+        DrawText(text, new Point(origin.X, origin.Y - MeasureTextLine(text, fontSize, weight).Baseline), color, fontSize, weight);
+
+    /// <summary>
+    /// Where the baseline of a line of text and the middle of its letters are, down from the top of the box
+    /// <see cref="MeasureText"/> measures: to centre something beside the letters, or the letters in something.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="fontSize">The size in logical pixels; zero for the inherited one.</param>
+    /// <param name="weight">The weight; zero for the inherited one.</param>
+    public TextLine MeasureTextLine(string text, float fontSize = 0, int weight = 0)
+    {
+        CanvasText shaped = Shape(text, fontSize, weight);
+        float baseline = shaped.Layout.Paragraph(0).LineAt(0).Baseline;
+        return new TextLine(baseline, baseline - ParagraphLayout.MiddleAboveBaseline(_host!.TextSystem, shaped.Font, shaped.Size));
+    }
+
     /// <summary>The size of the box a line of text would take, for aligning it at its end or centre before drawing it.</summary>
     /// <param name="text">The text.</param>
     /// <param name="fontSize">The size in logical pixels; zero for the inherited one.</param>
@@ -318,7 +346,7 @@ public sealed class CanvasContext
         var key = new TextKey(text, size, font);
         if (!_texts.TryGetValue(key, out CanvasText? shaped))
         {
-            shaped = new CanvasText(text);
+            shaped = new CanvasText(text, font, size);
             _texts.Add(key, shaped);
         }
 
@@ -674,10 +702,14 @@ public sealed class CanvasContext
     private sealed class CanvasText
     {
         public readonly TextLayout Layout;
+        public readonly FontId Font;
+        public readonly float Size;
         public uint Paint;
 
-        public CanvasText(string text)
+        public CanvasText(string text, FontId font, float size)
         {
+            Font = font;
+            Size = size;
             var source = new StringTextSource();
             source.SetText(text);
             Layout = new TextLayout(source);

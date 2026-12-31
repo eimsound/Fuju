@@ -199,7 +199,8 @@ public sealed class WrapLayout : Layout
                 for (int i = _lineStart[l]; i < _lineStart[l + 1]; i++)
                 {
                     LayoutChild child = children[i];
-                    if (Alignment(child.Node) != Align.Baseline)
+                    Align own = Alignment(child.Node);
+                    if (!LinearLayout.IsBaseline(own))
                         continue;
                     if (!baselines)
                     {
@@ -208,7 +209,7 @@ public sealed class WrapLayout : Layout
                         Array.Clear(_groups, 0, l); // The lines before have none.
                     }
 
-                    TextLine line = _lines[i] = child.FirstLine;
+                    TextLine line = _lines[i] = LinearLayout.LineOf(child.Node, own);
                     group.Add(line, child.Size.Height);
                 }
 
@@ -262,7 +263,7 @@ public sealed class WrapLayout : Layout
                 float main = row ? size.Width : size.Height;
                 float cross = row ? size.Height : size.Width;
                 Align alignment = Alignment(child.Node);
-                float offset = lineOffset + (row && alignment == Align.Baseline
+                float offset = lineOffset + (row && LinearLayout.IsBaseline(alignment)
                     ? groupTop + _groups[l].TopOf(_lines[i], cross)
                     : LinearLayout.AlignOffset(alignment, _lineThickness[l], cross));
                 if (row)

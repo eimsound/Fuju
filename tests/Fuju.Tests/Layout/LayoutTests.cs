@@ -176,6 +176,54 @@ public sealed class LayoutTests
     }
 
     [TestMethod]
+    public void AChildAlignedByItsLastLineSharesTheBaselineOfTheFirstLinesBesideIt()
+    {
+        TextNode lines = null!, total = null!, inGrid = null!, gridTotal = null!, inWrap = null!, wrapTotal = null!;
+        StackLayout padded = null!, icon = null!, inColumn = null!;
+        ScrollViewNode scroller = null!;
+        TextEditorNode area = null!, tall = null!, field = null!;
+        RowLayout row = null!;
+        using var ui = Harness.Open(() => Column(
+            row = Row(
+                padded = Stack(lines = Text("a\nb\nc")).Padding(top: 4, bottom: 6).AlignSelf(Align.LastBaseline),
+                total = Text("3").FontSize(20),
+                icon = Box(10, 10)).AlignItems(Align.Baseline),
+            Grid([GridTrack.Auto, GridTrack.Auto], inGrid = Text("a\nb").AlignSelf(Align.Start, Align.LastBaseline), gridTotal = Text("2").FontSize(20).Cell(1, 0))
+                .AlignItems(Align.Start, Align.Baseline),
+            Wrap(inWrap = Text("a\nb"), wrapTotal = Text("2").FontSize(20)).AlignItems(Align.LastBaseline),
+            Column(inColumn = Box(10, 10).AlignSelf(Align.LastBaseline)).Width(100),
+            scroller = ScrollView(Text("x")).Height(20),
+            area = TextArea("a\nb").Height(100),
+            tall = TextArea("a\nb\nc\nd\ne\nf").Height(50),
+            field = TextField("a")), 400, 700);
+
+        // Lines of 14 px text are 14 high with the baseline 11 down.
+        Assert.AreEqual(4 + 11, padded.FirstLine.Baseline);
+        Assert.AreEqual(4 + 28 + 11, padded.LastLine.Baseline);
+        Assert.AreEqual(lines.LastLine.LetterMiddle, padded.LastLine.LetterMiddle);
+        float shared = padded.Position.Y + padded.LastLine.Baseline;
+        Assert.AreEqual(shared, total.Position.Y + total.FirstLine.Baseline);
+        Assert.IsGreaterThan(icon.Position.Y, shared);
+        Assert.AreEqual(4 + 42 + 6, row.Size.Height, "as tall as the padded text, which reaches lowest");
+        Assert.AreEqual(inGrid.Position.Y + inGrid.LastLine.Baseline, gridTotal.Position.Y + gridTotal.FirstLine.Baseline);
+        Assert.AreEqual(inWrap.Position.Y + inWrap.LastLine.Baseline, wrapTotal.Position.Y + wrapTotal.LastLine.Baseline);
+        Assert.AreEqual(90, inColumn.Position.X, "across a column it is End");
+        Assert.IsTrue(scroller.LastLine.IsNone);
+        Assert.AreEqual(area.FirstLine.Baseline + 14, area.LastLine.Baseline, "the text is all in view");
+        Assert.IsTrue(tall.LastLine.IsNone, "it scrolls");
+        Assert.AreEqual(field.FirstLine, field.LastLine);
+
+        // One line more: the row is laid out again, though the text is in a box of its own.
+        lines.Content = "a\nb\nc\nd";
+        ui.Settle();
+        Assert.AreEqual(4 + 42 + 11, padded.LastLine.Baseline);
+        Assert.AreEqual(padded.Position.Y + padded.LastLine.Baseline, total.Position.Y + total.FirstLine.Baseline);
+        lines.MaxLines(2);
+        ui.Settle();
+        Assert.AreEqual(4 + 14 + 11, padded.LastLine.Baseline, "the last line shown");
+    }
+
+    [TestMethod]
     public void WithoutTextBaselineAlignedChildrenAreCentredOnEachOtherAtTheTop()
     {
         StackLayout cell = null!, dot = null!;

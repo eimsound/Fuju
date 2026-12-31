@@ -372,6 +372,7 @@ public sealed class RelativePanelLayout : Layout
                         placedEnd = start.Shift(childSize);
                         break;
                     case Align.End:
+                    case Align.LastBaseline:
                         placedStart = end.Shift(-childSize);
                         placedEnd = end;
                         break;

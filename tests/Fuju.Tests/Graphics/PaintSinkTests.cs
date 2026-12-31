@@ -51,6 +51,29 @@ public sealed class PaintSinkTests
     }
 
     [TestMethod]
+    public void CanvasTextDrawnOnABaselineIsTheTextOfTheBoxAboveIt()
+    {
+        TextLine line = default, empty = default;
+        string Drawn(Action<CanvasContext> draw)
+        {
+            using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true }, () => Canvas(draw).Width(100).Height(60));
+            return ui.Window.RecordingSink!.Describe();
+        }
+
+        string box = Drawn(c =>
+        {
+            line = c.MeasureTextLine("Ab", 20);
+            empty = c.MeasureTextLine("", 20);
+            c.DrawText("Ab", new Point(3, 40 - line.Baseline), Red, 20);
+        });
+        Assert.AreEqual(16, line.Baseline, 0.001f, "the ascent of 20 px");
+        Assert.AreEqual(line, empty);
+        Assert.IsTrue(line.Middle > 0 && line.Middle < line.Baseline);
+        StringAssert.Contains(box, "DrawGlyphs");
+        Assert.AreEqual(box, Drawn(c => Assert.AreEqual(c.MeasureText("Ab", 20), c.DrawTextOnBaseline("Ab", new Point(3, 40), Red, 20))));
+    }
+
+    [TestMethod]
     public void RetainedFramesMatchFullRepaintAcrossStateChanges()
     {
         AppTheme.Mode = ThemeMode.Light;

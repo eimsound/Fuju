@@ -1,8 +1,8 @@
 namespace Fuju;
 
 /// <summary>
-/// Where a node's first line of text is, as distances down from the node's top edge, in logical pixels: what a
-/// container aligns by (<see cref="Align.Baseline"/>) and what an inline object sits on. <see cref="None"/> for a node
+/// Where a line of a node's text, its first or its last, is, as distances down from the node's top edge, in logical
+/// pixels: what a container aligns by (<see cref="Align.Baseline"/>, <see cref="Align.LastBaseline"/>) and what an inline object sits on. <see cref="None"/> for a node
 /// without text.
 /// </summary>
 public readonly struct TextLine : IEquatable<TextLine>

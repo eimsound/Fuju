@@ -242,6 +242,9 @@ public sealed partial class SelectorBarNode : Layout
         return line.IsNone ? line : line.Offset(_scroll.Bounds.Y);
     }
 
+    /// <inheritdoc/>
+    protected override TextLine GetLastLine() => GetFirstLine(); // One row of items.
+
     /// <summary>The items beside each other, all as high as the bar.</summary>
     private sealed class ItemRow : Layout
     {

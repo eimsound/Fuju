@@ -473,6 +473,9 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
     /// <summary>None: what is in view moves as it scrolls, so a scrolling container has no line for others to align by.</summary>
     protected sealed override TextLine GetFirstLine() => TextLine.None;
 
+    /// <summary>None, as for the first line.</summary>
+    protected sealed override TextLine GetLastLine() => TextLine.None;
+
     // ---- Smooth scrolling ----
 
     /// <summary>What the running glide has still to move.</summary>

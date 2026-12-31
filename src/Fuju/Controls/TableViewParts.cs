@@ -527,7 +527,7 @@ internal partial class TableCell : Node
         float x = alignment switch
         {
             Align.Center => (inner - size.Width) / 2,
-            Align.End => inner - size.Width,
+            Align.End or Align.LastBaseline => inner - size.Width,
             _ => 0,
         };
         x = MathF.Max(0, x) + pad;

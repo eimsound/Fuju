@@ -1112,6 +1112,20 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         return new TextLine(baseline, baseline - ParagraphLayout.MiddleAboveBaseline(textSystem, _font, _size));
     }
 
+    /// <summary>The text's last line; none where the text is taller than its view, since it then moves as it scrolls.</summary>
+    protected override TextLine GetLastLine()
+    {
+        TextLayout layout = _editor.Layout;
+        if (!_editor.IsMultiline || GetFirstLine().IsNone)
+            return GetFirstLine();
+        if (_textSystem is not { } textSystem || layout.TotalHeight > _viewport.Size.Height)
+            return TextLine.None;
+        int count = layout.ParagraphCount;
+        ParagraphLayout last = layout.Paragraph(count - 1);
+        float baseline = TextTop(ResolvedPadding) + (float)layout.ParagraphTop(count - 1) + last.LineAt(last.LineCount - 1).Baseline;
+        return new TextLine(baseline, baseline - ParagraphLayout.MiddleAboveBaseline(textSystem, _font, _size));
+    }
+
     internal float ViewportLeft(in Edges padding, bool rightToLeft) => padding.Left + (rightToLeft ? _reservedEnd : _reservedStart);
 
     private void ArrangeLayers(LayoutPass pass, in Edges padding, Size viewport, Size field)

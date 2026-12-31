@@ -402,7 +402,9 @@ public sealed partial class Sparkline : Component
   `FillCircle`; any shape with `NewPath()` and `FillPath` or `StrokePath` (joins, caps and a `DashPattern`, as in SVG,
   and `nonScaling: true` for a width and dashes in logical pixels that stay so as the path is scaled or zoomed, as SVG's
   `vector-effect: non-scaling-stroke`); a `VectorPath`;
-  one line of text with `DrawText` and `MeasureText`, in the font the node inherits; a `Bitmap` with `DrawImage`; and
+  one line of text with `DrawText` and `MeasureText`, in the font the node inherits, or with its baseline at a point
+  with `DrawTextOnBaseline` (`MeasureTextLine` says how far down the box the baseline and the middle of the letters are:
+  use them to put texts of different sizes on one line, or a label beside a tick); a `Bitmap` with `DrawImage`; and
   `PushClip`/`PopClip` (rectangles, rounded rectangles, `VectorPath`, `PathBuilder` or `IShape`) and
   `PushLayer`/`PopLayer` for clipping and group opacity. A layer pushed with a `BlendMode` (`PushLayer(bounds,
   BlendMode.Multiply)`; the sixteen modes of W3C Compositing and Blending, including `Hue`, `Color` and `Luminosity`,

@@ -147,6 +147,14 @@ public enum Align : byte
     /// (a column, a stack, horizontally in a grid) it is <see cref="Start"/>.
     /// </summary>
     Baseline,
+
+    /// <summary>
+    /// As <see cref="Baseline"/>, but by the child's last line of text (<see cref="Node.LastLine"/>): a button, a total or
+    /// a unit beside the end of a text of several lines. It joins the same group, so a child aligned by its last line and
+    /// one aligned by its first can share a baseline. Where a container does not align by baselines it is
+    /// <see cref="End"/>, as in CSS.
+    /// </summary>
+    LastBaseline,
 }
 
 /// <summary>How a container distributes the space its children leave free along its axis.</summary>

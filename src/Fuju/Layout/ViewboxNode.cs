@@ -232,6 +232,8 @@ public sealed class ViewboxNode : Node
     {
         if (align == Align.Baseline)
             align = Align.Start; // The content has no baseline to align by in a viewbox.
+        else if (align == Align.LastBaseline)
+            align = Align.End;
         if (mirror)
         {
             align = align switch

@@ -476,7 +476,7 @@ public sealed class GridLayout : Layout
         for (int i = 0; i < count; i++)
         {
             byte state = 0;
-            if ((ChildNode(i).VerticalSelfAlignment ?? _alignY) == Align.Baseline)
+            if (LinearLayout.IsBaseline(ChildNode(i).VerticalSelfAlignment ?? _alignY))
             {
                 state |= AlignsBaseline;
                 baselines = true;
@@ -508,7 +508,7 @@ public sealed class GridLayout : Layout
 
     /// <summary>
     /// Adds the measured children aligned by baseline that are not in a group yet to the group of the row their cell
-    /// starts in, reading each one's first line once.
+    /// starts in, reading each one's line once.
     /// </summary>
     private void GroupBaselines(LayoutChildren children, int count)
     {
@@ -517,7 +517,7 @@ public sealed class GridLayout : Layout
             if ((_state[i] & (AlignsBaseline | Measured | Grouped)) != (AlignsBaseline | Measured))
                 continue;
             LayoutChild child = children[i];
-            TextLine line = _lines[i] = child.FirstLine;
+            TextLine line = _lines[i] = LinearLayout.LineOf(child.Node, child.Node.VerticalSelfAlignment ?? _alignY);
             _groups[_cellRow[i]].Add(line, child.Size.Height);
             _state[i] |= Grouped;
         }
