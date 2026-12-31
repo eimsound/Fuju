@@ -90,6 +90,7 @@ public abstract partial class ListNode : Scroller
     private float _revealPosition = float.NaN; // A place inside the item, as a fraction of its extent; NaN: _revealStart.
     private bool _placed; // The place was laid out and has not been painted: measured again, it is found again.
     private Point? _firstOffset; // Where to open at the first layout, which measures the items that tell where that is.
+    private bool _onTrial; // Measured to learn a size (HoldPlace): the items' extents then are not those of the layout to come.
     private float _placeDelta; // What was scrolled after the place was asked for and before it was laid out.
     private bool _crossBounded;
     private bool _atStart = true;
@@ -996,14 +997,16 @@ public abstract partial class ListNode : Scroller
     protected internal override Action HoldPlace()
     {
         (int anchor, float anchorOffset, float pending, float lead, float cross) = (_anchor, _anchorOffset, _pendingDelta, _lead, _crossOffset);
-        (int reveal, bool placed) = (_revealIndex, _placed);
+        (int reveal, bool placed, Point? first) = (_revealIndex, _placed, _firstOffset);
+        uint before = _pass;
+        _onTrial = true;
         return () =>
         {
-            if (anchor == _anchor && anchorOffset == _anchorOffset && pending == _pendingDelta && lead == _lead &&
-                cross == _crossOffset && reveal == _revealIndex && placed == _placed)
-                return;
+            _onTrial = false;
+            if (_pass == before)
+                return; // Not measured, so nothing changed.
             (_anchor, _anchorOffset, _pendingDelta, _lead, _crossOffset) = (anchor, anchorOffset, pending, lead, cross);
-            (_revealIndex, _placed) = (reveal, placed);
+            (_revealIndex, _placed, _firstOffset) = (reveal, placed, first);
             InvalidateLayout();
         };
     }
@@ -1730,7 +1733,7 @@ public abstract partial class ListNode : Scroller
         }
 
         item.Extent = extent;
-        if (!fixedExtent)
+        if (!fixedExtent && !_onTrial)
             _extents.Set(item.Index, extent);
         return extent;
     }

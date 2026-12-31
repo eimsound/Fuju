@@ -372,6 +372,30 @@ public sealed class ContentDialogTests
     }
 
     [TestMethod]
+    public void AScrollerInsideOpensAtTheOffsetItsStateGives()
+    {
+        string paragraph = string.Join(' ', Enumerable.Repeat("words that wrap", 200));
+        Signal<Point> texts = new(new(0, 200)), rows = new(new(0, 700)), note = new(new(0, 150));
+        ScrollViewNode view = null!;
+        ListNode<int, int> list = null!;
+        TextEditorNode area = null!;
+        using var ui = new Ui(new ContentDialog
+        {
+            CloseButtonText = "Close",
+            Content = () => Column(
+                (view = ScrollView(Text(paragraph).Wrap()).ScrollOffset(() => texts.Value, at => texts.Value = at)).Height(80),
+                (list = List(() => Enumerable.Range(0, 50), static i => i, i => Text(i + " " + paragraph[..300]).Wrap())
+                    .ScrollOffset(() => rows.Value, at => rows.Value = at)).Height(80),
+                (area = TextArea(paragraph).ScrollOffset(() => note.Value, at => note.Value = at)).Height(80)),
+        });
+        ui.Harness.Window.Resize(new Size(800, 800), 1);
+        ui.Open();
+        ui.Harness.Pump();
+        Assert.AreEqual((200, 700, 150), (view.ScrollOffset.Y, list.ScrollOffset.Y, area.ScrollOffset.Y));
+        Assert.AreEqual((200, 700, 150), (texts.Value.Y, rows.Value.Y, note.Value.Y));
+    }
+
+    [TestMethod]
     public void TheShortFormsCloseButtonCanFollowItsStateOrBeLeftOut()
     {
         var close = new Signal<string>("Later");

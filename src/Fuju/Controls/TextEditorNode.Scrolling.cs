@@ -65,7 +65,7 @@ public sealed partial class TextEditorNode
     /// </summary>
     private Action HoldPlace()
     {
-        (float x, double y, bool reveal) = (_scrollX, _scrollY, _revealCaret);
+        (float x, double y, bool reveal, Point? first) = (_scrollX, _scrollY, _revealCaret, _firstScroll);
         int anchor = -1;
         if (_editor.Layout is { IsLazy: true, ParagraphCount: > 0 } lazy)
         {
@@ -76,9 +76,9 @@ public sealed partial class TextEditorNode
         return () =>
         {
             double top = anchor < 0 ? y : _editor.Layout.ParagraphTop(anchor) + y;
-            if (x == _scrollX && top == _scrollY && reveal == _revealCaret)
+            if (x == _scrollX && top == _scrollY && reveal == _revealCaret && first == _firstScroll)
                 return;
-            (_scrollX, _scrollY, _revealCaret) = (x, top, reveal);
+            (_scrollX, _scrollY, _revealCaret, _firstScroll) = (x, top, reveal, first);
             InvalidateLayout();
         };
     }
