@@ -387,9 +387,7 @@ public abstract partial class Scroller
         float x = Resist(_pull.X, viewport.Width);
         float y = Resist(_pull.Y, viewport.Height);
         Set(ref _overscroll, new Point(x, y));
-        float step = Host is { Scale: > 0 } host ? 1 / host.Scale : 1;
-        // Whole device pixels, so that what is inside replays moved instead of painting again.
-        Point shift = new(MathF.Round((IsRightToLeft ? x : -x) / step) * step, MathF.Round(-y / step) * step);
+        Point shift = new(IsRightToLeft ? x : -x, -y);
         if (shift == OverscrollShift)
             return;
         OverscrollShift = shift;

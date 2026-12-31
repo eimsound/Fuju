@@ -15,15 +15,13 @@ namespace Fuju;
 /// (<see cref="OffsetIn"/>), every child moved alike.
 /// </para>
 /// <para>
-/// Add every child after measuring it, then read where each goes. The shared baseline, every top and the offset are on
-/// the device pixel grid the group is created with: with first lines that are on it (as a text's is) the baselines meet
-/// exactly. The struct holds a few numbers and allocates nothing; a container that reads each child's line once keeps
-/// the lines itself, as it reads them. Reading <see cref="Node.FirstLine"/> makes the container's layout depend on it
+/// Add every child after measuring it, then read where each goes. The struct holds a few numbers and allocates nothing;
+/// a container that reads each child's line once keeps the lines itself, as it reads them. Reading <see cref="Node.FirstLine"/> makes the container's layout depend on it
 /// (see that property), which is what keeps the alignment right when a child's text changes.
 /// </para>
 /// <para>In a container's <see cref="Layout.Arrange"/>, after measuring the children:</para>
 /// <code>
-/// var group = new BaselineGroup(children.Grid);
+/// var group = new BaselineGroup();
 /// for (int i = 0; i &lt; children.Count; i++)
 ///     group.Add(lines[i] = children[i].FirstLine, children[i].Size.Height);
 /// float height = MathF.Max(group.Height, othersHeight);
@@ -34,7 +32,6 @@ namespace Fuju;
 /// </remarks>
 public struct BaselineGroup
 {
-    private readonly PixelGrid _grid;
     private float _baseline;
     private float _letters;
     private float _halfBox;
@@ -42,31 +39,23 @@ public struct BaselineGroup
     private bool _hasText;
     private bool _hasBox;
 
-    /// <summary>Creates an empty group whose places are on a grid.</summary>
-    /// <param name="grid">The device pixel grid of the layout pass: <see cref="LayoutChildren.Grid"/>, <see cref="LayoutPass.Grid"/>.</param>
-    public BaselineGroup(PixelGrid grid)
-    {
-        _grid = grid;
-    }
-
     /// <summary>Whether no child has been added.</summary>
     public readonly bool IsEmpty => !_hasText && !_hasBox;
 
     /// <summary>The shared baseline, down from the group's top.</summary>
-    public readonly float Baseline => _grid.Round(MathF.Max(_baseline, _letters + _halfBox));
+    public readonly float Baseline => MathF.Max(_baseline, _letters + _halfBox);
 
     /// <summary>
     /// The group's height: the lowest bottom of its children where <see cref="TopOf"/> puts them; zero when it is empty.
-    /// Children whose heights are on the grid (every measured node's is) end exactly there.
     /// </summary>
     public readonly float Height
     {
         get
         {
             float baseline = Baseline;
-            float height = _hasText ? _grid.Round(baseline + _descent) : 0;
+            float height = _hasText ? baseline + _descent : 0;
             if (_hasBox)
-                height = MathF.Max(height, _grid.Round(baseline - _letters + _halfBox));
+                height = MathF.Max(height, baseline - _letters + _halfBox);
             return height;
         }
     }
@@ -93,13 +82,12 @@ public struct BaselineGroup
     /// <param name="line">The line the child was added with.</param>
     /// <param name="height">The height the child was added with.</param>
     public readonly float TopOf(TextLine line, float height) =>
-        _grid.Round(line.IsNone ? Baseline - _letters - (height / 2) : Baseline - line.Baseline);
+        line.IsNone ? Baseline - _letters - (height / 2) : Baseline - line.Baseline;
 
     /// <summary>
-    /// How far down the group's top goes to centre the group in an extent taller than it: half the free space, rounded to
-    /// the grid once, so that every child moves alike and distances inside the group do not change; zero when the extent
-    /// is not taller than the group, which then stays at the top.
+    /// How far down the group's top goes to centre the group in an extent taller than it: half the free space, the
+    /// same for every child; zero when the extent is not taller than the group, which then stays at the top.
     /// </summary>
     /// <param name="extent">The height the group is placed in: a row's height, a line's thickness, a grid row's.</param>
-    public readonly float OffsetIn(float extent) => _grid.Round(MathF.Max(0, (extent - Height) / 2));
+    public readonly float OffsetIn(float extent) => MathF.Max(0, (extent - Height) / 2);
 }

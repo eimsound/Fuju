@@ -584,7 +584,6 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
             SpacingTrim = _spacingTrim,
             Language = _language,
             LineHeight = _lineHeight,
-            PixelScale = host.Scale,
         });
     }
 
@@ -890,14 +889,13 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         _lastFieldMaxWidth = constraints.MaxWidth;
 
         bool wrap = _editor.IsMultiline && _wraps && float.IsFinite(constraints.MaxWidth);
-        PixelGrid grid = pass.Grid;
         _editor.Convention = Host?.EditingConvention ?? TextEditingConvention.Windows;
         TextLayout layout = _editor.Layout;
         if (_editor.IsMultiline && float.IsFinite(constraints.MaxHeight) && !layout.IsLazy)
             layout.UseLazyShaping(); // A bounded text area shapes what it shows; one that grows with its text shapes it all.
 
         // Measure tokens once, reserving space for a scroll bar that may appear.
-        _inlineView?.Measure(pass, wrap ? Math.Max(1, constraints.MaxWidth - grid.Round(buttonReserve + barSpace) - CaretWidth) : float.PositiveInfinity);
+        _inlineView?.Measure(pass, wrap ? Math.Max(1, constraints.MaxWidth - (buttonReserve + barSpace) - CaretWidth) : float.PositiveInfinity);
 
         // In AlwaysBeside, a vertical bar that overflows takes its space (bar thickness + both edge margins) from the
         // trailing side, narrowing wrapped lines so text never sits underneath it. Start from the previous pass's
@@ -908,7 +906,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         Size size, view;
         for (int attempt = 0; ; attempt++)
         {
-            reserve = grid.Round(buttonsAndGap + endSpace + (beside ? barSpace : 0));
+            reserve = buttonsAndGap + endSpace + (beside ? barSpace : 0);
             var parameters = new TextLayoutOptions(_font, _size)
             {
                 IsRightToLeft = pass.RightToLeft,
@@ -919,7 +917,6 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
                 MaxWidth = wrap ? Math.Max(1, constraints.MaxWidth - reserve - CaretWidth) : float.PositiveInfinity,
                 Wrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap,
                 LineHeight = _lineHeight,
-                PixelScale = grid.Scale,
             };
             int anchor = -1;
             double anchorOffset = 0;
@@ -941,7 +938,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
             // takes the width it is given, which it wraps at.
             float width = _editor.IsMultiline && float.IsFinite(constraints.MaxWidth) ? constraints.MaxWidth : layout.Width + CaretWidth + startSpace + reserve;
             float height = _editor.IsMultiline ? Math.Max((float)Math.Min(layout.TotalHeight, float.MaxValue), lineHeight) : Math.Max(lineHeight, slotHeight);
-            size = constraints.Constrain(grid.RoundUp(new Size(width, height)));
+            size = constraints.Constrain(new Size(width, height));
             // The clear or reveal button, or a beside scroll bar, takes the end of the field.
             view = new Size(Math.Max(0, size.Width - startSpace - reserve), size.Height);
             if (barSpace <= 0)
@@ -965,7 +962,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         _contentSize = view;
         // A single line is centred in a box taller than it (the least height is the design's, made for Segoe UI's taller
         // line; other faces' lines are shorter), as the button's label is, rather than left at the top.
-        _lineOffset = _editor.IsMultiline ? 0 : Math.Max(0, grid.Round((view.Height - lineHeight) / 2));
+        _lineOffset = _editor.IsMultiline ? 0 : Math.Max(0, (view.Height - lineHeight) / 2);
         float alignWidth = _editor.IsMultiline ? view.Width - CaretWidth : Math.Max(view.Width - CaretWidth, layout.Width);
         TextAlignment alignment = LineAlignment;
         if (alignment != TextAlignment.Start && alignWidth != layout.AlignWidth)
@@ -999,8 +996,8 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         {
             float outer = size.Width + padding.Horizontal;
             float startWidth = _startContent?.Size.Width ?? 0, endWidth = _endContent?.Size.Width ?? 0;
-            PlaceSlot(pass, _startContent, pass.RightToLeft ? outer - padding.Right - startWidth : padding.Left);
-            PlaceSlot(pass, _endContent, pass.RightToLeft ? padding.Left + buttonsAndGap : outer - padding.Right - buttonsAndGap - endWidth);
+            PlaceSlot(_startContent, pass.RightToLeft ? outer - padding.Right - startWidth : padding.Left);
+            PlaceSlot(_endContent, pass.RightToLeft ? padding.Left + buttonsAndGap : outer - padding.Right - buttonsAndGap - endWidth);
         }
 
         if (buttons > 0)
@@ -1325,7 +1322,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         PaintEnvironment environment = Host!.PaintEnvironment;
         Theme theme = environment.Theme;
         _placeholderLayout ??= new PlaceholderLayout();
-        TextLayout layout = _placeholderLayout.Layout(textSystem, _placeholder, _font, _size, _features, _letterSpacing, _spacingTrim, _lineHeight, IsRightToLeft, _contentSize.Width, LineAlignment, LayoutGrid.Scale);
+        TextLayout layout = _placeholderLayout.Layout(textSystem, _placeholder, _font, _size, _features, _letterSpacing, _spacingTrim, _lineHeight, IsRightToLeft, _contentSize.Width, LineAlignment);
         Color color = theme.Get(environment.DisabledDepth > 0 ? ThemeColors.ForegroundDisabled : ThemeColors.ForegroundSecondary);
         color = color.WithAlpha(color.A * _placeholderOpacity);
         Edges padding = ResolvedPadding;
@@ -1796,7 +1793,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         public PlaceholderLayout() => _layout = new TextLayout(_source);
 
         public TextLayout Layout(ITextSystem textSystem, string text, FontId font, float size, FontFeatures? features, float letterSpacing, TextSpacingTrim spacingTrim,
-            float lineHeight, bool rightToLeft, float width, TextAlignment alignment, float scale)
+            float lineHeight, bool rightToLeft, float width, TextAlignment alignment)
         {
             if (!ReferenceEquals(text, _text))
             {
@@ -1815,7 +1812,6 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
                 MaxLines = 1,
                 Ellipsis = true,
                 LineHeight = lineHeight,
-                PixelScale = scale,
             });
             // Aligned as the text is, in the width the text's lines are aligned in (the caret's room kept at the end).
             _layout.AlignWidth = alignment == TextAlignment.Start ? width : Math.Max(0, width - CaretWidth);

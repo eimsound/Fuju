@@ -15,7 +15,7 @@ public sealed class PaintTests
     private static StackLayout Box(float width, float height) => Stack().Width(width).Height(height);
 
     [TestMethod]
-    public void AdjacentRectanglesAtFractionalPositionsShareTheirEdgePixel()
+    public void AdjacentRectanglesAtFractionalPositionsShareTheirEdge()
     {
         StackLayout a = Box(10.3f, 10).Background(Red), b = Box(10.4f, 10).Background(Blue);
         using var ui = Harness.Open(() => Stack(Row(a, b)), scale: 1.5f);
@@ -23,13 +23,8 @@ public sealed class PaintTests
         Quad first = ui.Scene.Quads[0];
         Quad second = ui.Scene.Quads[1];
         Assert.AreEqual(first.Bounds.Right, second.Bounds.X, "No gap and no overlap.");
-        Assert.AreEqual(MathF.Floor(10.3f * 1.5f + 0.5f), first.Bounds.Right);
-        Assert.AreEqual(MathF.Floor(20.7f * 1.5f + 0.5f), second.Bounds.Right);
-        foreach (Quad quad in ui.Scene.Quads)
-        {
-            Assert.AreEqual(MathF.Round(quad.Bounds.X), quad.Bounds.X);
-            Assert.AreEqual(MathF.Round(quad.Bounds.Width), quad.Bounds.Width);
-        }
+        Assert.AreEqual(10.3f * 1.5f, first.Bounds.Right, 1 / 256f, "The edge is where it falls, inside a pixel.");
+        Assert.AreEqual(20.7f * 1.5f, second.Bounds.Right, 1 / 256f);
     }
 
     [TestMethod]

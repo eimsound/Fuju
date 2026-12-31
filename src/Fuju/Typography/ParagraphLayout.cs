@@ -35,12 +35,6 @@ internal struct LineOptions : IEquatable<LineOptions>
     public float TabWidth;
 
     /// <summary>
-    /// The device pixels per logical pixel whose grid each line's extent above and below its baseline is rounded to, so
-    /// that line heights and baselines are whole device pixels; 0 for none (text drawn at paint time, outside layout).
-    /// </summary>
-    public float Scale;
-
-    /// <summary>
     /// Stretches wrapped lines to <see cref="MaxWidth"/> (<see cref="TextAlignment.Justify"/>), or null. Only code that
     /// justifies creates one (<see cref="ParagraphLayout.Justifier"/>), so that other programs carry none of it.
     /// </summary>
@@ -61,12 +55,12 @@ internal struct LineOptions : IEquatable<LineOptions>
     public readonly bool Equals(LineOptions other) =>
         MaxWidth.Equals(other.MaxWidth) && Wrapping == other.Wrapping && ReferenceEquals(Breaker, other.Breaker) && MaxLines == other.MaxLines &&
         Ellipsis == other.Ellipsis && MoreFollows == other.MoreFollows && LineHeight.Equals(other.LineHeight) && TabWidth.Equals(other.TabWidth) &&
-        ReferenceEquals(Justifier, other.Justifier) && Scale.Equals(other.Scale) && FirstLineIndent.Equals(other.FirstLineIndent) &&
+        ReferenceEquals(Justifier, other.Justifier) && FirstLineIndent.Equals(other.FirstLineIndent) &&
         SpaceBefore.Equals(other.SpaceBefore) && SpaceAfter.Equals(other.SpaceAfter) && TopEdge == other.TopEdge && BottomEdge == other.BottomEdge;
 
     public override readonly bool Equals(object? obj) => obj is LineOptions other && Equals(other);
 
-    public override readonly int GetHashCode() => HashCode.Combine(MaxWidth, (int)Wrapping, MaxLines, Ellipsis, LineHeight, TabWidth, Scale);
+    public override readonly int GetHashCode() => HashCode.Combine(MaxWidth, (int)Wrapping, MaxLines, Ellipsis, LineHeight, TabWidth);
 }
 
 /// <summary>
@@ -1206,10 +1200,8 @@ public sealed partial class ParagraphLayout
         _broken = true;
         _truncated = false;
 
-        // The space above and below the paragraph, on the device pixel grid as the lines' heights are.
-        var spacing = new PixelGrid(options.Scale);
-        _spaceAfter = options.Scale > 0 ? spacing.Round(options.SpaceAfter) : options.SpaceAfter;
-        float top = options.Scale > 0 ? spacing.Round(options.SpaceBefore) : options.SpaceBefore;
+        _spaceAfter = options.SpaceAfter;
+        float top = options.SpaceBefore;
         int start = 0;
         Width = 0;
         if (restart > 0)
@@ -1257,7 +1249,7 @@ public sealed partial class ParagraphLayout
             bool broken = end > start && text[end - 1] == LineSeparator;
             bool more = end < _length || broken;
             bool cut = lastAllowed && (more || options.MoreFollows);
-            bool overflows = options.Ellipsis && float.IsFinite(options.MaxWidth) && LogicalWidth(text, start, end, tabWidth, out _) > options.MaxWidthAt(start);
+            bool overflows = options.Ellipsis && float.IsFinite(options.MaxWidth) && Fit.Exceeds(LogicalWidth(text, start, end, tabWidth, out _), options.MaxWidthAt(start));
             if ((cut || overflows) && options.Ellipsis)
             {
                 BuildEllipsisLine(textSystem, text, start, end, options, tabWidth, ref top);
@@ -1337,7 +1329,10 @@ public sealed partial class ParagraphLayout
             return reach;
         }
 
+        // With float error allowed for: a text measured unbounded and given the width it asked for fits it again,
+        // whatever was added to that width and taken off it on the way.
         float max = options.MaxWidthAt(start);
+        max += Fit.Slack(max);
         float x = 0;
         int lastBreak = -1;
         for (int i = start; i < _length; i++)
@@ -1463,7 +1458,7 @@ public sealed partial class ParagraphLayout
             float advance = 0;
             for (int j = i; j < next; j++)
                 advance += text[j] == Tab ? TabAdvance(x + advance, tabWidth) : _advances[j];
-            if (x + advance + ellipsisWidth > max)
+            if (Fit.Exceeds(x + advance + ellipsisWidth, max))
                 break;
             x += advance;
             i = next;
@@ -1665,24 +1660,11 @@ public sealed partial class ParagraphLayout
         line.Descent = descent;
         line.Top = top;
 
-        // On the device pixel grid, the ascent, the descent, a fixed height and the half-leading are each whole device
-        // pixels, so that the line's height and its baseline are too.
-        bool snap = options.Scale > 0;
-        var grid = new PixelGrid(options.Scale);
-        if (snap)
-        {
-            ascent = grid.Round(ascent);
-            descent = grid.Round(descent);
-        }
-
         float natural = ascent + descent;
         float height = float.IsNaN(options.LineHeight) || !(options.LineHeight > 0) ? natural : options.LineHeight;
-        if (snap)
-            height = grid.Round(height);
 
         // The text's part of the line above and below the baseline; inline objects may make either larger.
-        float halfLeading = (height - natural) / 2;
-        float above = (snap ? grid.Round(halfLeading) : halfLeading) + ascent;
+        float above = ((height - natural) / 2) + ascent;
         float below = height - above;
         float boxTop = 0, boxBottom = 0;
         bool objects = false;
@@ -1696,12 +1678,6 @@ public sealed partial class ParagraphLayout
 
         if (objects)
         {
-            if (snap)
-            {
-                above = grid.RoundUp(above);
-                below = grid.RoundUp(below);
-            }
-
             if (above + below < boxTop)
                 below = boxTop - above;
             if (above + below < boxBottom)
@@ -1746,8 +1722,8 @@ public sealed partial class ParagraphLayout
 
     /// <summary>
     /// How much of a line lies outside the edges of its text's box, above and below: the distance from the line's top, or
-    /// its bottom, to the edge, by the letters of the text's own font, on the device pixel grid. Negative where the line is
-    /// lower than its font and the edge is the font's.
+    /// its bottom, to the edge, by the letters of the text's own font. Negative where the line is lower than its
+    /// font and the edge is the font's.
     /// </summary>
     internal static (float Above, float Below) Trim(ITextSystem textSystem, in LayoutLine line, FontId font, float size, in LineOptions options)
     {
@@ -1767,8 +1743,7 @@ public sealed partial class ParagraphLayout
             TextBottomEdge.Baseline => 0,
             _ => below,
         };
-        var grid = new PixelGrid(options.Scale);
-        return options.Scale > 0 ? (above - grid.Round(top), below - grid.Round(bottom)) : (above - top, below - bottom);
+        return (above - top, below - bottom);
     }
 
     /// <summary>

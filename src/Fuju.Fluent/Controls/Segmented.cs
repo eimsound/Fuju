@@ -230,21 +230,14 @@ public sealed partial class SegmentedNode : Layout
             float x = 0;
             if (tightWidth)
             {
-                // Equal shares on the device pixel grid that still fill the width: each ends where the running total, rounded, ends.
-                PixelGrid grid = children.Grid;
-                float space = MathF.Max(0, grid.Round(constraints.MaxWidth - totalGap));
-                float edge = 0;
+                float each = MathF.Max(0, constraints.MaxWidth - totalGap) / count;
                 for (int i = 0; i < count; i++)
                 {
-                    LayoutChild child = children[i];
-                    float next = grid.Round(space * (i + 1) / count);
-                    Size size = child.Measure(Constraints.Tight(new Size(next - edge, segmentHeight)));
-                    edge = next;
-                    child.Place(x, 0);
-                    x += size.Width + (i + 1 < count ? gap : 0);
+                    children[i].Measure(Constraints.Tight(new Size(each, segmentHeight)));
+                    children[i].Place(i * (each + gap), 0);
                 }
 
-                return constraints.Constrain(new Size(x, segmentHeight));
+                return constraints.Constrain(new Size(constraints.MaxWidth, segmentHeight));
             }
 
             float minEach = constraints.MinWidth > 0 ? MathF.Max(0, (constraints.MinWidth - totalGap) / count) : 0;

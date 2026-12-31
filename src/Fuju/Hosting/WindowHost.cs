@@ -750,36 +750,16 @@ public sealed partial class WindowHost : IWindowEvents
         // The platform has already resized the surface (see IPlatformWindow), so the last frame no
         // longer fits it, even where only the size in device pixels changed.
         _size = size;
-        if (scale != _scale)
-            OnScaleChanged(scale);
+        _scale = scale;
 
-        // Layout is in logical pixels on the grid of device pixels: a change of size lays out, and so does a change of
-        // scale (above); anything else repaints. Whatever the surface shows is drawn again whole: a platform reports a
-        // resize also when the surface may have lost its last frame.
+        // Layout is in logical pixels, so only a change of size needs it; anything else, a change of scale included,
+        // repaints. Whatever the surface shows is drawn again whole: a platform reports a resize also when the surface
+        // may have lost its last frame.
         if (resized)
             _rootNeedsLayout = true;
         if (SceneRendering.IsSupported && _sink is null)
             _sceneState?.Damage.InvalidateAll();
         _needsPaint = true;
-        RequestFrame();
-    }
-
-    /// <summary>
-    /// Takes a new scale. Every node is laid out again, since every size and position is rounded to the device pixel
-    /// grid, and so is every text line's extent around its baseline.
-    /// </summary>
-    internal void OnScaleChanged(float scale)
-    {
-        _scale = scale;
-        _rootNeedsLayout = true;
-        _root?.MarkSubtreeForLayout();
-        if (_extensions?.ActiveLayers is { } layers)
-        {
-            ReadOnlySpan<Node> roots = layers.RootsSpan;
-            for (int i = 0; i < roots.Length; i++)
-                roots[i].MarkSubtreeForLayout();
-        }
-
         RequestFrame();
     }
 

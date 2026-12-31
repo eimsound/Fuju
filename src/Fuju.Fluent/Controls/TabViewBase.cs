@@ -741,7 +741,7 @@ public abstract class TabViewBase : Layout
         bool overflow = _contentOverflows.Peek();
         if (equal)
         {
-            tabWidth = Math.Clamp(children.Grid.RoundDown(available / Math.Max(1, count)), 100, 240); // On the grid, so that the tabs still fit.
+            tabWidth = Math.Clamp(available / Math.Max(1, count), 100, 240);
             overflow = count > 0 && tabWidth * count > available + 0.5f;
             if (_gap is not null)
                 _gap.FixedWidth = tabWidth;

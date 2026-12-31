@@ -277,9 +277,10 @@ public static class PopupPositioner
     public static PopupPlacement Place(in PopupRequest request, Rect anchor, Rect workArea, float unitsPerLogicalPixel, float stepsPerUnit = 1)
     {
         float k = unitsPerLogicalPixel > 0 ? unitsPerLogicalPixel : 1;
-        var grid = new PixelGrid(stepsPerUnit);
-        float width = grid.RoundUp(Math.Max(0, request.Size.Width) * k);
-        float height = grid.RoundUp(Math.Max(0, request.Size.Height) * k);
+        if (!(stepsPerUnit > 0))
+            stepsPerUnit = 1;
+        float width = RoundUp(Math.Max(0, request.Size.Width) * k, stepsPerUnit);
+        float height = RoundUp(Math.Max(0, request.Size.Height) * k, stepsPerUnit);
         float gap = request.Gap * k;
         PopupAdjustments allowed = request.Adjustments;
         PopupSide side = request.Side;
@@ -297,8 +298,8 @@ public static class PopupPositioner
 
         if ((allowed & PopupAdjustments.Shrink) != 0)
         {
-            width = Math.Min(width, grid.RoundDown(Math.Max(0, workArea.Width)));
-            height = Math.Min(height, grid.RoundDown(Math.Max(0, workArea.Height)));
+            width = Math.Min(width, RoundDown(Math.Max(0, workArea.Width), stepsPerUnit));
+            height = Math.Min(height, RoundDown(Math.Max(0, workArea.Height), stepsPerUnit));
         }
 
         float x, y;
@@ -330,8 +331,19 @@ public static class PopupPositioner
             y = Clamp(y, workArea.Y, workArea.Bottom - height);
         }
 
-        return new PopupPlacement(new Rect(grid.Round(x), grid.Round(y), width, height), side);
+        return new PopupPlacement(new Rect(Round(x, stepsPerUnit), Round(y, stepsPerUnit), width, height), side);
     }
+
+    // A surface is whole steps large and lies on one. A value within float error of a step is on it.
+
+    private static float RoundUp(float value, float stepsPerUnit) =>
+        MathF.Ceiling(value * stepsPerUnit - Fit.Slack(value * stepsPerUnit)) / stepsPerUnit;
+
+    private static float RoundDown(float value, float stepsPerUnit) =>
+        MathF.Floor(value * stepsPerUnit + Fit.Slack(value * stepsPerUnit)) / stepsPerUnit;
+
+    private static float Round(float value, float stepsPerUnit) =>
+        MathF.Floor(value * stepsPerUnit + 0.5f + Fit.Slack(value * stepsPerUnit)) / stepsPerUnit;
 
     /// <summary>The opposite side.</summary>
     public static PopupSide Opposite(PopupSide side) => side switch

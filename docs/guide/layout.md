@@ -19,15 +19,11 @@ Containers decide the rules. A child expresses what it wants with modifiers (`.W
 `.AlignSelf(...)`, `.Cell(...)`), and the container reads them. All sizes are in *logical pixels*: the unit is
 the same on every display, and the window multiplies it by the display's scale (2 on a typical Mac) when it draws.
 
-**Layout lands on whole device pixels.** Every node's size, and its position inside its parent, is a whole number of
-the display's pixels: at scale 2 a multiple of half a logical pixel, at 1.25 a multiple of 0.8. Fuju rounds as it lays
-out: sizes, padding and gaps to the nearest device pixel, the size content asks for (a text's width) up, positions to the
-nearest, and the space a row or grid shares out so that the parts still add up to it. Each line of text is a whole
-number of device pixels above and below its baseline. So a control looks the same wherever it is on the page, a label
-sits the same distance from the box beside it in every row, and things that touch in layout touch on screen. When the
-window moves to a display of another scale, everything is laid out again. A node's transform (`.Translate(...)`,
-`.Scale(...)`, `.Rotate(...)`, `.Transform(...)`) and what a node draws itself are not layout, and are drawn where they
-fall (see [Styling](styling.md)).
+**Layout rounds nothing.** A node's size and its position inside its parent are what the arithmetic gives: a text is
+exactly as wide as its glyphs, three equal parts of 100 are 33.33 each, and an edge may fall inside a device pixel, where
+it is drawn anti-aliased. Layout therefore does not depend on the display's scale: a window that moves to another
+display is drawn again at the new scale with everything where it was. Only what cannot be a fraction of a pixel is
+whole: the surface of a window or a popup, whose size is rounded up to hold its content.
 
 Layout runs only when something that affects it changes (a text, a size modifier, a child added or removed), and
 only for the part of the tree that the change affects. Colour and other paint changes never lay anything out.
@@ -114,8 +110,8 @@ public static Node NameRow() =>
   as its tallest other child. These children are never stretched. A label that wraps grows downwards while what is
   beside it stays with its first line.
 - **A row taller than the group centres it as a whole**: a fixed or minimum height, a tight height from the parent or
-  a taller child aligned otherwise leaves free space, and half of it, rounded to the device pixel once, goes above the
-  group, so the distances inside it do not change. A row of an icon and one line of text in a 36-pixel item therefore
+  a taller child aligned otherwise leaves free space, and half of it goes above the group, so the distances inside it
+  do not change. A row of an icon and one line of text in a 36-pixel item therefore
   looks as `Align.Center` makes it, with the icon on the letters instead of the middle of the line box; write
   `Baseline` wherever you would write `Center` beside text. A row exactly as tall as the group has it at the top.
 - **Without any text** among them, the children are centred on each other: a lone 32-pixel box gives a row 32 pixels
@@ -389,8 +385,8 @@ hidden item keeps its node and state.
 `Viewbox(child)` measures its single child at its natural size and scales it uniformly to fit (or fill, with
 `.Stretch(Stretch.UniformToFill)`) the space it is given, keeping its aspect ratio. `.StretchDirection(...)`
 limits scaling to `UpOnly`, `DownOnly`, or `Both`, and `.AlignItems(...)` aligns the scaled child when slack
-remains. Pointer hit testing and accessibility coordinates reflect the scale. The child is laid out on whole device
-pixels in its own coordinates, as if it were not scaled; the scale is applied when it is drawn.
+remains. Pointer hit testing and accessibility coordinates reflect the scale. The child is laid out in its
+own coordinates, as if it were not scaled; the scale is applied when it is drawn.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/Layout/Grids.cs#viewbox -->
 ```csharp
@@ -469,8 +465,8 @@ public static Node Article(string[] paragraphs) =>
 `ScrollView(content, ScrollAxes.Horizontal)` or `ScrollAxes.Both` scroll the other axis. `ScrollOffset`,
 `ViewportSize`, `ContentSize` and `MaxScrollOffset` are tracked, so a lambda that reads them follows the scroll;
 `ScrollTo`, `ScrollBy` and `ScrollIntoView` scroll from code. Scrolling moves content and repaints; it lays
-nothing out. The offset keeps any value a trackpad gives it, and the content is shown at the nearest whole device pixel
-to it. `.ScrollBars(false)` hides the bars.
+nothing out. The offset keeps any value a trackpad gives it, fractions of a pixel included, and the content is shown
+exactly there. `.ScrollBars(false)` hides the bars.
 
 Scroll bars follow Windows 11: thin indicators over the content that widen when the pointer rests on them and hide
 when nothing moves. Where the system asks for scroll bars that are always shown, Fuju follows it:
@@ -699,22 +695,16 @@ public sealed class EqualRow : Layout
             throw new InvalidOperationException("An EqualRow needs a bounded width.");
 
         int count = children.Count;
-        PixelGrid grid = children.Grid;
-        float spacing = grid.Round(_spacing);
-        float space = constraints.MaxWidth - spacing * (count - 1);
+        float share = count == 0 ? 0 : (constraints.MaxWidth - _spacing * (count - 1)) / count;
         float height = 0;
-        float x = 0;
         for (int i = 0; i < count; i++)
         {
-            // Equal shares in whole device pixels that still fill the width: each one ends where the running total,
-            // rounded to the grid, ends. Each child is measured once, at exactly its share.
-            float share = grid.Round(space * (i + 1) / count) - grid.Round(space * i / count);
+            // Each child is measured once, at exactly its share of the width.
             Size size = children[i].Measure(new Constraints(share, share, 0, constraints.MaxHeight));
             height = MathF.Max(height, size.Height);
 
             // Positions are measured from the start edge; right-to-left layout mirrors them afterwards.
-            children[i].Place(x, 0);
-            x += share + spacing;
+            children[i].Place(i * (share + _spacing), 0);
         }
 
         return new Size(constraints.MaxWidth, height);
@@ -746,11 +736,10 @@ The rules:
   siblings decided, and keep the sizes they have measured, so nesting them does not multiply the work.)
 - **The constraints are for the content**: the container's padding has already been taken off, and positions are
   relative to the content's top start corner. The size you return is clamped to the constraints afterwards.
-- **Results are whole device pixels without your help**: `Measure` rounds the constraints you pass to the nearest device
-  pixel, a child's size is on that grid, and `Place` rounds the position. What is left to you is dividing space:
-  shares computed as `space / count` round each on their own and may no longer add up to the space, leaving a gap or an
-  overlap of a pixel. Round the running total instead, as `EqualRow` does with `children.Grid` (a `PixelGrid`, whose
-  `Share` divides by weights the same way), and round a spacing of your own with `Grid.Round`.
+- **Nothing is rounded.** A child is measured with exactly the constraints you pass and placed exactly where you say, so
+  dividing space is a division, as in `EqualRow`. Sums of fractions differ in their last digits when they are added in
+  another order: where you compare a sum with the space there is (does one more child fit on this line?), allow a small
+  difference, such as a hundredth of a pixel.
 - **Work from the start edge.** `Place(x, y)` takes `x` as the distance from the start edge, and in right-to-left
   layout Fuju mirrors every placement after `Arrange` returns, so the container above is right in both directions
   without a line about direction. `children.Direction` tells you the direction for the rare layout that is not
@@ -778,7 +767,7 @@ public sealed class BaselineStrip : Layout
         if (_lines.Length < count)
             _lines = new TextLine[count];
 
-        var group = new BaselineGroup(children.Grid);
+        var group = new BaselineGroup();
         float width = 0;
         for (int i = 0; i < count; i++)
         {

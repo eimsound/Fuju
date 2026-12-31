@@ -166,7 +166,7 @@ public sealed class RadioButtonsNode : Layout
             }
 
             int columns = Math.Min(Maximum, count);
-            float room = MathF.Floor((constraints.MaxWidth - width) / (width + RadioButtonStyles.ColumnSpacing));
+            float room = MathF.Floor((constraints.MaxWidth - width + 0.01f) / (width + RadioButtonStyles.ColumnSpacing));
             columns = Math.Max(1, (int)Math.Min(columns, room + 1));
             int rows = count / columns, longer = count % columns; // The first columns take what is left over.
             float total = (width * columns) + (RadioButtonStyles.ColumnSpacing * (columns - 1));

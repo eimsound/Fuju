@@ -28,22 +28,16 @@ public sealed class EqualRow : Layout
             throw new InvalidOperationException("An EqualRow needs a bounded width.");
 
         int count = children.Count;
-        PixelGrid grid = children.Grid;
-        float spacing = grid.Round(_spacing);
-        float space = constraints.MaxWidth - spacing * (count - 1);
+        float share = count == 0 ? 0 : (constraints.MaxWidth - _spacing * (count - 1)) / count;
         float height = 0;
-        float x = 0;
         for (int i = 0; i < count; i++)
         {
-            // Equal shares in whole device pixels that still fill the width: each one ends where the running total,
-            // rounded to the grid, ends. Each child is measured once, at exactly its share.
-            float share = grid.Round(space * (i + 1) / count) - grid.Round(space * i / count);
+            // Each child is measured once, at exactly its share of the width.
             Size size = children[i].Measure(new Constraints(share, share, 0, constraints.MaxHeight));
             height = MathF.Max(height, size.Height);
 
             // Positions are measured from the start edge; right-to-left layout mirrors them afterwards.
-            children[i].Place(x, 0);
-            x += share + spacing;
+            children[i].Place(i * (share + _spacing), 0);
         }
 
         return new Size(constraints.MaxWidth, height);
@@ -78,7 +72,7 @@ public sealed class BaselineStrip : Layout
         if (_lines.Length < count)
             _lines = new TextLine[count];
 
-        var group = new BaselineGroup(children.Grid);
+        var group = new BaselineGroup();
         float width = 0;
         for (int i = 0; i < count; i++)
         {

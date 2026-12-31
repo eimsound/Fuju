@@ -284,7 +284,7 @@ internal sealed class InfoBarPanel : Layout
 
         // WinUI: stacked when only one child is shown, when they do not fit side by side, or when the tallest (with its
         // 14 px top margin) is taller than the bar's 48 px minimum, as a wrapping title is.
-        IsVertical = children.Count <= 1 || total > available || tallest + top > minHeight;
+        IsVertical = children.Count <= 1 || total > available + 0.01f || tallest + top > minHeight;
         if (IsVertical)
         {
             float width = 0, y = top;

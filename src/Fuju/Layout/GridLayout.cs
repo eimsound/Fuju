@@ -85,10 +85,6 @@ public sealed class GridLayout : Layout
     private float _columnGap;
     private float _rowGap;
 
-    // The pass's device pixel grid and the gaps rounded to it; only valid inside Arrange.
-    private PixelGrid _grid;
-    private float _cgap;
-    private float _rgap;
     private Align _alignX = Align.Stretch;
     private Align _alignY = Align.Stretch;
 
@@ -234,9 +230,6 @@ public sealed class GridLayout : Layout
     private Size ArrangeTracks(LayoutChildren children, in Constraints constraints, int columns)
     {
         int count = children.Count;
-        _grid = children.Grid;
-        _cgap = _grid.Round(_columnGap);
-        _rgap = _grid.Round(_rowGap);
         int rows = PlaceChildren(children, columns);
         EnsureTrackScratch(columns, rows);
         _columnCount = columns;
@@ -244,8 +237,8 @@ public sealed class GridLayout : Layout
 
         Span<float> columnSizes = _columnSizes.AsSpan(0, columns);
         Span<float> rowSizes = _rowSizes.AsSpan(0, rows);
-        InitialSizes(_columns, columnSizes, _grid);
-        InitialSizes(_rows, rowSizes, _grid);
+        InitialSizes(_columns, columnSizes);
+        InitialSizes(_rows, rowSizes);
         bool baselines = Classify(count);
         if (baselines)
             EnsureBaselineScratch(count, rows);
@@ -266,7 +259,7 @@ public sealed class GridLayout : Layout
         {
             if (float.IsFinite(width))
             {
-                ShareStars(_columns, columnSizes, width - Total(columnSizes, _cgap, skipStars: _columns));
+                ShareStars(_columns, columnSizes, width - Total(columnSizes, _columnGap, skipStars: _columns));
             }
             else
             {
@@ -299,7 +292,7 @@ public sealed class GridLayout : Layout
         {
             bool bounded = float.IsFinite(height);
             if (bounded)
-                ShareStars(_rows, rowSizes, height - Total(rowSizes, _rgap, skipStars: _rows));
+                ShareStars(_rows, rowSizes, height - Total(rowSizes, _rowGap, skipStars: _rows));
 
             for (int i = 0; i < count; i++)
             {
@@ -315,8 +308,8 @@ public sealed class GridLayout : Layout
             }
         }
 
-        float contentWidth = Total(columnSizes, _cgap, skipStars: null);
-        float contentHeight = Total(rowSizes, _rgap, skipStars: null);
+        float contentWidth = Total(columnSizes, _columnGap, skipStars: null);
+        float contentHeight = Total(rowSizes, _rowGap, skipStars: null);
 
         if (baselines)
         {
@@ -329,10 +322,10 @@ public sealed class GridLayout : Layout
             LayoutChild child = children[i];
             Node node = child.Node;
             FitDown(child, i);
-            float x = Offset(columnSizes, _cgap, _cellColumn[i]);
-            float y = Offset(rowSizes, _rgap, _cellRow[i]);
-            float cellWidth = Span(columnSizes, _cgap, _cellColumn[i], _columnSpan[i]);
-            float cellHeight = Span(rowSizes, _rgap, _cellRow[i], _rowSpan[i]);
+            float x = Offset(columnSizes, _columnGap, _cellColumn[i]);
+            float y = Offset(rowSizes, _rowGap, _cellRow[i]);
+            float cellWidth = Span(columnSizes, _columnGap, _cellColumn[i], _columnSpan[i]);
+            float cellHeight = Span(rowSizes, _rowGap, _cellRow[i], _rowSpan[i]);
             Size size = _measures.SizeOf(i);
             float top = (_state[i] & AlignsBaseline) != 0
                 ? _groupTops[_cellRow[i]] + _groups[_cellRow[i]].TopOf(_lines[i], size.Height)
@@ -468,14 +461,14 @@ public sealed class GridLayout : Layout
 
     private static GridTrack TrackAt(GridTrack[] tracks, int index) => index < tracks.Length ? tracks[index] : GridTrack.Auto;
 
-    private static void InitialSizes(GridTrack[] tracks, Span<float> sizes, PixelGrid grid)
+    private static void InitialSizes(GridTrack[] tracks, Span<float> sizes)
     {
         for (int i = 0; i < sizes.Length; i++)
         {
             GridTrack track = TrackAt(tracks, i);
-            sizes[i] = grid.Round(track.Kind == GridTrackKind.Fixed
+            sizes[i] = track.Kind == GridTrackKind.Fixed
                 ? MathF.Min(MathF.Max(track.Value, track.MinSize), track.MaxSize)
-                : track.MinSize);
+                : track.MinSize;
         }
     }
 
@@ -553,7 +546,7 @@ public sealed class GridLayout : Layout
         }
 
         for (int r = 0; r < rows; r++)
-            _groupTops[r] = float.IsNaN(_groupBottoms[r]) ? 0 : _grid.Round(MathF.Max(0, (_rowSizes[r] - _groupBottoms[r]) / 2));
+            _groupTops[r] = float.IsNaN(_groupBottoms[r]) ? 0 : MathF.Max(0, (_rowSizes[r] - _groupBottoms[r]) / 2);
 
         for (int i = 0; i < count; i++)
         {
@@ -561,7 +554,7 @@ public sealed class GridLayout : Layout
                 continue;
             int r = _cellRow[i];
             float height = _measures.SizeOf(i).Height;
-            float room = Span(_rowSizes, _rgap, r, _rowSpan[i]) - _groups[r].TopOf(_lines[i], height) - height;
+            float room = Span(_rowSizes, _rowGap, r, _rowSpan[i]) - _groups[r].TopOf(_lines[i], height) - height;
             _groupTops[r] = MathF.Max(0, MathF.Min(_groupTops[r], room));
         }
     }
@@ -590,28 +583,28 @@ public sealed class GridLayout : Layout
         float maxW;
         if (columnsFinal || (_state[i] & (SpansAutoColumn | SpansStarColumn)) == 0)
         {
-            maxW = Span(_columnSizes, _cgap, _cellColumn[i], _columnSpan[i]);
+            maxW = Span(_columnSizes, _columnGap, _cellColumn[i], _columnSpan[i]);
             if ((node.HorizontalSelfAlignment ?? _alignX) == Align.Stretch)
                 minW = maxW;
         }
         else
         {
             _state[i] |= AutoWidth;
-            maxW = MathF.Min(constraints.MaxWidth, PotentialSpan(_columns, _columnSizes, _cgap, _cellColumn[i], _columnSpan[i]));
+            maxW = MathF.Min(constraints.MaxWidth, PotentialSpan(_columns, _columnSizes, _columnGap, _cellColumn[i], _columnSpan[i]));
         }
 
         float minH = 0;
         float maxH;
         if (rowsFinal)
         {
-            maxH = Span(_rowSizes, _rgap, _cellRow[i], _rowSpan[i]);
+            maxH = Span(_rowSizes, _rowGap, _cellRow[i], _rowSpan[i]);
             if ((node.VerticalSelfAlignment ?? _alignY) == Align.Stretch)
                 minH = maxH;
         }
         else
         {
             _autoHeight[i] = true;
-            maxH = MathF.Min(constraints.MaxHeight, PotentialSpan(_rows, _rowSizes, _rgap, _cellRow[i], _rowSpan[i]));
+            maxH = MathF.Min(constraints.MaxHeight, PotentialSpan(_rows, _rowSizes, _rowGap, _cellRow[i], _rowSpan[i]));
         }
 
         _measures.Measure(child, i, new Constraints(minW, maxW, minH, maxH), isLast: !WillStretchAcross(node, i) && !WillStretchDown(node, i));
@@ -631,7 +624,7 @@ public sealed class GridLayout : Layout
     {
         if (!WillStretchAcross(child.Node, i))
             return;
-        float width = Span(_columnSizes, _cgap, _cellColumn[i], _columnSpan[i]);
+        float width = Span(_columnSizes, _columnGap, _cellColumn[i], _columnSpan[i]);
         if (!_measures.Stretches(i, horizontal: true, width))
             return;
         Constraints before = _measures.ConstraintsOf(i);
@@ -643,7 +636,7 @@ public sealed class GridLayout : Layout
     {
         if (WillStretchDown(child.Node, i))
         {
-            float height = Span(_rowSizes, _rgap, _cellRow[i], _rowSpan[i]);
+            float height = Span(_rowSizes, _rowGap, _cellRow[i], _rowSpan[i]);
             if (_measures.Stretches(i, horizontal: false, height))
             {
                 Constraints before = _measures.ConstraintsOf(i);
@@ -676,7 +669,7 @@ public sealed class GridLayout : Layout
     {
         GridTrack[] tracks = horizontal ? _columns : _rows;
         float[] sizes = horizontal ? _columnSizes : _rowSizes;
-        float gap = horizontal ? _cgap : _rgap;
+        float gap = horizontal ? _columnGap : _rowGap;
         byte auto = horizontal ? SpansAutoColumn : SpansAutoRow;
         byte star = horizontal ? SpansStarColumn : SpansStarRow;
         int[] starts = horizontal ? _cellColumn : _cellRow;
@@ -698,7 +691,7 @@ public sealed class GridLayout : Layout
                 float needed = horizontal ? own.Width : own.Height;
                 if (!horizontal && (state & Grouped) != 0)
                     needed += _groups[starts[i]].TopOf(_lines[i], own.Height); // Its place in the row's group.
-                Spread(tracks, sizes, starts[i], span, needed - Span(sizes, gap, starts[i], span), _grid);
+                Spread(tracks, sizes, starts[i], span, needed - Span(sizes, gap, starts[i], span));
             }
 
             if (span >= trackCount)
@@ -706,11 +699,8 @@ public sealed class GridLayout : Layout
         }
     }
 
-    /// <summary>
-    /// Adds a shortfall to the Auto tracks of a span, evenly, within their maximums, each part rounded up to the device
-    /// pixel grid.
-    /// </summary>
-    private static void Spread(GridTrack[] tracks, float[] sizes, int start, int span, float shortfall, PixelGrid grid)
+    /// <summary>Adds a shortfall to the Auto tracks of a span, evenly, within their maximums.</summary>
+    private static void Spread(GridTrack[] tracks, float[] sizes, int start, int span, float shortfall)
     {
         while (shortfall > 0.001f)
         {
@@ -718,23 +708,27 @@ public sealed class GridLayout : Layout
             for (int t = start; t < start + span; t++)
             {
                 GridTrack track = TrackAt(tracks, t);
-                if (track.Kind == GridTrackKind.Auto && sizes[t] < grid.Round(track.MaxSize))
+                if (track.Kind == GridTrackKind.Auto && sizes[t] < track.MaxSize)
                     growable++;
             }
 
             if (growable == 0)
                 return;
 
-            float share = grid.RoundUp(shortfall / growable);
+            float share = shortfall / growable;
+            float before = shortfall;
             for (int t = start; t < start + span; t++)
             {
                 GridTrack track = TrackAt(tracks, t);
-                if (track.Kind != GridTrackKind.Auto || sizes[t] >= grid.Round(track.MaxSize))
+                if (track.Kind != GridTrackKind.Auto || sizes[t] >= track.MaxSize)
                     continue;
-                float grown = MathF.Min(sizes[t] + share, grid.Round(track.MaxSize));
+                float grown = MathF.Min(sizes[t] + share, track.MaxSize);
                 shortfall -= grown - sizes[t];
                 sizes[t] = grown;
             }
+
+            if (shortfall == before)
+                return; // Less than float error at the tracks' sizes: nothing would ever take it.
         }
     }
 
@@ -754,7 +748,7 @@ public sealed class GridLayout : Layout
             stars++;
         }
 
-        Distribution.Share(_weights.AsSpan(0, stars), _mins.AsSpan(0, stars), _maxs.AsSpan(0, stars), MathF.Max(0, free), _shares, _frozen, _grid);
+        Distribution.Share(_weights.AsSpan(0, stars), _mins.AsSpan(0, stars), _maxs.AsSpan(0, stars), MathF.Max(0, free), _shares, _frozen);
 
         int k = 0;
         for (int t = 0; t < sizes.Length; t++)
@@ -772,7 +766,7 @@ public sealed class GridLayout : Layout
     {
         GridTrack[] tracks = horizontal ? _columns : _rows;
         float[] sizes = horizontal ? _columnSizes : _rowSizes;
-        float gap = horizontal ? _cgap : _rgap;
+        float gap = horizontal ? _columnGap : _rowGap;
         byte star = horizontal ? SpansStarColumn : SpansStarRow;
         int[] starts = horizontal ? _cellColumn : _cellRow;
         int[] spans = horizontal ? _columnSpan : _rowSpan;
@@ -805,7 +799,7 @@ public sealed class GridLayout : Layout
         {
             GridTrack track = TrackAt(tracks, t);
             if (track.Kind == GridTrackKind.Star)
-                sizes[t] = MathF.Min(MathF.Max(_grid.RoundUp(perWeight * track.Value), _grid.Round(track.MinSize)), _grid.Round(track.MaxSize));
+                sizes[t] = MathF.Min(MathF.Max(perWeight * track.Value, track.MinSize), track.MaxSize);
         }
     }
 
@@ -878,7 +872,7 @@ public sealed class GridLayout : Layout
             _groupBottoms = new float[size];
         }
 
-        BaselineGroup empty = new(_grid);
+        BaselineGroup empty = new();
         for (int r = 0; r < rows; r++)
             _groups[r] = empty;
     }

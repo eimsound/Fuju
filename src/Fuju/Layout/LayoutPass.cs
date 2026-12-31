@@ -4,8 +4,7 @@ namespace Fuju;
 
 /// <summary>
 /// One window's layout, as a node that measures itself sees it (<see cref="Node.MeasureContent"/>): it passes the pass to
-/// its children's <see cref="Node.Measure"/> and reads the direction it lays out in and the device pixel grid its results
-/// lie on (<see cref="Grid"/>).
+/// its children's <see cref="Node.Measure"/> and reads the direction it lays out in.
 /// </summary>
 /// <remarks>
 /// Internally it holds the pass number used to catch double measurement, the direction inherited by the node being
@@ -25,13 +24,6 @@ public sealed class LayoutPass
         TextSystem = textSystem;
         _host = host;
     }
-
-    /// <summary>
-    /// The window's device pixel grid, which every size and position this pass produces lies on (see
-    /// <see cref="PixelGrid"/>). Inside a <see cref="ViewboxNode"/> it is the same grid, in the scaled content's own
-    /// coordinates.
-    /// </summary>
-    public PixelGrid Grid => new(_host?.Scale ?? 1);
 
     /// <summary>The current pass number. Every node is measured at most once per number.</summary>
     internal uint Id { get; private set; }

@@ -182,8 +182,7 @@ public sealed partial class ScrollBar : Node, IPointerTracker, ISlottedAnimator
         float length = IsVertical ? own.Height : own.Width;
         float across = IsVertical ? own.Width : own.Height;
         _length = length;
-        PixelGrid grid = pass.Grid;
-        float arrows = grid.Round(Look.ArrowLength + _inset);
+        float arrows = Look.ArrowLength + _inset;
         _trackStart = arrows;
         _trackLength = MathF.Max(0, length - (2 * arrows));
         Size viewport = _owner.ViewportSizeUntracked;
@@ -191,7 +190,7 @@ public sealed partial class ScrollBar : Node, IPointerTracker, ISlottedAnimator
         float seen = IsVertical ? viewport.Height : viewport.Width;
         float total = IsVertical ? content.Height : content.Width;
         float ratio = total > 0 ? MathF.Min(1, seen / total) : 1;
-        _thumbLength = MathF.Min(_trackLength, grid.Round(MathF.Max(_minThumb, _trackLength * ratio))); // The thumb's size, on the grid.
+        _thumbLength = MathF.Min(_trackLength, MathF.Max(_minThumb, _trackLength * ratio));
         Thumb.Measure(pass, Constraints.Tight(IsVertical ? new Size(across, _thumbLength) : new Size(_thumbLength, across)));
         PlaceThumb();
         return own;

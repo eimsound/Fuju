@@ -13,8 +13,8 @@ namespace Fuju.Tests.Typography;
 [TestClass]
 public sealed class SpanBackgroundTests
 {
-    // The font's ascent and descent at the default size, to the 1/256 of a pixel a place is held to.
-    private const float LineBox = 3533 / 256f;
+    // The font's ascent and descent at the default size.
+    private const float LineBox = 14;
 
     private const float Advance = 7;
     private static readonly Color Red = new(1, 0, 0, 1);
@@ -98,8 +98,8 @@ public sealed class SpanBackgroundTests
             .AlignItems(Align.Start), 400, 300);
         Rect line = Boxes(ui, justified, Red).Single();
         Assert.IsGreaterThan(5 * Advance + 4, line.Width, "wider than the span's own characters and padding: the gap between them grew");
-        Assert.AreEqual(justified.Layout!.CaretRect(2, false).X, line.X, 0.5f, "from the span's start (the quad on whole pixels)");
-        Assert.AreEqual(justified.Layout!.CaretRect(7, false).X, line.Right, 0.5f, "to its end");
+        Assert.AreEqual(justified.Layout!.CaretRect(2, false).X, line.X, 1 / 128f, "from the span's start (a place is held to 1/256 of a pixel)");
+        Assert.AreEqual(justified.Layout!.CaretRect(7, false).X, line.Right, 1 / 128f, "to its end");
 
         // A tab takes no padding: the text after it stops where it stops without.
         Assert.AreEqual(plainTab.Layout!.CaretRect(2, false).X, tabbed.Layout!.CaretRect(2, false).X, "the tab ends at the same stop");

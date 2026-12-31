@@ -466,7 +466,7 @@ public sealed class ScrollViewTests
             ui.Window.Move(start.X, start.Y);
             ui.Window.Down(start.X, start.Y);
             Assert.IsTrue(thumb.IsDragging);
-            float travel = 174 - 70; // The track less the thumb, 2/5 of it rounded to the pixel.
+            float travel = 174 - 69.6f; // The track less the thumb, 2/5 of it.
             ui.Window.Move(start.X + 30, start.Y + (travel / 2));
             Assert.AreEqual(150, scroll.ScrollOffset.Y, 0.01f);
             ui.Window.Move(start.X, start.Y + 1000);

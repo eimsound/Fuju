@@ -293,14 +293,13 @@ internal sealed unsafe partial class WaylandWindow : IPlatformPopup
         private void Resolve(in PopupRequest request)
         {
             _margin = Math.Max(0, (int)MathF.Ceiling(request.Margin));
-            // Whole surface units, rounded up so that the content is never given less room than it was measured to need.
-            var units = new PixelGrid(1);
-            _contentWidth = Math.Max(1, (int)units.RoundUp(request.Size.Width));
-            _contentHeight = Math.Max(1, (int)units.RoundUp(request.Size.Height));
+            Rect anywhere = new(-1e6f, -1e6f, 2e6f, 2e6f);
+            // Its size is whole surface units, rounded up so that the content is never given less room than it was measured to need.
+            PopupPlacement unadjusted = PopupPositioner.Place(request with { Adjustments = PopupAdjustments.None }, request.Anchor, anywhere, 1);
+            _contentWidth = Math.Max(1, (int)unadjusted.Bounds.Width);
+            _contentHeight = Math.Max(1, (int)unadjusted.Bounds.Height);
             window._width = _contentWidth + 2 * _margin;
             window._height = _contentHeight + 2 * _margin;
-            Rect anywhere = new(-1e6f, -1e6f, 2e6f, 2e6f);
-            PopupPlacement unadjusted = PopupPositioner.Place(request with { Adjustments = PopupAdjustments.None }, request.Anchor, anywhere, 1);
             if (!_configured || unadjusted.Bounds.Size != _placement.Bounds.Size)
                 _placement = unadjusted;
         }

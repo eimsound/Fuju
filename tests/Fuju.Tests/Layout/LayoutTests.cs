@@ -20,12 +20,11 @@ public sealed class LayoutTests
         RowLayout row = null!;
         using var ui = Harness.Open(() => row = Row(a, grow1, grow3, b).Gap(10), width: 300, height: 100);
 
-        // 300 wide, minus 80 of fixed children and 30 of gaps, leaves 190: a quarter and three quarters, on whole pixels
-        // that still add up to it (the quarter's 47.5 rounds up, and the rest is the remainder).
+        // 300 wide, minus 80 of fixed children and 30 of gaps, leaves 190: a quarter and three quarters.
         Assert.AreEqual(new Size(300, 100), row.Size);
         Assert.AreEqual(50, natural.Size.Width, "The nested row is unbounded, so its growing child keeps its natural width.");
-        Assert.AreEqual(new Rect(60, 0, 48, 0), grow1.Bounds);
-        Assert.AreEqual(new Rect(118, 0, 142, 0), grow3.Bounds);
+        Assert.AreEqual(new Rect(60, 0, 47.5f, 0), grow1.Bounds);
+        Assert.AreEqual(new Rect(117.5f, 0, 142.5f, 0), grow3.Bounds);
         Assert.AreEqual(270, b.Position.X);
     }
 
@@ -136,14 +135,13 @@ public sealed class LayoutTests
             atTop = Box(10, 20).AlignSelf(Align.Start)).AlignItems(Align.Baseline)), width: 300, height: 100);
 
         // The cell's centre goes on the middle of the tallest letters (20 px: 6.2 above the baseline), which puts the
-        // shared baseline 16 + 6.2 down, rounded to the pixel: 22. Every first line sits on it, each baseline a whole
-        // pixel down its text (a 14 px text's ascent of 11.2 is 11, a 20 px one's 16).
+        // shared baseline 16 + 6.2 down. Every first line sits on it: a 14 px text's is 11.2 down it, a 20 px one's 16.
         Assert.AreEqual(0, cell.Position.Y, 1e-4f);
-        Assert.AreEqual(22 - 11, small.Position.Y, 1e-4f);
-        Assert.AreEqual(22 - 16, large.Position.Y, 1e-4f);
-        Assert.AreEqual(22 - 4 - 11, padded.Position.Y, 1e-4f, "a stack forwards its text's line, below its padding");
+        Assert.AreEqual(22.2f - 11.2f, small.Position.Y, 1e-4f);
+        Assert.AreEqual(22.2f - 16, large.Position.Y, 1e-4f);
+        Assert.AreEqual(22.2f - 4 - 11.2f, padded.Position.Y, 1e-4f, "a stack forwards its text's line, below its padding");
         Assert.AreEqual(2, wrapped.LineCount);
-        Assert.AreEqual(22 - 11, wrapped.Position.Y, 1e-4f, "a wrapped text aligns by its first line and grows downwards");
+        Assert.AreEqual(22.2f - 11.2f, wrapped.Position.Y, 1e-4f, "a wrapped text aligns by its first line and grows downwards");
         Assert.AreEqual(0, atTop.Position.Y, "a child aligned otherwise is placed as before");
         Assert.AreEqual(11 + 28, row.Size.Height, 1e-4f, "as tall as the group: down to the wrapped text's last line");
     }
@@ -161,17 +159,17 @@ public sealed class LayoutTests
                 .AlignItems(Align.Baseline)).AlignItems(Align.Start), width: 300, height: 200);
 
         // As tall as the group, the row has it at the top: the icon's centre on the letters' middle (4.34 above the
-        // 11 px baseline) puts the shared baseline at 12.34, rounded to 12, and the group's bottom at 16.
-        Assert.AreEqual(16, fit.Size.Height);
-        Assert.AreEqual(0, fitIcon.Position.Y);
+        // baseline) puts the shared baseline at 12.34 and the group's bottom at 16.
+        Assert.AreEqual(16, fit.Size.Height, 1e-4f);
+        Assert.AreEqual(0, fitIcon.Position.Y, 1e-4f);
         float iconToText = fitText.Position.Y - fitIcon.Position.Y;
 
-        // A fixed height and a taller child both leave free space: half of it, rounded once, above the whole group.
-        Assert.AreEqual(13, fixedIcon.Position.Y, "(41 - 16) / 2 = 12.5 rounds to 13");
-        Assert.AreEqual(12, tallerIcon.Position.Y, "(40 - 16) / 2");
+        // A fixed height and a taller child both leave free space: half of it above the whole group.
+        Assert.AreEqual(12.5f, fixedIcon.Position.Y, 1e-4f, "(41 - 16) / 2");
+        Assert.AreEqual(12, tallerIcon.Position.Y, 1e-4f, "(40 - 16) / 2");
         Assert.AreEqual(0, taller.Position.Y, "a child aligned otherwise is placed as before");
-        Assert.AreEqual(iconToText, fixedText.Position.Y - fixedIcon.Position.Y, "distances inside the group do not change");
-        Assert.AreEqual(iconToText, tallerText.Position.Y - tallerIcon.Position.Y);
+        Assert.AreEqual(iconToText, fixedText.Position.Y - fixedIcon.Position.Y, 1e-4f, "distances inside the group do not change");
+        Assert.AreEqual(iconToText, tallerText.Position.Y - tallerIcon.Position.Y, 1e-4f);
         Assert.AreEqual(tallerText.Position.Y + tallerText.FirstLine.Baseline, tallerRow.FirstLine.Baseline, "the row reports its text where it is placed");
     }
 
@@ -197,9 +195,9 @@ public sealed class LayoutTests
             tall = TextArea("a\nb\nc\nd\ne\nf").Height(50),
             field = TextField("a")), 400, 700);
 
-        // Lines of 14 px text are 14 high with the baseline 11 down.
-        Assert.AreEqual(4 + 11, padded.FirstLine.Baseline);
-        Assert.AreEqual(4 + 28 + 11, padded.LastLine.Baseline);
+        // Lines of 14 px text are 14 high with the baseline 11.2 down.
+        Assert.AreEqual(4 + 11.2f, padded.FirstLine.Baseline, 1e-4f);
+        Assert.AreEqual(4 + 28 + 11.2f, padded.LastLine.Baseline, 1e-4f);
         Assert.AreEqual(lines.LastLine.LetterMiddle, padded.LastLine.LetterMiddle);
         float shared = padded.Position.Y + padded.LastLine.Baseline;
         Assert.AreEqual(shared, total.Position.Y + total.FirstLine.Baseline);
@@ -216,11 +214,11 @@ public sealed class LayoutTests
         // One line more: the row is laid out again, though the text is in a box of its own.
         lines.Content = "a\nb\nc\nd";
         ui.Settle();
-        Assert.AreEqual(4 + 42 + 11, padded.LastLine.Baseline);
+        Assert.AreEqual(4 + 42 + 11.2f, padded.LastLine.Baseline, 1e-4f);
         Assert.AreEqual(padded.Position.Y + padded.LastLine.Baseline, total.Position.Y + total.FirstLine.Baseline);
         lines.MaxLines(2);
         ui.Settle();
-        Assert.AreEqual(4 + 14 + 11, padded.LastLine.Baseline, "the last line shown");
+        Assert.AreEqual(4 + 14 + 11.2f, padded.LastLine.Baseline, 1e-4f, "the last line shown");
     }
 
     [TestMethod]
@@ -254,7 +252,7 @@ public sealed class LayoutTests
         inside.FontSize(28);
         ui.Settle();
         Assert.AreEqual(0, box.Position.Y);
-        Assert.AreEqual(22 - 11, beside.Position.Y, 1e-4f, "the baselines, a whole pixel down each text: 22.4 rounds to 22 and 11.2 to 11");
+        Assert.AreEqual(22.4f - 11.2f, beside.Position.Y, 1e-4f);
 
         inside.FontSize(14);
         ui.Settle();

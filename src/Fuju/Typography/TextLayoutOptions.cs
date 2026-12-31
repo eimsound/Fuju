@@ -83,18 +83,12 @@ public readonly struct TextLayoutOptions : IEquatable<TextLayoutOptions>
     /// <summary>The distance between tab stops, in logical pixels, or NaN (the default) for four times the paragraph's first font size.</summary>
     public float TabWidth { get; init; } = float.NaN;
 
-    /// <summary>
-    /// The device pixels per logical pixel (<see cref="WindowHost.Scale"/>), to whose grid each line's extent
-    /// above and below its baseline is rounded so that baselines land on whole device pixels; zero (the default) for none.
-    /// </summary>
-    public float PixelScale { get; init; }
-
     /// <inheritdoc/>
     public bool Equals(TextLayoutOptions other) =>
         Font == other.Font && Size.Equals(other.Size) && Style == other.Style && FontFeatures.Same(Features, other.Features) &&
         LetterSpacing.Equals(other.LetterSpacing) && SpacingTrim == other.SpacingTrim && TextLanguage.Same(Language, other.Language) && Direction == other.Direction &&
         IsRightToLeft == other.IsRightToLeft && MaxWidth.Equals(other.MaxWidth) && Wrapping == other.Wrapping && MaxLines == other.MaxLines &&
-        Ellipsis == other.Ellipsis && LineHeight.Equals(other.LineHeight) && TabWidth.Equals(other.TabWidth) && PixelScale.Equals(other.PixelScale) &&
+        Ellipsis == other.Ellipsis && LineHeight.Equals(other.LineHeight) && TabWidth.Equals(other.TabWidth) &&
         TopEdge == other.TopEdge && BottomEdge == other.BottomEdge;
 
     /// <inheritdoc/>
@@ -132,7 +126,6 @@ public readonly struct TextLayoutOptions : IEquatable<TextLayoutOptions>
             TopEdge = TopEdge,
             BottomEdge = BottomEdge,
             TabWidth = TabWidth,
-            Scale = PixelScale,
             Justifier = justifier,
         },
     };

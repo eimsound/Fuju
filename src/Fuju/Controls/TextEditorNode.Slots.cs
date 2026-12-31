@@ -61,14 +61,14 @@ public sealed partial class TextEditorNode
         if (content.Size.Width <= 0)
             return 0;
         height = Math.Max(height, content.Size.Height);
-        return content.Size.Width + pass.Grid.Round(SlotGap);
+        return content.Size.Width + SlotGap;
     }
 
     /// <summary>
     /// Places a slot's content: its text on the baseline of the field's, and content without text on the middle of the
     /// field's letters.
     /// </summary>
-    private void PlaceSlot(LayoutPass pass, Node? content, float x)
+    private void PlaceSlot(Node? content, float x)
     {
         if (content is null)
             return;
@@ -76,7 +76,7 @@ public sealed partial class TextEditorNode
         float y = own.IsNone
             ? TextTop(ResolvedPadding)
             : line.IsNone ? own.Middle - (content.Size.Height / 2) : own.Baseline - line.Baseline;
-        content.SetPosition(new Point(x, pass.Grid.Round(y)));
+        content.SetPosition(new Point(x, y));
     }
 
     /// <summary>

@@ -287,9 +287,9 @@ public sealed partial class TextLayout
         {
             _textSystem = textSystem;
 
-            // The estimate is a line's height, which the scale rounds and a fixed line height sets: either change makes
-            // every estimate wrong, so the paragraphs are taken afresh.
-            if (_synced && (parameters.Lines.Scale != _params.Lines.Scale || !parameters.Lines.LineHeight.Equals(_params.Lines.LineHeight)))
+            // The estimate is a line's height, which a fixed line height sets: its change makes every estimate wrong, so the
+            // paragraphs are taken afresh.
+            if (_synced && !parameters.Lines.LineHeight.Equals(_params.Lines.LineHeight))
                 _synced = false;
             _params = parameters;
             TextSource source = owner._source;
@@ -336,8 +336,6 @@ public sealed partial class TextLayout
             _lineHeight = float.IsFinite(_params.Lines.LineHeight) && _params.Lines.LineHeight > 0
                 ? _params.Lines.LineHeight
                 : first.LineCount > 0 ? first.LineAt(0).Height : _params.DefaultSize * 1.33f;
-            if (_params.Lines.Scale > 0)
-                _lineHeight = new PixelGrid(_params.Lines.Scale).Round(_lineHeight); // As each line's height is rounded.
             Span<double> heights = _heights.BeginRebuild(count);
             heights[0] = first.Height;
             for (int i = 1; i < count; i++)

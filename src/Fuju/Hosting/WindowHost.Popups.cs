@@ -270,8 +270,7 @@ public sealed partial class WindowHost
 
             host._window = window;
             host._size = window.Size;
-            if (window.Scale != host._scale)
-                host.OnScaleChanged(window.Scale);
+            host._scale = window.Scale;
             if (window.PaintSink is { } sink)
                 host.AttachSink(sink);
             else

@@ -43,8 +43,7 @@ public abstract class Layout : Node
         try
         {
             bool rtl = pass.RightToLeft;
-            // Rounded up to the grid here, not only by Measure, so that mirroring measures from the edge the node will have.
-            Size content = pass.Grid.RoundUp(Arrange(new LayoutChildren(pass, start, count, new Point(padding.Left, padding.Top), rtl), constraints));
+            Size content = Arrange(new LayoutChildren(pass, start, count, new Point(padding.Left, padding.Top), rtl), constraints);
             if (rtl)
                 pass.Mirror(start, count, padding.Left, constraints.Constrain(content).Width);
             return content;
@@ -82,13 +81,6 @@ public readonly ref struct LayoutChildren
     /// <see cref="LayoutDirection.RightToLeft"/> after <c>Arrange</c> returns.
     /// </summary>
     public LayoutDirection Direction { get; }
-
-    /// <summary>
-    /// The window's device pixel grid, which the children's sizes and positions lie on: <see cref="LayoutChild.Measure"/>
-    /// and <see cref="LayoutChild.Place(float, float)"/> round to it. Use it to divide space between children
-    /// (<see cref="PixelGrid.Share"/>) so that the parts still add up to the whole.
-    /// </summary>
-    public PixelGrid Grid => _pass.Grid;
 
     /// <summary>
     /// Lets the container measure its children once more in this pass, for one that sizes itself to what a child
@@ -141,8 +133,7 @@ public readonly ref struct LayoutChild
     public TextLine LastLine => Node.LastLine;
 
     /// <summary>
-    /// Measures the child under constraints, laying out its subtree, and returns its size, which is on the device pixel
-    /// grid (<see cref="LayoutChildren.Grid"/>); the constraints are rounded to it first.
+    /// Measures the child under constraints, laying out its subtree, and returns its size.
     /// </summary>
     public Size Measure(Constraints constraints) => Node.Measure(_pass, constraints);
 
@@ -172,8 +163,7 @@ public readonly ref struct LayoutChild
 
     /// <summary>
     /// Places the child's start-top corner relative to the content's start-top corner: <paramref name="x"/>
-    /// is the distance from the start edge (see <see cref="Layout"/> on direction). The position is rounded to the
-    /// nearest device pixel (<see cref="LayoutChildren.Grid"/>).
+    /// is the distance from the start edge (see <see cref="Layout"/> on direction).
     /// </summary>
     public void Place(float x, float y) => Node.SetPosition(new Point(_origin.X + x, _origin.Y + y));
 

@@ -160,9 +160,7 @@ public sealed class ViewboxNode : Node
             _activeChild = child;
             Size natural = child.Measure(pass, Constraints.Unbounded);
             float newScale = ComputeScale(natural, constraints);
-            // The scaled box rounded up to the device pixel grid, as a content size is: the child inside is laid out on
-            // the grid in its own coordinates, and its scale is a transform applied when it is painted.
-            Size scaled = pass.Grid.RoundUp(new Size(natural.Width * newScale, natural.Height * newScale));
+            Size scaled = new(natural.Width * newScale, natural.Height * newScale);
             Size content = constraints.Constrain(scaled);
 
             float x = AlignOffset(_alignX, content.Width, scaled.Width, pass.RightToLeft);

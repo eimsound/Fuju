@@ -441,8 +441,8 @@ public static partial class Modifiers
     /// <remarks>
     /// Only the box changes: the lines, the space between them, the selection's highlight and the glyphs stay as they
     /// were, and what is drawn above or below the box is not cut off. The letters measured are those of the text's own
-    /// font at its size, not of spans in other fonts; the edges are on the device pixel grid. A text box and text a
-    /// canvas draws keep whole lines.
+    /// font at its size, not of spans in other fonts. A text box and text a canvas draws keep whole
+    /// lines.
     /// </remarks>
     [Modifier]
     public static T TextEdges<T>(this T node, TextTopEdge top, TextBottomEdge bottom)

@@ -164,7 +164,6 @@ public sealed partial class NoteEditor : Node, ITextInputTarget
             IsRightToLeft = pass.IsRightToLeft,
             MaxWidth = constraints.MaxWidth,
             Wrapping = TextWrapping.Wrap,
-            PixelScale = pass.Grid.Scale,
         });
         Size size = constraints.Constrain(new Size(_layout.Width, _layout.Height));
         _layout.AlignWidth = size.Width;

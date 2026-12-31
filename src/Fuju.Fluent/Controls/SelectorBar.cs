@@ -145,7 +145,7 @@ public static class SelectorBarStyles
 public sealed partial class SelectorBarNode : Layout
 {
     // Ours: around the items inside the scrolling container, so that it does not cut the focus visual off (3 px outside
-    // an item), and a whole number of device pixels at every quarter scale.
+    // an item).
     private const float Room = 4;
 
     private readonly ChoiceSource _source;

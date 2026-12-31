@@ -112,8 +112,7 @@ public abstract class LinearLayout : Layout
         bool canGrow = float.IsFinite(maxMain);
 
         int count = children.Count;
-        PixelGrid grid = children.Grid;
-        float gap = grid.Round(_gap);
+        float gap = _gap;
         float used = count > 1 ? gap * (count - 1) : 0;
         int growing = 0;
         float cross = 0;
@@ -148,7 +147,7 @@ public abstract class LinearLayout : Layout
             }
 
             float free = MathF.Max(0, maxMain - used);
-            Distribution.Share(_weights.AsSpan(0, growing), _mins.AsSpan(0, growing), _maxs.AsSpan(0, growing), free, _shares, _frozen, grid);
+            Distribution.Share(_weights.AsSpan(0, growing), _mins.AsSpan(0, growing), _maxs.AsSpan(0, growing), free, _shares, _frozen);
 
             k = 0;
             for (int i = 0; i < count; i++)
@@ -165,7 +164,7 @@ public abstract class LinearLayout : Layout
         }
 
         // Across a row, the children aligned by baseline form one group, as tall as they need.
-        BaselineGroup group = new(grid);
+        BaselineGroup group = new();
         if (row)
         {
             for (int i = 0; i < count; i++)

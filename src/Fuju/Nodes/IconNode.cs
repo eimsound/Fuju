@@ -9,8 +9,7 @@ namespace Fuju;
 /// <para>
 /// The node is <see cref="DefaultSize"/> logical pixels square unless sized with the layout modifiers
 /// (<c>.Width</c>, <c>.Height</c>, <c>.Size</c>). The path's <see cref="VectorPath.ViewBox"/> is scaled uniformly to fit
-/// the node inside its padding and centred there, and its origin is put on a whole device pixel, so that an icon
-/// drawn on a pixel grid (as <see cref="Glyphs"/> are) stays sharp. In a right-to-left layout a path whose
+/// the node inside its padding and centred there. In a right-to-left layout a path whose
 /// <see cref="VectorPath.MirroredWhenRightToLeft"/> is set is mirrored about the middle of its view box.
 /// </para>
 /// <para>

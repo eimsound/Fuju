@@ -770,7 +770,7 @@ public abstract partial class ListNode : Scroller
             (float.IsNaN(_fixed) && !(forward ? _extents.AreMeasured(_anchor, Count) : _extents.AreMeasured(0, _anchor))))
             return false;
         float left = forward
-            ? EstimatedStart(Count) - Gap + _tail - _viewport - _pendingDelta
+            ? EstimatedStart(Count) - _gap + _tail - _viewport - _pendingDelta
             : _lead - EstimatedStart(0) + _pendingDelta;
         return MathF.Abs(left) <= EdgeTolerance;
     }
@@ -916,7 +916,7 @@ public abstract partial class ListNode : Scroller
             }
             else
             {
-                float toEnd = _atEnd ? 0 : EstimatedStart(Count) - Gap + _tail - _viewport;
+                float toEnd = _atEnd ? 0 : EstimatedStart(Count) - _gap + _tail - _viewport;
                 used = MathF.Min(delta, MathF.Max(0, toEnd - _pendingDelta));
             }
         }
@@ -1158,7 +1158,7 @@ public abstract partial class ListNode : Scroller
                 // Move the anchor over items whose extent is known, without creating them.
                 while (o > 0 && a < count - 1)
                 {
-                    float extent = ExtentOf(a, estimate) + Gap;
+                    float extent = ExtentOf(a, estimate) + _gap;
                     if (o < extent)
                         break;
                     o -= extent;
@@ -1169,7 +1169,7 @@ public abstract partial class ListNode : Scroller
                 while (o < 0 && a > 0 && -o >= viewport + _overscan)
                 {
                     a--;
-                    o += ExtentOf(a, estimate) + Gap;
+                    o += ExtentOf(a, estimate) + _gap;
                 }
 
                 if (a == 0 && o < -_lead)
@@ -1228,7 +1228,7 @@ public abstract partial class ListNode : Scroller
                 first--;
                 Item item = Materialize(first, stamp, ref created);
                 float extent = MeasureItem(pass, item, crossMax);
-                start -= Gap + extent;
+                start -= _gap + extent;
                 item.Start = start;
             }
 
@@ -1348,7 +1348,7 @@ public abstract partial class ListNode : Scroller
         _rtl = rtl;
         PlaceItems(rtl, crossSize, padding);
         PlaceEdge(_header, headerStart, rtl, crossSize, padding);
-        PlaceEdge(_footer, count > 0 ? (last == count - 1 ? end : EstimatedStart(count) - Gap) : _lead, rtl, crossSize, padding);
+        PlaceEdge(_footer, count > 0 ? (last == count - 1 ? end : EstimatedStart(count) - _gap) : _lead, rtl, crossSize, padding);
         if (_overlay is not null)
         {
             _overlay.Measure(pass, Constraints.Tight(_vertical ? new Size(crossSize, viewport) : new Size(viewport, crossSize)));
@@ -1376,7 +1376,7 @@ public abstract partial class ListNode : Scroller
             else
             {
                 // More is known to follow, so the content reaches past the viewport whatever the estimates say.
-                total = MathF.Max((float)(PrefixOf(count, estimate) - Gap + _lead + _tail), offset + viewport + 1);
+                total = MathF.Max((float)(PrefixOf(count, estimate) - _gap + _lead + _tail), offset + viewport + 1);
             }
         }
         else
@@ -1664,12 +1664,12 @@ public abstract partial class ListNode : Scroller
     private void FillForward(LayoutPass pass, ref int last, ref float end, float viewport, float crossMax, uint stamp, ref int created)
     {
         int count = Count;
-        while (last < count - 1 && end + Gap < viewport + _overscan)
+        while (last < count - 1 && end + _gap < viewport + _overscan)
         {
             last++;
             Item item = Materialize(last, stamp, ref created);
             float extent = MeasureItem(pass, item, crossMax);
-            item.Start = end + Gap;
+            item.Start = end + _gap;
             end = item.Start + extent;
         }
     }
@@ -1687,26 +1687,20 @@ public abstract partial class ListNode : Scroller
         return (float)(PrefixOf(index, estimate) - PrefixOf(_anchor, estimate) - _anchorOffset);
     }
 
-    // The gap and the fixed extent on the window's device pixel grid, as every item's measured extent is, so that items
-    // that touch in layout touch on screen.
-    private float Gap => LayoutGrid.Round(_gap);
-
-    private float Fixed => LayoutGrid.Round(_fixed);
-
-    private double Estimate => !float.IsNaN(_fixed) ? Fixed : _extents.MeasuredCount > 0 ? _extents.MeasuredTotal / _extents.MeasuredCount : _estimate;
+    private double Estimate => !float.IsNaN(_fixed) ? _fixed : _extents.MeasuredCount > 0 ? _extents.MeasuredTotal / _extents.MeasuredCount : _estimate;
 
     // The extents, through the index or, on the fixed path, by arithmetic.
 
-    private float ExtentOf(int index, double estimate) => !float.IsNaN(_fixed) ? Fixed : _extents.ExtentOrEstimate(index, (float)estimate);
+    private float ExtentOf(int index, double estimate) => !float.IsNaN(_fixed) ? _fixed : _extents.ExtentOrEstimate(index, (float)estimate);
 
     private double PrefixOf(int index, double estimate) =>
-        !float.IsNaN(_fixed) ? index * ((double)Fixed + Gap) : _extents.Prefix(index, estimate, Gap);
+        !float.IsNaN(_fixed) ? index * ((double)_fixed + _gap) : _extents.Prefix(index, estimate, _gap);
 
     private int FindOffset(double offset, double estimate)
     {
         if (float.IsNaN(_fixed))
-            return _extents.Find(offset, estimate, Gap);
-        double step = (double)Fixed + Gap;
+            return _extents.Find(offset, estimate, _gap);
+        double step = (double)_fixed + _gap;
         return step <= 0 ? 0 : (int)Math.Clamp(Math.Floor(offset / step), 0, Math.Max(0, _count - 1));
     }
 
@@ -1727,8 +1721,8 @@ public abstract partial class ListNode : Scroller
         {
             Align alignment = (_vertical ? node.HorizontalSelfAlignment : node.VerticalSelfAlignment) ?? _alignItems;
             float crossMin = alignment == Align.Stretch && float.IsFinite(crossMax) ? crossMax : 0;
-            float mainMin = fixedExtent ? Fixed : 0;
-            float mainMax = fixedExtent ? Fixed : float.PositiveInfinity;
+            float mainMin = fixedExtent ? _fixed : 0;
+            float mainMax = fixedExtent ? _fixed : float.PositiveInfinity;
             Size size = node.Measure(pass, _vertical
                 ? new Constraints(crossMin, crossMax, mainMin, mainMax)
                 : new Constraints(mainMin, mainMax, crossMin, crossMax));

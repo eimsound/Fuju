@@ -165,8 +165,7 @@ public abstract class OverflowRowNode : Node
     /// <inheritdoc/>
     protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)
     {
-        PixelGrid grid = pass.Grid;
-        float gap = grid.Round(_gap);
+        float gap = _gap;
         float available = constraints.MaxWidth;
         var natural = new Constraints(0, float.PositiveInfinity, 0, constraints.MaxHeight);
 
@@ -195,18 +194,18 @@ public abstract class OverflowRowNode : Node
         float buttonWidth = OverflowButton.Measure(pass, natural).Width;
         bool button = _alwaysShowsButton;
         float shown = ShownWidth(gap, cut: false);
-        if (_canOverflow && grid.Round(WithButton(shown)) > available)
+        if (_canOverflow && Fit.Exceeds(WithButton(shown), available))
         {
             shown = ShownWidth(gap, cut: true); // A separator at the end is not worth an item.
             int keep = _keepsLastItem ? 1 : 0;
-            while (grid.Round(WithButton(shown)) > available && left > keep)
+            while (Fit.Exceeds(WithButton(shown), available) && left > keep)
             {
                 left -= Leave(left - keep);
                 button = true;
                 shown = ShownWidth(gap, cut: true);
             }
 
-            float over = grid.Round(WithButton(shown)) - available;
+            float over = Fit.Exceeds(WithButton(shown), available) ? WithButton(shown) - available : 0;
             if (over > 0 && _keepsLastItem && Remaining() is { } last)
                 over -= Narrow(pass, last, over, constraints.MaxHeight);
             if (over > 0 && _leading is { IsPresent: true })
@@ -220,7 +219,7 @@ public abstract class OverflowRowNode : Node
         ReportOverflowed();
 
         // Across the row: the children aligned by baseline form one group, as in a line of a wrap.
-        var group = new BaselineGroup(grid);
+        var group = new BaselineGroup();
         float height = button ? OverflowButton.Size.Height : 0;
         if (button && LinearLayout.IsBaseline(AlignmentOf(OverflowButton)))
             group.Add(LinearLayout.LineOf(OverflowButton, AlignmentOf(OverflowButton)), height);

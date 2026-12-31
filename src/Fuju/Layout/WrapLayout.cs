@@ -163,9 +163,8 @@ public sealed class WrapLayout : Layout
             : new Constraints(0, maxCross, 0, maxMain);
 
         int count = children.Count;
-        PixelGrid grid = children.Grid;
-        float gap = grid.Round(_gap);
-        float lineGap = grid.Round(_lineGap);
+        float gap = _gap;
+        float lineGap = _lineGap;
         EnsureLines(count + 1);
         _measures.Begin(children);
         bool grows = false;
@@ -178,7 +177,7 @@ public sealed class WrapLayout : Layout
             grows |= children[i].Grow > 0;
             float main = row ? size.Width : size.Height;
             float cross = row ? size.Height : size.Width;
-            bool startsLine = lines == 0 || (length > 0 && grid.Round(length + gap + main) > maxMain); // Rounded: a sum of grid values compares exactly.
+            bool startsLine = lines == 0 || (length > 0 && Fit.Exceeds(length + gap + main, maxMain));
             if (startsLine)
             {
                 if (lines > 0)
@@ -220,7 +219,7 @@ public sealed class WrapLayout : Layout
         {
             for (int l = 0; l < lines; l++)
             {
-                BaselineGroup group = new(grid);
+                BaselineGroup group = new();
                 for (int i = _lineStart[l]; i < _lineStart[l + 1]; i++)
                 {
                     LayoutChild child = children[i];
@@ -340,7 +339,7 @@ public sealed class WrapLayout : Layout
         if (growing == 0)
             return false;
         float free = MathF.Max(0, maxMain - _lineLength[line]);
-        Distribution.Share(_weights.AsSpan(0, growing), _mins.AsSpan(0, growing), _maxs.AsSpan(0, growing), free, _shares, _frozen, children.Grid);
+        Distribution.Share(_weights.AsSpan(0, growing), _mins.AsSpan(0, growing), _maxs.AsSpan(0, growing), free, _shares, _frozen);
 
         float length = gap * (end - first - 1);
         float thickness = 0;

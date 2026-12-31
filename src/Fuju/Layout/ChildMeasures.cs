@@ -59,7 +59,6 @@ internal sealed class ChildMeasures
     private SizeUnder[] _previousSizes = [];
     private int _count;
     private LayoutDirection _direction;
-    private float _scale;
     private LayoutPass _pass = null!;
 
     /// <summary>Starts a layout, keeping the sizes of the children that have not changed since the last one.</summary>
@@ -67,9 +66,8 @@ internal sealed class ChildMeasures
     {
         _pass = children.Pass;
         int count = children.Count;
-        bool comparable = _direction == children.Direction && _scale == children.Grid.Scale;
+        bool comparable = _direction == children.Direction;
         _direction = children.Direction;
-        _scale = children.Grid.Scale;
 
         bool same = count == _count;
         for (int i = 0; same && i < count; i++)

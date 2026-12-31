@@ -507,9 +507,10 @@ public sealed partial class SettingsExpanderNode : Layout
 /// <summary>The settings expander's items under its header: one below another at the full width, with a 1 px line between two that show.</summary>
 internal sealed class SettingsExpanderItems : Layout
 {
+    private const float LineThickness = 1;
+
     private float[] _lines = []; // The top of each line, from the last layout.
     private int _lineCount;
-    private float _thickness;
 
     private SettingsExpanderItems()
     {
@@ -547,10 +548,8 @@ internal sealed class SettingsExpanderItems : Layout
         int lines = Math.Max(0, count - 1);
         if (_lines.Length < lines)
             Array.Resize(ref _lines, Math.Max(lines, _lines.Length * 2));
-        float thickness = children.Grid.Round(1);
-        bool moved = lines != _lineCount || thickness != _thickness;
+        bool moved = lines != _lineCount;
         _lineCount = lines;
-        _thickness = thickness;
 
         var row = new Constraints(constraints.HasBoundedWidth ? constraints.MaxWidth : 0, constraints.MaxWidth, 0, float.PositiveInfinity);
         float width = 0, y = 0;
@@ -560,7 +559,7 @@ internal sealed class SettingsExpanderItems : Layout
             {
                 moved |= _lines[i - 1] != y;
                 _lines[i - 1] = y;
-                y += thickness;
+                y += LineThickness;
             }
 
             Size size = children[i].Measure(row);
@@ -579,7 +578,7 @@ internal sealed class SettingsExpanderItems : Layout
     {
         Color color = context.Theme.Get(SettingsCardStyles.ItemDivider);
         foreach (float y in Lines)
-            context.FillRect(new Rect(0, y, Bounds.Size.Width, _thickness), color);
+            context.FillRect(new Rect(0, y, Bounds.Size.Width, LineThickness), color);
     }
 }
 
