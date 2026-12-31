@@ -75,6 +75,10 @@ internal static class ClipboardFormats
     public static async Task<byte[]?> ReadImage(Task<ClipboardData?> read, CancellationToken cancellationToken) =>
         await read.ConfigureAwait(true) is { } data ? ImageToPng(data.Bytes, data.Type, cancellationToken) : null;
 
+    /// <summary>The bytes read for a type, with the type; null when the read gave none.</summary>
+    public static async Task<ClipboardData?> OfType(string type, Task<byte[]?> bytes) =>
+        await bytes.ConfigureAwait(true) is { } data ? new ClipboardData(type, data) : null;
+
     /// <summary>Reads the first offered image type (Wayland): null when none is offered or its read gave nothing.</summary>
     public static async Task<byte[]?> ReadImage(Task<byte[]?> bytes, string mimeType, CancellationToken cancellationToken)
     {

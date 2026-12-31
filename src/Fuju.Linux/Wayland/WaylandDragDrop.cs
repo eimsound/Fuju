@@ -1,6 +1,7 @@
 using System.Text;
 using Fuju.Linux.Interop;
 using Fuju.Linux.Platform;
+using Fuju.Linux.Portal;
 using Fuju.Linux.Wayland.Interop;
 using Fuju.Linux.Wayland.Protocols;
 using Fuju.Platform;
@@ -119,6 +120,9 @@ internal sealed unsafe class WaylandDragDrop : WaylandDragHook
         clipboard.DragHook = dragDrop;
         return dragDrop;
     }
+
+    /// <summary>The platform.</summary>
+    internal LinuxPlatform Platform => Owner;
 
     /// <summary>The drag this process is running, for tests.</summary>
     internal IPlatformDragSource? Outgoing => _outgoing;
@@ -424,7 +428,7 @@ internal sealed unsafe class WaylandDragDrop : WaylandDragHook
         _outgoingAction = 0;
         _source = WlDataDeviceManager.CreateDataSource(_display.DataDeviceManager);
         Listen(_source);
-        _outgoingTypes = DragFormats.TypesOf(source);
+        _outgoingTypes = DragFormats.TypesOf(source, Array.IndexOf(source.Formats, DataFormat.Files) >= 0 && FileTransfer.IsAvailable(Owner));
         foreach ((string type, _) in _outgoingTypes)
         {
             byte[] mime = Utf8Z(type);
@@ -532,6 +536,18 @@ internal sealed unsafe class WaylandDragDrop : WaylandDragHook
                 {
                     if (offered != type || type == DragFormats.LocalToken || _outgoing is not { } source)
                         continue;
+                    if (type == FileTransfer.Type && source.Provide(format) is string[] paths)
+                    {
+                        // The descriptor stays open until the portal has given the key.
+                        FileTransfer.Start(Owner, paths, key =>
+                        {
+                            if (key is null)
+                                Libc.close(fd);
+                            else
+                                _ = new DragPipeWriter(Owner, fd, key);
+                        });
+                        return;
+                    }
                     bytes = DragFormats.Encode(format, type, source.Provide(format));
                     break;
                 }
@@ -634,6 +650,8 @@ internal sealed class WaylandDragData(WaylandDragDrop owner, nint offer, string[
 
     /// <summary>Whether the drop was taken with an action, so that the transfer ends with <c>finish</c>.</summary>
     public bool Taken { get; set; }
+
+    protected override LinuxPlatform Platform => owner.Platform;
 
     protected override Task<byte[]?> ReadBytesAsync(string type, CancellationToken cancellationToken) =>
         owner.Receive(Offer, type, cancellationToken);

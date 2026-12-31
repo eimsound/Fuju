@@ -352,6 +352,11 @@ as in WinUI's lists; a finger held still half a second longer asks for the conte
 `GetFilesAsync()` in the drop handler and `FileItem.OpenReadAsync()`, as for files chosen in the browser's
 picker. A browser does not disclose their paths. `DragSource` does nothing there.
 
+On Linux, files dragged or copied between applications also go through the desktop's document portal, so that an
+application in a sandbox (Flatpak) and one outside can give each other files that the sandbox cannot see. A file taken
+that way has a path the application can open, which in a sandbox is not the file's own. This needs nothing from the
+application and no permission in its Flatpak manifest; without the portal the files travel by their paths alone.
+
 ### Dropping onto the application
 
 `.DropTarget(effects, formats...)` makes a node a drop target for drags that offer one of the formats (any format
@@ -768,7 +773,7 @@ public sealed partial class FileShelf : Component
 |---|---|---|---|
 | Windows | `CF_HDROP`, or files a program offers as contents (a mail's attachments), written to a temporary folder | `CF_HDROP` | `Preferred DropEffect` |
 | macOS | Each item's `public.file-url` | A file URL per item | None |
-| Linux | `text/uri-list`, or `x-special/gnome-copied-files` | Both of them | `x-special/gnome-copied-files`, and `application/x-kde-cutselection` for KDE |
+| Linux | The document portal's files, `text/uri-list`, or `x-special/gnome-copied-files` | All of them | `x-special/gnome-copied-files`, and `application/x-kde-cutselection` for KDE |
 | iOS | A read-only copy of each file, or the original where it is offered in place | An item per file; one outside the application's container is copied first | None |
 | Android | The clip's `content://` items | A clip of `content://` items; a file with a path of its own is copied to the cache first. Files only, no folders | None |
 | Browser | The files of the paste event | Not possible: `SetFilesAsync` returns `false` | None |

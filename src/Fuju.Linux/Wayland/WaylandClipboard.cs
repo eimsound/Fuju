@@ -105,7 +105,7 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
     public bool? HasImage => _source != 0 ? _sourceImage is not null : Offered(ClipboardFormats.ImageTypes) is not null;
 
     /// <inheritdoc/>
-    public bool? HasFiles => _source != 0 ? _sourceFiles is not null : Offered(ClipboardFiles.ReadTypes) is not null;
+    public bool? HasFiles => _source != 0 ? _sourceFiles is not null : Offered(ClipboardFiles.OfferedTypes) is not null;
 
     /// <inheritdoc />
     public ValueTask<string?> GetTextAsync(CancellationToken cancellationToken = default)
@@ -143,10 +143,16 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
             return ValueTask.FromCanceled<StorageItem[]?>(cancellationToken);
         if (_source != 0)
             return ValueTask.FromResult(_sourceFiles?.Items);
-        return Offered(ClipboardFiles.ReadTypes) is { } type
-            ? new ValueTask<StorageItem[]?>(ClipboardFiles.ReadAsync(ReceiveBytes(type.Offered, cancellationToken)))
+        return HasFiles == true
+            ? new ValueTask<StorageItem[]?>(ClipboardFiles.ReadAsync(_display.Platform, types => ReadOffered(types, cancellationToken), cancellationToken))
             : ValueTask.FromResult<StorageItem[]?>(null);
     }
+
+    /// <summary>Reads the first of the types the selection offers; null when it offers none.</summary>
+    private Task<ClipboardData?> ReadOffered(string[] types, CancellationToken cancellationToken) =>
+        Offered(types) is { } type
+            ? ClipboardFormats.OfType(type.Mime, ReceiveBytes(type.Offered, cancellationToken))
+            : System.Threading.Tasks.Task.FromResult<ClipboardData?>(null);
 
     /// <inheritdoc />
     public ValueTask<bool> HasCutFilesAsync(CancellationToken cancellationToken = default)
@@ -164,7 +170,8 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
     /// <inheritdoc />
     public ValueTask<bool> SetFilesAsync(IReadOnlyList<StorageItem> files, bool cut = false)
     {
-        if (ClipboardFiles.From(files, cut) is not { } copied || !CreateSource())
+        _display.Platform.RequireUiThread();
+        if (ClipboardFiles.From(files, cut, _display.Platform) is not { } copied || !CreateSource())
             return ValueTask.FromResult(false);
         byte[][] types = Array.ConvertAll(copied.Types, type => Encoding.UTF8.GetBytes(type + "\0"));
         foreach (byte[] mime in types)
@@ -497,6 +504,21 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
             if (opcode == WlDataSource.Events.Send)
             {
                 int fd = args[1].H;
+                if (_sourceFiles is { StartTransfer: { } start } && new ReadOnlySpan<byte>(args[0].S, (int)Libc.strlen(args[0].S) + 1).SequenceEqual(_sourceTypes![0]))
+                {
+                    // The descriptor stays open until the portal has given the key.
+                    start(key =>
+                    {
+                        if (key is null)
+                        {
+                            Libc.close(fd);
+                            return;
+                        }
+                        Libc.SetNonBlocking(fd);
+                        _ = new PipeWriter(_display.Platform, fd, key);
+                    });
+                    return;
+                }
                 byte[]? data = SourceDataFor(args[0].S);
                 if (data is null)
                 {

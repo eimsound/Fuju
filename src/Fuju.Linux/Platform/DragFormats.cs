@@ -1,4 +1,5 @@
 using System.Text;
+using Fuju.Linux.Portal;
 using Fuju.Platform;
 
 namespace Fuju.Linux.Platform;
@@ -17,7 +18,9 @@ namespace Fuju.Linux.Platform;
 /// line, what browsers drag) or <c>_NETSCAPE_URL</c>, read from <c>text/uri-list</c>'s first entry when neither is
 /// there; a drag this process starts writes a URL as <c>text/x-moz-url</c>, and as <c>text/uri-list</c> when it carries
 /// no files. Because <c>text/uri-list</c> carries both, a drag offering it shows <see cref="DataFormat.Files"/>
-/// whether or not its URIs are files, and a read of files from a list of web links gives none.
+/// whether or not its URIs are files, and a read of files from a list of web links gives none. Files also travel as a
+/// key of the document portal (<see cref="FileTransfer"/>), offered before the URIs and read in their place, since a
+/// path may be out of a sandbox's reach.
 /// </para>
 /// <para>
 /// <b>Custom formats</b> are <c>application/x-&lt;name&gt;</c> for a reverse-DNS name (<c>com.example.card</c> is
@@ -70,7 +73,7 @@ internal static class DragFormats
                 text = true;
             else if (type is MozUrl or NetscapeUrl)
                 url = true;
-            else if (type == UriList || (directSave && type == DirectSave))
+            else if (type == UriList || FileTransfer.IsType(type) || (directSave && type == DirectSave))
                 files = true;
             else if (!IsProtocolType(type))
                 custom++;
@@ -85,7 +88,7 @@ internal static class DragFormats
             formats.Add(DataFormat.Files);
         foreach (string type in types)
         {
-            if (IsText(type) || type is MozUrl or NetscapeUrl or UriList || (directSave && type == DirectSave) || IsProtocolType(type))
+            if (IsText(type) || type is MozUrl or NetscapeUrl or UriList || FileTransfer.IsType(type) || (directSave && type == DirectSave) || IsProtocolType(type))
                 continue;
             DataFormat format = DataFormat.Custom(CustomName(type));
             if (!formats.Contains(format))
@@ -199,7 +202,9 @@ internal static class DragFormats
     /// The types a drag of this process offers, each with the format it carries: <see cref="LocalToken"/> first, then
     /// per format of the source, in its order; a custom format only if it can leave the process.
     /// </summary>
-    public static (string Type, DataFormat Format)[] TypesOf(IPlatformDragSource source)
+    /// <param name="source">The source.</param>
+    /// <param name="fileTransfer">Whether its files are offered through the document portal too (<see cref="FileTransfer"/>).</param>
+    public static (string Type, DataFormat Format)[] TypesOf(IPlatformDragSource source, bool fileTransfer = false)
     {
         DataFormat[] formats = source.Formats;
         bool hasFiles = Array.IndexOf(formats, DataFormat.Files) >= 0;
@@ -219,6 +224,8 @@ internal static class DragFormats
                         types.Add((UriList, format));
                     break;
                 case DataFormatKind.Files:
+                    if (fileTransfer)
+                        types.Add((FileTransfer.Type, format));
                     types.Add((UriList, format));
                     break;
                 default:

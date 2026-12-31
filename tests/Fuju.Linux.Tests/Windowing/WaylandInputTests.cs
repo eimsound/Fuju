@@ -319,6 +319,36 @@ public sealed class WaylandInputTests
     }
 
     [TestMethod]
+    public void FilesOnTheClipboardGoThroughTheDocumentPortalForASandbox()
+    {
+        using PrivateBus bus = new();
+        using DocumentsStandIn documents = new(bus.Address);
+        documents.Files["theirs"] = ["/run/user/1000/doc/1/a b.txt"];
+        using Session s = new();
+        s.Platform.PortalBusAddress = bus.Address;
+        using IDisposable context = PlatformContext.Install(s.Platform);
+        IClipboard clipboard = s.Platform.Clipboard ?? throw new AssertFailedException("no clipboard");
+        s.Input.Tap(KeyA);
+        s.Pump(() => s.Events.Keys.Count >= 2, "keys");
+
+        ValueTask<bool> set = clipboard.SetFilesAsync([StorageItem.FromPath(bus.RuntimeDirectory)]);
+        s.Pump(() => set.IsCompleted, "SetFilesAsync completes");
+        Assert.IsTrue(set.Result);
+        Assert.IsEmpty(documents.Calls, "a copy alone registers nothing");
+        Task<string> paste = Task.Run(() => s.Sway.Run("wl-paste", "--no-newline --type application/vnd.portal.filetransfer"));
+        _ = paste.ContinueWith(_ => s.Platform.Loop.Wake(), TaskContinuationOptions.ExecuteSynchronously);
+        s.Pump(() => paste.IsCompleted, "wl-paste finished");
+        Assert.AreEqual("key-1", paste.Result);
+
+        s.Sway.Run("wl-copy", "--type application/vnd.portal.filetransfer -- theirs");
+        s.Pump(() => !((WaylandClipboard)clipboard).OwnsSelection, "the selection moved to wl-copy");
+        s.Pump(() => clipboard.HasFiles == true, "the file offer arrived");
+        ValueTask<StorageItem[]?> get = clipboard.GetFilesAsync();
+        s.Pump(() => get.IsCompleted, "GetFilesAsync completes");
+        Assert.AreEqual("/run/user/1000/doc/1/a b.txt", get.Result!.Single().LocalPath);
+    }
+
+    [TestMethod]
     public void TheClipboardRoundTripsPngImagesWithOtherClients()
     {
         using Session s = new();

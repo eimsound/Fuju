@@ -1,3 +1,4 @@
+using Fuju.Linux.Portal;
 using Fuju.Platform;
 
 namespace Fuju.Linux.Platform;
@@ -32,6 +33,9 @@ internal abstract class LinuxDragData : IPlatformDragData
     /// <inheritdoc />
     public IPlatformDragSource? LocalSource { get; }
 
+    /// <summary>The platform the drag is on.</summary>
+    protected abstract LinuxPlatform Platform { get; }
+
     /// <summary>Whether the drag was dropped on the window (reads are allowed from then on).</summary>
     public bool IsDropped { get; private set; }
 
@@ -64,7 +68,17 @@ internal abstract class LinuxDragData : IPlatformDragData
         _disposal ??= new CancellationTokenSource();
         using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(_disposal.Token, cancellationToken);
         object? read = null;
-        if (type is not null)
+        if (format.Kind == DataFormatKind.Files && FileTransfer.TypeIn(Types) is { } transfer)
+        {
+            // Before the URIs, whose paths may be out of this process's reach.
+            byte[]? key = await ReadBytesAsync(transfer, linked.Token).ConfigureAwait(true);
+            if (key is not null)
+                read = await FileTransfer.RetrieveAsync(Platform, key, linked.Token).ConfigureAwait(true);
+            cancellationToken.ThrowIfCancellationRequested();
+            ObjectDisposedException.ThrowIf(IsDisposed, this);
+        }
+
+        if (read is null && type is not null)
         {
             byte[]? bytes = await ReadBytesAsync(type, linked.Token).ConfigureAwait(true);
             cancellationToken.ThrowIfCancellationRequested();

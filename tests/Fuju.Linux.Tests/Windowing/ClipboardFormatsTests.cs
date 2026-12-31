@@ -1,5 +1,6 @@
 using System.Text;
 using Fuju.Linux.Platform;
+using Fuju.Platform;
 
 namespace Fuju.Linux.Tests.Windowing;
 
@@ -44,6 +45,17 @@ public sealed class ClipboardFormatsTests
             Assert.IsTrue(ClipboardFiles.SaysCut(Encoding.UTF8.GetBytes(cut.Get(type)!)), type);
             Assert.IsFalse(ClipboardFiles.SaysCut(Encoding.UTF8.GetBytes(copied.Get(type)!)), type);
         }
+    }
+
+    [TestMethod]
+    public void AKeyOfTheDocumentPortalShowsAsFilesAndIsOfferedBeforeTheUris()
+    {
+        CollectionAssert.AreEqual(new[] { DataFormat.Files }, DragFormats.FormatsOf(["application/vnd.portal.filetransfer", "application/vnd.portal.files", "text/uri-list"]));
+        CollectionAssert.AreEqual(new[] { DataFormat.Files }, DragFormats.FormatsOf(["application/vnd.portal.files"]));
+        RecordingSource source = new(DragEffects.Copy, (DataFormat.Files, new[] { "/tmp/a" }, true));
+        string[] Types(bool transfer) => Array.ConvertAll(DragFormats.TypesOf(source, transfer), t => t.Type)[1..];
+        CollectionAssert.AreEqual(new[] { "application/vnd.portal.filetransfer", "text/uri-list" }, Types(transfer: true));
+        CollectionAssert.AreEqual(new[] { "text/uri-list" }, Types(transfer: false));
     }
 
     [TestMethod]

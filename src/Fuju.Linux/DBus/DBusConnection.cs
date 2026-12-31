@@ -9,14 +9,16 @@ namespace Fuju.Linux.DBus;
 /// A minimal D-Bus client over a Unix socket: the SASL EXTERNAL handshake, <c>Hello</c>, method calls with replies
 /// (asynchronous, or waited for with a timeout), signals by match rule, objects served at paths
 /// (<see cref="Export"/>), and, for services that tests stand in for, requested names, method calls received and
-/// signals emitted. Little-endian messages only; no Unix file descriptor passing. All members run on the UI thread;
+/// signals emitted. Little-endian messages only. A connection opened for it sends Unix file descriptors with a call;
+/// none are received. All members run on the UI thread;
 /// registered with an <see cref="EventLoop"/>, the connection reads and dispatches when its socket is readable.
 /// </summary>
 /// <remarks>
 /// Sending never waits for the bus: what the socket does not take at once is kept, in order, and written when the
 /// socket is writable again (the loop watches for that while anything is kept, and so do the waits for a reply). A
 /// message is limited only by the protocol, so a reply of tens of kilobytes (a tray icon's pixmaps) goes out without
-/// holding the UI thread.
+/// holding the UI thread. Descriptors go with the first byte of their message, as the protocol wants, whenever that is
+/// written, and are closed here once the socket has taken them.
 /// </remarks>
 internal sealed unsafe class DBusConnection : IEventSource, IDisposable
 {
@@ -36,6 +38,8 @@ internal sealed unsafe class DBusConnection : IEventSource, IDisposable
     private byte[]? _output; // What the socket has not taken yet, from _outputStart; null when everything was written.
     private int _outputStart;
     private int _outputLength;
+    private long _sent; // The bytes the socket has taken since messages began.
+    private Queue<(long Position, int[] Descriptors)>? _descriptors; // To go with the byte at a position of that count.
     private DBusObjectTable? _objects; // Created by the first Export.
     private int _fd;
     private uint _serial;
@@ -44,6 +48,9 @@ internal sealed unsafe class DBusConnection : IEventSource, IDisposable
 
     /// <summary>The unique name the bus gave this connection.</summary>
     public string UniqueName { get; private set; } = "";
+
+    /// <summary>Whether the bus takes file descriptors with messages from this connection.</summary>
+    public bool CanSendDescriptors { get; private set; }
 
     /// <summary>Receives method calls addressed to this connection (for a service); replies with <see cref="Reply"/>.</summary>
     public Action<DBusMessage>? MethodCallHandler { get; set; }
@@ -78,8 +85,9 @@ internal sealed unsafe class DBusConnection : IEventSource, IDisposable
     /// <param name="address">The address.</param>
     /// <param name="error">Why no connection could be made.</param>
     /// <param name="timeoutMilliseconds">How long each step of the handshake (authentication, Hello) may take.</param>
+    /// <param name="descriptors">Whether to ask the bus to pass file descriptors (<see cref="CanSendDescriptors"/>).</param>
     /// <returns>The connection, or null and the reason.</returns>
-    public static DBusConnection? Open(string address, out string? error, int timeoutMilliseconds = 5000)
+    public static DBusConnection? Open(string address, out string? error, int timeoutMilliseconds = 5000, bool descriptors = false)
     {
         error = "no usable transport in '" + address + "'";
         foreach (string entry in address.Split(';', StringSplitOptions.RemoveEmptyEntries))
@@ -112,7 +120,7 @@ internal sealed unsafe class DBusConnection : IEventSource, IDisposable
             DBusConnection connection = new(fd);
             try
             {
-                error = connection.Authenticate(timeoutMilliseconds);
+                error = connection.Authenticate(timeoutMilliseconds, descriptors);
                 if (error is null)
                 {
                     DBusMessage reply = connection.CallAndWait(BusName, BusPath, BusName, "Hello", "", timeoutMilliseconds)
@@ -149,10 +157,17 @@ internal sealed unsafe class DBusConnection : IEventSource, IDisposable
     /// the error. Without <paramref name="autoStart"/> the bus does not start the destination's service if no one owns
     /// its name (the header flag <c>NO_AUTO_START</c>), and answers <c>ServiceUnknown</c> instead.
     /// </summary>
-    public uint Call(string destination, string path, string iface, string member, string signature, Action<DBusMessage>? reply, bool autoStart)
+    public uint Call(string destination, string path, string iface, string member, string signature, Action<DBusMessage>? reply, bool autoStart) =>
+        Call(destination, path, iface, member, signature, reply, autoStart, null);
+
+    /// <summary>
+    /// Sends a method call with file descriptors, which the body names by their index (type <c>h</c>). They belong to the
+    /// connection from here and are closed when they have been sent, or cannot be.
+    /// </summary>
+    public uint Call(string destination, string path, string iface, string member, string signature, Action<DBusMessage>? reply, bool autoStart, int[]? descriptors)
     {
         byte flags = (byte)((reply is null ? 1 : 0) | (autoStart ? 0 : 2)); // NO_REPLY_EXPECTED, NO_AUTO_START
-        uint serial = Send(DBusMessageType.MethodCall, flags, path, iface, member, destination, signature, 0, null);
+        uint serial = Send(DBusMessageType.MethodCall, flags, path, iface, member, destination, signature, 0, null, descriptors);
         if (reply is not null)
             _pending[serial] = reply;
         return serial;
@@ -343,14 +358,19 @@ internal sealed unsafe class DBusConnection : IEventSource, IDisposable
         _pending.Clear();
         _output = null;
         _outputStart = _outputLength = 0;
+        while (_descriptors is { Count: > 0 } waiting)
+            CloseAll(waiting.Dequeue().Descriptors);
         if (!disposing)
             Disconnected?.Invoke();
     }
 
-    private uint Send(DBusMessageType type, byte flags, string? path, string? iface, string? member, string? destination, string signature, uint replySerial, string? errorName)
+    private uint Send(DBusMessageType type, byte flags, string? path, string? iface, string? member, string? destination, string signature, uint replySerial, string? errorName, int[]? descriptors = null)
     {
         if (_fd < 0)
+        {
+            CloseAll(descriptors);
             throw new IOException("The D-Bus connection is closed.");
+        }
         uint serial = ++_serial;
         DBusWriter m = _message;
         m.Clear();
@@ -385,11 +405,20 @@ internal sealed unsafe class DBusConnection : IEventSource, IDisposable
             m.Variant("g");
             m.Signature(signature);
         }
+        if (descriptors is not null)
+        {
+            m.BeginStruct();
+            m.Byte(9);
+            m.Variant("u");
+            m.UInt32((uint)descriptors.Length);
+        }
         m.EndArray(fields);
         m.Align(8);
         m.Raw(_body.Written);
         _body.Clear();
 
+        if (descriptors is not null)
+            (_descriptors ??= new()).Enqueue((_sent + _outputLength - _outputStart, descriptors));
         if (!Write(m.Written))
         {
             Close(disposing: false);
@@ -455,7 +484,16 @@ internal sealed unsafe class DBusConnection : IEventSource, IDisposable
         {
             while (total < data.Length)
             {
-                nint written = Libc.write(_fd, start + total, (nuint)(data.Length - total));
+                int count = data.Length - total;
+                int[]? descriptors = null;
+                if (_descriptors is { Count: > 0 })
+                {
+                    // Up to the byte the next descriptors go with, then that byte alone with them.
+                    (long position, int[] next) = _descriptors.Peek();
+                    count = position == _sent ? 1 : (int)Math.Min(count, position - _sent);
+                    descriptors = position == _sent ? next : null;
+                }
+                nint written = descriptors is null ? Libc.write(_fd, start + total, (nuint)count) : Libc.SendDescriptors(_fd, start + total, descriptors);
                 if (written < 0)
                 {
                     int error = Marshal.GetLastPInvokeError();
@@ -465,10 +503,19 @@ internal sealed unsafe class DBusConnection : IEventSource, IDisposable
                         break;
                     return -1;
                 }
+                if (descriptors is not null && written > 0)
+                    CloseAll(_descriptors!.Dequeue().Descriptors);
+                _sent += written;
                 total += (int)written;
             }
         }
         return total;
+    }
+
+    private static void CloseAll(int[]? descriptors)
+    {
+        foreach (int descriptor in descriptors ?? [])
+            Libc.close(descriptor);
     }
 
     private static void Field(DBusWriter m, byte code, string type, string value)
@@ -604,7 +651,7 @@ internal sealed unsafe class DBusConnection : IEventSource, IDisposable
         }
     }
 
-    private string? Authenticate(int timeoutMilliseconds)
+    private string? Authenticate(int timeoutMilliseconds, bool descriptors)
     {
         // A NUL byte (where credentials would be passed), then AUTH EXTERNAL with the uid in hex-encoded decimal.
         string uid = Libc.getuid().ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -620,6 +667,19 @@ internal sealed unsafe class DBusConnection : IEventSource, IDisposable
         string? line = ReadLine(timeoutMilliseconds);
         if (line is null || !line.StartsWith("OK ", StringComparison.Ordinal))
             return "the bus rejected EXTERNAL authentication: " + (line ?? "no answer");
+        if (descriptors)
+        {
+            byte[] negotiate = "NEGOTIATE_UNIX_FD\r\n"u8.ToArray();
+            fixed (byte* data = negotiate)
+            {
+                if (!WriteAll(data, negotiate.Length))
+                    return "writing NEGOTIATE_UNIX_FD failed";
+            }
+            line = ReadLine(timeoutMilliseconds);
+            if (line is null)
+                return "the bus did not answer NEGOTIATE_UNIX_FD";
+            CanSendDescriptors = line.StartsWith("AGREE_UNIX_FD", StringComparison.Ordinal); // Else ERROR: it passes none.
+        }
         byte[] begin = "BEGIN\r\n"u8.ToArray();
         fixed (byte* data = begin)
         {

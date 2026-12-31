@@ -45,6 +45,51 @@ public sealed class DBusConnectionTests
         Assert.AreEqual("Next", received?.Member);
     }
 
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void DescriptorsGoWithTheirMessageAndAreClosedOnceSent(bool afterMuch)
+    {
+        using PrivateBus bus = new();
+        using DBusConnection sender = DBusConnection.Open(bus.Address, out string? error, descriptors: true) ?? throw new InvalidOperationException(error);
+        using DBusConnection receiver = DBusConnection.Open(bus.Address, out error, descriptors: true) ?? throw new InvalidOperationException(error);
+        Assert.IsTrue(sender.CanSendDescriptors);
+        List<string> received = [];
+        receiver.MethodCallHandler = call => received.Add(call.Member + " " + call.Signature);
+
+        List<string> expected = [];
+        if (afterMuch)
+        {
+            DBusWriter large = sender.Body();
+            var bytes = large.BeginArray(1);
+            large.Raw(new byte[8 * 1024 * 1024]);
+            large.EndArray(bytes);
+            sender.Call(receiver.UniqueName, "/", "org.example.Files", "Large", "ay", null);
+            Assert.IsTrue(sender.HasPendingOutput, "the descriptors' message waits behind it");
+            expected.Add("Large ay");
+        }
+
+        int[] descriptors = Libc.OpenPaths([bus.RuntimeDirectory, Path.Combine(bus.RuntimeDirectory, "bus.conf")])
+            ?? throw new InvalidOperationException("the files did not open");
+        DBusWriter body = sender.Body();
+        var handles = body.BeginArray(4);
+        body.UInt32(0);
+        body.UInt32(1);
+        body.EndArray(handles);
+        sender.Call(receiver.UniqueName, "/", "org.example.Files", "Take", "ah", null, autoStart: true, descriptors);
+        sender.Body().String("after");
+        sender.Call(receiver.UniqueName, "/", "org.example.Files", "Next", "s", null);
+        expected.AddRange(["Take ah", "Next s"]);
+
+        // The bus ends a connection whose descriptors do not match what the message says.
+        PumpUntil([sender, receiver], () => received.Count == expected.Count, 20000);
+        CollectionAssert.AreEqual(expected, received);
+        Assert.IsTrue(sender.IsOpen);
+        foreach (int descriptor in descriptors)
+            Assert.AreEqual(-1, Libc.fcntl(descriptor, Libc.F_GETFL, 0), "closed once sent");
+        Assert.IsNull(Libc.OpenPaths([bus.RuntimeDirectory, "/nowhere/at/all"]));
+    }
+
     /// <summary>Lets each connection write and read what it can until <paramref name="condition"/> holds or the time is up.</summary>
     private static unsafe void PumpUntil(DBusConnection[] connections, Func<bool> condition, int milliseconds)
     {

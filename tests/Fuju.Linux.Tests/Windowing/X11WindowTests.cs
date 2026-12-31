@@ -362,6 +362,60 @@ public sealed class X11WindowTests
         }
     }
 
+    [TestMethod]
+    public void FilesOnTheClipboardGoThroughTheDocumentPortalForASandbox()
+    {
+        using Xvfb x = new();
+        using PrivateBus bus = new();
+        using DocumentsStandIn documents = new(bus.Address);
+        (LinuxPlatform platform, X11Window window, RecordingEvents events) = Open(x);
+        platform.PortalBusAddress = bus.Address;
+        using IDisposable context = PlatformContext.Install(platform);
+        using (platform)
+        {
+            DrawAndSettle(platform, window, events);
+            X11Clipboard clipboard = (X11Clipboard)platform.Clipboard!;
+            StorageItem[] many = [.. Enumerable.Range(0, 20).Select(i =>
+            {
+                string path = Path.Combine(x.RuntimeDirectory, "file " + i);
+                File.WriteAllText(path, "a");
+                return StorageItem.FromPath(path);
+            })];
+            string Paste(string type)
+            {
+                Task<string> paste = Task.Run(() => x.Run("xclip", "-o -selection clipboard -t " + type));
+                _ = paste.ContinueWith(_ => platform.Loop.Wake(), TaskContinuationOptions.ExecuteSynchronously);
+                Assert.IsTrue(platform.Pump(() => paste.IsCompleted, 15_000), "xclip -o finished");
+                return paste.Result;
+            }
+
+            documents.ReadOnlyFiles = true;
+            Assert.IsTrue(clipboard.SetFilesAsync(many).Result);
+            Assert.IsEmpty(documents.Calls, "a copy alone registers nothing");
+            StringAssert.StartsWith(Paste("TARGETS"), "TARGETS\nTIMESTAMP\napplication/vnd.portal.filetransfer\ntext/uri-list\n");
+            Assert.AreEqual("key-2", Paste("application/vnd.portal.filetransfer"));
+            CollectionAssert.AreEqual(new[]
+            {
+                "StartTransfer writable=1 autostop=1", "AddFiles key-1 16", "StopTransfer key-1",
+                "StartTransfer writable=0 autostop=1", "AddFiles key-2 16", "AddFiles key-2 4",
+            }, documents.Calls.ToArray());
+            StringAssert.StartsWith(Paste("text/uri-list"), "file:///");
+
+            documents.Files["theirs"] = ["/run/user/1000/doc/1/a b.txt"];
+            foreach (string key in new[] { "theirs", "unknown" })
+            {
+                Assert.IsTrue(clipboard.SetTextAsync("ours").Result);
+                x.Run("sh", "-c \"xclip -i -selection clipboard -t application/vnd.portal.filetransfer < " + WriteFile(x, key) + " > /dev/null 2>&1\"");
+                Assert.IsTrue(platform.Pump(() => !clipboard.OwnsSelection, 5000), "xclip took the selection");
+                ValueTask<StorageItem[]?> files = clipboard.GetFilesAsync();
+                Assert.IsTrue(platform.Pump(() => files.IsCompleted, 15_000), "GetFilesAsync completed");
+                Assert.AreEqual(key == "theirs" ? "/run/user/1000/doc/1/a b.txt" : null, files.Result?.Single().LocalPath);
+            }
+
+            window.Close();
+        }
+    }
+
     private static byte[] ReadImage(X11Clipboard clipboard, LinuxPlatform platform, string what)
     {
         byte[]? data = null;

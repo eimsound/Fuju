@@ -137,6 +137,51 @@ public sealed class WaylandDragDropTests
     }
 
     [TestMethod]
+    public void AKeyOfTheDocumentPortalIsReadBeforeTheUris()
+    {
+        using PrivateBus bus = new();
+        using DocumentsStandIn documents = new(bus.Address);
+        documents.Files["key"] = ["/run/user/1000/doc/1/a b.txt"];
+        using Session s = new();
+        s.Platform.PortalBusAddress = bus.Address;
+        RecordingDrop drop = new() { ReadAtDrop = [DataFormat.Files] };
+        s.DragDrop.EnableDrop(drop);
+        s.Peer.Send(s.Platform, "offer text/uri-list file:///tmp/a%20b.txt\\r\\n");
+        s.Peer.Send(s.Platform, "offer application/vnd.portal.filetransfer key");
+        s.Peer.Send(s.Platform, "actions 1");
+        s.PeerDrags();
+        s.Input.Move(100, 100);
+        s.Pump(() => drop.Calls.Contains("enter"), "no enter; peer: " + s.Peer.Output());
+        CollectionAssert.AreEqual(new[] { DataFormat.Files }, drop.Data!.Formats, "the key is no format of its own");
+        s.Input.Move(120, 110);
+        s.Pump(() => drop.Calls.Contains("over"), "no move");
+        s.Input.Button(Injector.BtnLeft, false);
+        s.Pump(() => drop.ReadsDone is { IsCompleted: true }, "the read did not complete; peer: " + s.Peer.Output());
+        Assert.IsTrue(drop.ReadsDone!.IsCompletedSuccessfully, drop.ReadsDone.Exception?.ToString());
+        Assert.AreEqual("/run/user/1000/doc/1/a b.txt", ((StorageItem[])drop.Reads[DataFormat.Files]!).Single().LocalPath);
+    }
+
+    [TestMethod]
+    public void FilesDraggedToAnotherClientAreGivenThroughTheDocumentPortal()
+    {
+        using PrivateBus bus = new();
+        using DocumentsStandIn documents = new(bus.Address);
+        using Session s = new();
+        s.Platform.PortalBusAddress = bus.Address;
+        s.Peer.Send(s.Platform, "accept application/vnd.portal.filetransfer 1 1");
+        RecordingSource source = new(DragEffects.Copy, (DataFormat.Files, new[] { bus.RuntimeDirectory }, true));
+        s.DragFromWindow(s.Events, s.Window, source);
+        s.Input.Move(PeerX + 50, PeerY + 40);
+        StringAssert.Contains(s.Peer.WaitFor(s.Platform, "enter"), "application/vnd.portal.filetransfer");
+        s.Input.Move(PeerX + 60, PeerY + 50);
+        s.Peer.WaitFor(s.Platform, "motion 60 50");
+        s.Input.Button(Injector.BtnLeft, false);
+        Assert.AreEqual("data application/vnd.portal.filetransfer key-1", s.Peer.WaitFor(s.Platform, "data "));
+        s.Pump(() => source.EndedWith is not null, "the drag did not end");
+        CollectionAssert.Contains(documents.Calls.ToArray(), "AddFiles key-1 1");
+    }
+
+    [TestMethod]
     public void ADragToAnotherClientProvidesTheDataAndShowsTheImage()
     {
         using Session s = new();

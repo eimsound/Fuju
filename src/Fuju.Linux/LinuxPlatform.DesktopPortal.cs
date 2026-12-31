@@ -2,7 +2,7 @@ using Fuju.Linux.Portal;
 
 namespace Fuju.Linux;
 
-/// <summary>The desktop portal connection that file dialogs and opening URIs use.</summary>
+/// <summary>The desktop portal connection that file dialogs, opening URIs and file transfers use.</summary>
 public sealed partial class LinuxPlatform
 {
     // Typed as IDisposable so that Dispose, which every application calls, keeps none of the portal's code.

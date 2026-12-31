@@ -4,7 +4,8 @@ namespace Fuju.Linux.Portal;
 
 /// <summary>
 /// The connection to the XDG desktop portal (<c>org.freedesktop.portal.Desktop</c> on the session bus) that file
-/// dialogs and opening URIs use: one per platform, opened by the first use, with the portal requests in flight on it.
+/// dialogs, opening URIs and file transfers (<see cref="FileTransfer"/>, of the document portal) use: one per platform,
+/// opened by the first use, with the portal requests in flight on it.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -48,6 +49,8 @@ internal sealed class DesktopPortal : IDisposable
     private uint _version;
     private string? _unavailable;
     private bool? _openUri;
+    private bool? _fileTransfer;
+    private readonly HashSet<TaskCompletionSource<DBusMessage?>> _calls = [];
 
     private DesktopPortal(LinuxPlatform platform, DBusConnection bus)
     {
@@ -87,7 +90,7 @@ internal sealed class DesktopPortal : IDisposable
             problem = "there is no session bus (DBUS_SESSION_BUS_ADDRESS and XDG_RUNTIME_DIR are unset)";
             return null;
         }
-        DBusConnection? bus = DBusConnection.Open(address, out string? error);
+        DBusConnection? bus = DBusConnection.Open(address, out string? error, descriptors: true);
         if (bus is null)
         {
             problem = "the session bus could not be reached: " + error;
@@ -176,6 +179,57 @@ internal sealed class DesktopPortal : IDisposable
     internal void OnNoOpenUri() => _openUri = false;
 
     /// <summary>
+    /// Whether the document portal is running and transfers files, and the bus passes the descriptors that takes. It is
+    /// not started for the answer. Whether it runs is asked each time until it does, of the bus, which answers at once.
+    /// </summary>
+    public bool HasFileTransfer()
+    {
+        if (_fileTransfer is { } known)
+            return known;
+        if (!_bus.CanSendDescriptors)
+            return false;
+        try
+        {
+            _bus.Body().String(FileTransfer.BusName);
+            DBusMessage? owned = _bus.CallAndWait("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner", "s", ProbeTimeout);
+            if (owned is not { Signature: "b" } || !ReadBoolean(owned))
+                return false;
+            DBusWriter body = _bus.Body();
+            body.String(FileTransfer.Interface);
+            body.String("version");
+            DBusMessage? reply = _bus.CallAndWait(FileTransfer.BusName, FileTransfer.ObjectPath, "org.freedesktop.DBus.Properties", "Get", "ss", ProbeTimeout);
+            _fileTransfer = reply?.Type == DBusMessageType.MethodReturn; // One that does not answer in time is not asked again.
+            return _fileTransfer.Value;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+    }
+
+    private static bool ReadBoolean(DBusMessage message)
+    {
+        DBusReader reader = message.Reader();
+        return reader.Boolean();
+    }
+
+    /// <summary>
+    /// Sends a method call whose body was written with <see cref="DBusConnection.Body"/>; its reply, an error included, or
+    /// null when the connection closed first.
+    /// </summary>
+    internal Task<DBusMessage?> CallAsync(string destination, string path, string iface, string member, string signature, int[]? descriptors = null)
+    {
+        var call = new TaskCompletionSource<DBusMessage?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _bus.Call(destination, path, iface, member, signature, reply =>
+        {
+            _calls.Remove(call);
+            call.TrySetResult(reply);
+        }, autoStart: true, descriptors);
+        _calls.Add(call);
+        return call.Task;
+    }
+
+    /// <summary>
     /// Whether an error answer means there is no one to take the call (no portal on the bus, or one the bus could not
     /// start) or the portal does not have the interface or method, as opposed to a portal that refused it.
     /// </summary>
@@ -230,6 +284,9 @@ internal sealed class DesktopPortal : IDisposable
     private void OnDisconnected()
     {
         _platform.Loop.Remove(_bus);
+        foreach (TaskCompletionSource<DBusMessage?> call in _calls)
+            call.TrySetResult(null);
+        _calls.Clear();
         if (_requests.Count == 0)
             return;
         var pending = new PortalRequest[_requests.Count];

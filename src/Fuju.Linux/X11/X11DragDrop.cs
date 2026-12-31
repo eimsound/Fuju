@@ -1,6 +1,7 @@
 using System.Text;
 using Fuju.Linux.Interop;
 using Fuju.Linux.Platform;
+using Fuju.Linux.Portal;
 using Fuju.Linux.X11.Interop;
 using Fuju.Platform;
 
@@ -75,6 +76,7 @@ internal sealed unsafe class X11DragDrop : X11DragHook
     private readonly TimerSource _conversionTimer;
     private readonly TimerSource _finishTimer;
     private float _threshold = -1;
+    private bool _disposed;
 
     private readonly uint _xdndAware, _xdndEnter, _xdndPosition, _xdndStatus, _xdndLeave, _xdndDrop, _xdndFinished;
     private readonly uint _xdndSelection, _xdndTypeList, _xdndActionList, _property;
@@ -193,6 +195,9 @@ internal sealed unsafe class X11DragDrop : X11DragHook
         display.DragHook = dragDrop;
         return dragDrop;
     }
+
+    /// <summary>The platform.</summary>
+    internal LinuxPlatform Platform => _display.Platform;
 
     /// <summary>The drag this process is running, for tests.</summary>
     internal IPlatformDragSource? Outgoing => _outgoing;
@@ -668,7 +673,7 @@ internal sealed unsafe class X11DragDrop : X11DragHook
         _grabWindow = window;
         _target = _targetVersion = 0;
         _statusPending = _positionPending = _releasePending = _dropSent = _accepted = false;
-        _outgoingTypes = DragFormats.TypesOf(source);
+        _outgoingTypes = DragFormats.TypesOf(source, Array.IndexOf(source.Formats, DataFormat.Files) >= 0 && FileTransfer.IsAvailable(Platform));
         _outgoingAtoms = new uint[_outgoingTypes.Length];
         for (int i = 0; i < _outgoingTypes.Length; i++)
             _outgoingAtoms[i] = Intern(_outgoingTypes[i].Type);
@@ -1182,6 +1187,22 @@ internal sealed unsafe class X11DragDrop : X11DragHook
                     (string type, DataFormat format) = _outgoingTypes[i];
                     if (_outgoingAtoms[i] != e->Target || type == DragFormats.LocalToken)
                         continue;
+                    if (type == FileTransfer.Type)
+                    {
+                        if (source.Provide(format) is not string[] paths)
+                            break;
+                        // The key comes from the portal, so the requestor hears later.
+                        XcbSelectionRequestEvent request = *e;
+                        FileTransfer.Start(Platform, paths, key =>
+                        {
+                            if (_disposed)
+                                return;
+                            if (key is not null)
+                                Send(request.Requestor, property, request.Target, key);
+                            Notify(request, key is null ? Xcb.AtomNone : property);
+                        });
+                        return true;
+                    }
                     if (DragFormats.Encode(format, type, source.Provide(format)) is { } bytes)
                     {
                         Send(e->Requestor, property, e->Target, bytes);
@@ -1192,16 +1213,22 @@ internal sealed unsafe class X11DragDrop : X11DragHook
             }
         }
 
+        Notify(*e, served ? property : Xcb.AtomNone);
+        return true;
+    }
+
+    /// <summary>Tells the requestor that its property holds the data, or with none that there is none.</summary>
+    private void Notify(in XcbSelectionRequestEvent request, uint property)
+    {
         XcbSelectionNotifyEvent notify = default;
         notify.ResponseType = Xcb.SelectionNotify;
-        notify.Time = e->Time;
-        notify.Requestor = e->Requestor;
-        notify.Selection = e->Selection;
-        notify.Target = e->Target;
-        notify.Property = served ? property : Xcb.AtomNone;
-        Xcb.SendEvent(_connection, 0, e->Requestor, 0, (byte*)&notify);
+        notify.Time = request.Time;
+        notify.Requestor = request.Requestor;
+        notify.Selection = request.Selection;
+        notify.Target = request.Target;
+        notify.Property = property;
+        Xcb.SendEvent(_connection, 0, request.Requestor, 0, (byte*)&notify);
         _display.Flush();
-        return true;
     }
 
     /// <summary>The largest chunk sent in one request: a quarter of the maximum request, at most 256 KiB.</summary>
@@ -1298,6 +1325,7 @@ internal sealed unsafe class X11DragDrop : X11DragHook
 
     public override void Dispose()
     {
+        _disposed = true;
         EndOutgoing(DragEffects.None);
         if (_incoming is { } incoming)
             EndIncoming(incoming, leave: false);
@@ -1319,6 +1347,8 @@ internal sealed class X11DragData(X11DragDrop owner, string[] types, IPlatformDr
 {
     /// <summary>The source's window, the target window and the protocol version, known at the drop.</summary>
     public uint Source { get; set; }
+
+    protected override LinuxPlatform Platform => owner.Platform;
 
     /// <inheritdoc cref="Source"/>
     public uint Target { get; set; }

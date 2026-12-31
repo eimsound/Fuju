@@ -178,6 +178,52 @@ public sealed class X11DragDropTests
     }
 
     [TestMethod]
+    [DataRow("key", "/run/user/1000/doc/1/a b.txt")]
+    [DataRow("gone", "/tmp/a b.txt")]
+    public void AKeyOfTheDocumentPortalIsReadBeforeTheUris(string key, string path)
+    {
+        using PrivateBus bus = new();
+        using DocumentsStandIn documents = new(bus.Address);
+        documents.Files["key"] = ["/run/user/1000/doc/1/a b.txt"];
+        using Session s = new();
+        s.Platform.PortalBusAddress = bus.Address;
+        RecordingDrop drop = new() { ReadAtDrop = [DataFormat.Files] };
+        s.DragDrop.EnableDrop(drop);
+        s.Peer.Send(s.Platform, "offer text/uri-list file:///tmp/a%20b.txt\\r\\n");
+        s.Peer.Send(s.Platform, "offer application/vnd.portal.filetransfer " + key);
+        uint target = s.Window.Id;
+        s.Peer.Send(s.Platform, "enter " + target);
+        s.Peer.Send(s.Platform, "position " + target + " " + (s.Origin.X + 100) + " " + (s.Origin.Y + 80) + " copy");
+        s.Peer.WaitFor(s.Platform, "status");
+        CollectionAssert.AreEqual(new[] { DataFormat.Files }, drop.Data!.Formats, "the key is no format of its own");
+        s.Peer.Send(s.Platform, "drop " + target);
+        s.Pump(() => drop.ReadsDone is { IsCompleted: true }, "the read did not complete: " + s.Peer.Output());
+        Assert.IsTrue(drop.ReadsDone!.IsCompletedSuccessfully, drop.ReadsDone.Exception?.ToString());
+        Assert.AreEqual(path, ((StorageItem[])drop.Reads[DataFormat.Files]!).Single().LocalPath);
+    }
+
+    [TestMethod]
+    public void FilesDraggedToAnotherClientAreGivenThroughTheDocumentPortal()
+    {
+        using PrivateBus bus = new();
+        using DocumentsStandIn documents = new(bus.Address);
+        using Session s = new();
+        s.Platform.PortalBusAddress = bus.Address;
+        (_, int px, int py) = s.PeerWindow(600, 400);
+        s.Peer.Send(s.Platform, "accept application/vnd.portal.filetransfer copy");
+        RecordingSource source = new(DragEffects.Copy, (DataFormat.Files, new[] { bus.RuntimeDirectory }, true));
+        s.DragFromWindow(s.Events, s.Window, source);
+        s.X.XDoTool("mousemove " + (px + 50) + " " + (py + 50));
+        StringAssert.Contains(s.Peer.WaitFor(s.Platform, "enter"), "application/vnd.portal.filetransfer");
+        s.Peer.WaitFor(s.Platform, "position " + (px + 50) + " " + (py + 50) + " copy");
+        s.X.XDoTool("mouseup 1");
+        StringAssert.Contains(s.Peer.WaitFor(s.Platform, "data "), "key-1");
+        s.Pump(() => source.EndedWith is not null, "the drag did not end");
+        Assert.AreEqual(DragEffects.Copy, source.EndedWith);
+        CollectionAssert.Contains(documents.Calls.ToArray(), "AddFiles key-1 1");
+    }
+
+    [TestMethod]
     public void ADragToAnotherWindowOfTheProcessCarriesTheSourceAndMoves()
     {
         using Session s = new();

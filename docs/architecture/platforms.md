@@ -1024,7 +1024,7 @@ Wayland and X11 (the table under "Windows and window features").
   pasted from the first of `image/png`, `image/x-png`, `image/webp`, `image/jpeg`, `image/jpg` and `image/gif` the
   selection offers: PNG as it is, others decoded by `NativeImageDecoder` and encoded as PNG. Files (`Platform/ClipboardFiles.cs`) are offered as
   `text/uri-list`, `x-special/gnome-copied-files` (the GNOME family's, whose first line is `copy` or `cut`) and
-  `application/x-kde-cutselection` (KDE's `1` for cut), and pasted from the first of the first two. **Cursors**: Wayland's cursor-shape-v1 by name, else the
+  `application/x-kde-cutselection` (KDE's `1` for cut), and pasted from the first of the first two, after the document portal's key (see "Files between sandboxes"). **Cursors**: Wayland's cursor-shape-v1 by name, else the
   cursor theme through libwayland-cursor (`XCURSOR_THEME`, `XCURSOR_SIZE`); X11 through libXcursor, else the core
   cursor font.
 - **Windows and title bars.** Wayland: server-side decorations through xdg-decoration where offered; otherwise the
@@ -1057,8 +1057,8 @@ Wayland and X11 (the table under "Windows and window features").
   signals; objects served at paths (`DBusObject`: dispatch by path and interface, `Properties` `Get` and `GetAll`,
   `Introspectable`, `Peer`, the standard error replies, nothing sent to a call that asks for no reply), which only a
   program with tray icons keeps; and, for test services, owned names, served calls and emitted signals. Sending never
-  waits: what the socket does not take is kept and written when it is writable again. Little-endian messages only, no
-  file descriptors. The file pickers and opening URIs use a portal connection of their own (`LinuxPlatform.DesktopPortal.cs`), IBus its
+  waits: what the socket does not take is kept and written when it is writable again. Little-endian messages only. File
+  descriptors are sent, on a connection that asked for it (`NEGOTIATE_UNIX_FD`), and not received. The file pickers, opening URIs and file transfers use a portal connection of their own (`LinuxPlatform.DesktopPortal.cs`), IBus its
   own bus, and each tray icon with an image its own session-bus connection.
 - **Tray icons** (`Tray/`, `LinuxPlatform.TrayIcons.cs`): a StatusNotifierItem per icon with its menu through
   `com.canonical.dbusmenu`, registered with `org.kde.StatusNotifierWatcher` by path under the icon's own unique name
@@ -1077,6 +1077,12 @@ Wayland and X11 (the table under "Windows and window features").
   it shares the data device with the clipboard) and XDND version 5 (`X11/X11DragDrop.cs`, which runs the source's drag
   loop itself and draws the image in an override-redirect window). Formats travel as MIME types
   (`Platform/DragFormats.cs`); drags of this process carry a private type named after the process.
+- **Files between sandboxes** (`Portal/FileTransfer.cs`): drags and the clipboard also give files as a key of the
+  document portal's `org.freedesktop.portal.FileTransfer`, under `application/vnd.portal.filetransfer` before
+  `text/uri-list`, and read that type (or GTK's older `application/vnd.portal.files`) first, falling back to the URIs
+  when the portal does not give the files. The type is offered only while the portal is running, asked of the bus when
+  a drag starts or files are copied; a sandbox starts it. A transfer is started for each request of the key, so X11's
+  `SelectionNotify` and Wayland's write to the pipe follow the portal's answer.
 - **Appearance** (`Platform/DesktopAppearance.cs`): the XDG desktop portal's `org.freedesktop.portal.Settings`; see "The
   system appearance and its settings".
 - **Accessibility**: see "Accessibility adapters".
@@ -1092,8 +1098,8 @@ Wayland and X11 (the table under "Windows and window features").
   that sway's virtual input reaches it) and Xvfb (`Windowing/DisplayServers.cs`) and drives them with small C clients
   built at test time from pinned protocol XML (virtual pointer, virtual keyboard, input-method-v2, and drag-and-drop
   peers for Wayland and XDND; `Windowing/Injector`), with xdotool and xclip on X11. Stand-ins replace IBus, the desktop
-  portal (FileChooser and OpenURI), the accessibility bus, the notification service and the StatusNotifierWatcher on
-  private buses (`IBusStandIn.cs`, `PortalStandIn.cs`, `AccessibilityStandIn.cs`, `NotificationStandIn.cs`,
+  portal (FileChooser and OpenURI), the document portal's file transfers, the accessibility bus, the notification service and the StatusNotifierWatcher on
+  private buses (`IBusStandIn.cs`, `PortalStandIn.cs`, `DocumentsStandIn.cs`, `AccessibilityStandIn.cs`, `NotificationStandIn.cs`,
   `StatusNotifierStandIn.cs`). `EndToEnd` runs applications through `App.Run`: drag and drop on both backends, and a
   window brought back by its notification or kept running by its tray icon on sway.
 

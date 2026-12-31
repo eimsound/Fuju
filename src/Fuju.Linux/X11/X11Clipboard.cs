@@ -176,7 +176,7 @@ internal sealed unsafe class X11Clipboard : IClipboard, IDisposable
             return ValueTask.FromCanceled<StorageItem[]?>(cancellationToken);
         if (OwnsSelection || _display.SelectionOwner(_display.Atoms.Clipboard) == 0)
             return ValueTask.FromResult(_ownedFiles?.Items);
-        return new ValueTask<StorageItem[]?>(ClipboardFiles.ReadAsync(ReadListed(ClipboardFiles.ReadTypes, cancellationToken)));
+        return new ValueTask<StorageItem[]?>(ClipboardFiles.ReadAsync(_display.Platform, types => ReadListed(types, cancellationToken), cancellationToken));
     }
 
     /// <inheritdoc />
@@ -193,9 +193,9 @@ internal sealed unsafe class X11Clipboard : IClipboard, IDisposable
     /// <inheritdoc />
     public ValueTask<bool> SetFilesAsync(IReadOnlyList<StorageItem> files, bool cut = false)
     {
-        if (ClipboardFiles.From(files, cut) is not { } copied)
-            return ValueTask.FromResult(false);
         _display.Platform.RequireUiThread();
+        if (ClipboardFiles.From(files, cut, _display.Platform) is not { } copied)
+            return ValueTask.FromResult(false);
         uint[] targets = InternAll([.. copied.Types]);
         if (targets.AsSpan().Contains(0u) || !TakeSelection())
             return ValueTask.FromResult(false);
@@ -533,6 +533,20 @@ internal sealed unsafe class X11Clipboard : IClipboard, IDisposable
                 _display.SetProperty(e->Requestor, property, Xcb.AtomAtom, 32, (uint)(textCount + others), targets);
                 served = true;
             }
+            else if (other >= 0 && _ownedFiles is { } files && files.IsTransfer(other))
+            {
+                // The key comes from the portal, so the requestor hears later.
+                XcbSelectionRequestEvent request = *e;
+                files.StartTransfer!(key =>
+                {
+                    if (_disposed)
+                        return;
+                    if (key is not null)
+                        Send(request.Requestor, property, request.Target, key);
+                    Notify(request, key is null ? Xcb.AtomNone : property);
+                });
+                return;
+            }
             else if (other >= 0)
             {
                 Send(e->Requestor, property, e->Target, _ownedData![other]);
@@ -556,14 +570,20 @@ internal sealed unsafe class X11Clipboard : IClipboard, IDisposable
             }
         }
 
+        Notify(*e, served ? property : Xcb.AtomNone);
+    }
+
+    /// <summary>Tells the requestor that its property holds the data, or with none that there is none.</summary>
+    private void Notify(in XcbSelectionRequestEvent request, uint property)
+    {
         XcbSelectionNotifyEvent notify = default;
         notify.ResponseType = Xcb.SelectionNotify;
-        notify.Time = e->Time;
-        notify.Requestor = e->Requestor;
-        notify.Selection = e->Selection;
-        notify.Target = e->Target;
-        notify.Property = served ? property : Xcb.AtomNone;
-        Xcb.SendEvent(_display.Connection, 0, e->Requestor, 0, (byte*)&notify);
+        notify.Time = request.Time;
+        notify.Requestor = request.Requestor;
+        notify.Selection = request.Selection;
+        notify.Target = request.Target;
+        notify.Property = property;
+        Xcb.SendEvent(_display.Connection, 0, request.Requestor, 0, (byte*)&notify);
         _display.Flush();
     }
 

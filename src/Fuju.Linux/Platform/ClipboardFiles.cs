@@ -1,4 +1,5 @@
 using System.Text;
+using Fuju.Linux.Portal;
 using Fuju.Platform;
 
 namespace Fuju.Linux.Platform;
@@ -11,22 +12,25 @@ namespace Fuju.Linux.Platform;
 /// GNOME Files, Nemo, Caja, Thunar and PCManFM write <c>x-special/gnome-copied-files</c>: a line <c>copy</c> or
 /// <c>cut</c>, then a URI per line, with no line end after the last. KDE's Dolphin writes
 /// <c>application/x-kde-cutselection</c> with <c>1</c> for files that were cut. Each reads only its own, so both are
-/// written.
+/// written. For applications in a sandbox a key of the document portal goes first (<see cref="FileTransfer"/>).
 /// </remarks>
 internal sealed class ClipboardFiles
 {
     public const string GnomeCopiedFiles = "x-special/gnome-copied-files";
     public const string KdeCutSelection = "application/x-kde-cutselection";
 
-    /// <summary>The types files are read from, the first offered one first.</summary>
+    /// <summary>The types that name files by URI, the first offered one first.</summary>
     public static readonly string[] ReadTypes = [DragFormats.UriList, GnomeCopiedFiles];
+
+    /// <summary>Every type files are read from, the first offered one first.</summary>
+    public static readonly string[] OfferedTypes = [.. FileTransfer.Types, .. ReadTypes];
 
     /// <summary>The types that say whether files were cut, the first offered one first.</summary>
     public static readonly string[] CutTypes = [GnomeCopiedFiles, KdeCutSelection];
 
     private readonly string[] _paths;
 
-    private ClipboardFiles(string[] paths, bool cut)
+    private ClipboardFiles(string[] paths, bool cut, LinuxPlatform? transfers)
     {
         _paths = paths;
         IsCut = cut;
@@ -41,13 +45,28 @@ internal sealed class ClipboardFiles
 
         Types = [DragFormats.UriList, GnomeCopiedFiles, KdeCutSelection];
         Data = [Encoding.UTF8.GetBytes(uris.ToString()), Encoding.UTF8.GetBytes(gnome.ToString()), cut ? "1"u8.ToArray() : "0"u8.ToArray()];
+        if (transfers is null)
+            return;
+        Types = [FileTransfer.Type, .. Types];
+        Data = [[], .. Data];
+        StartTransfer = done => FileTransfer.Start(transfers, paths, done);
     }
 
     /// <summary>The types the files are offered in.</summary>
     public string[] Types { get; }
 
-    /// <summary>The bytes of each of <see cref="Types"/>.</summary>
+    /// <summary>The bytes of each of <see cref="Types"/>; none for <see cref="FileTransfer.Type"/>, whose key is made for each request.</summary>
     public byte[][] Data { get; }
+
+    /// <summary>
+    /// Registers the files with the document portal and gives the key, or null when it refused them; null where
+    /// <see cref="FileTransfer.Type"/> is not offered. (A delegate, so that the clipboard's serving code does not hold the
+    /// portal's in an application that copies no files.)
+    /// </summary>
+    public Action<Action<byte[]?>>? StartTransfer { get; }
+
+    /// <summary>Whether a requested type is the portal's.</summary>
+    public bool IsTransfer(int index) => StartTransfer is not null && index == 0;
 
     /// <summary>Whether whoever pastes the files moves them.</summary>
     public bool IsCut { get; }
@@ -56,7 +75,10 @@ internal sealed class ClipboardFiles
     public StorageItem[] Items => Array.ConvertAll(_paths, StorageItem.FromPath);
 
     /// <summary>The clipboard's form of files; null when there are none or one has no path.</summary>
-    public static ClipboardFiles? From(IReadOnlyList<StorageItem> files, bool cut)
+    /// <param name="files">The files.</param>
+    /// <param name="cut">Whether they are to be moved.</param>
+    /// <param name="platform">The platform to offer them through the document portal on, where it runs; null for none.</param>
+    public static ClipboardFiles? From(IReadOnlyList<StorageItem> files, bool cut, LinuxPlatform? platform = null)
     {
         ArgumentNullException.ThrowIfNull(files);
         if (files.Count == 0)
@@ -69,28 +91,42 @@ internal sealed class ClipboardFiles
             paths[i] = path;
         }
 
-        return new ClipboardFiles(paths, cut);
+        return new ClipboardFiles(paths, cut, platform is not null && FileTransfer.IsAvailable(platform) ? platform : null);
     }
 
     /// <summary>One of <see cref="Types"/> as text, or null when the files are not offered in the type.</summary>
     public string? Get(string mimeType)
     {
         int index = Array.FindIndex(Types, type => string.Equals(type, mimeType, StringComparison.OrdinalIgnoreCase));
-        return index < 0 ? null : Encoding.UTF8.GetString(Data[index]);
+        return index < 0 || IsTransfer(index) ? null : Encoding.UTF8.GetString(Data[index]);
     }
 
     /// <summary>The local files of one of <see cref="ReadTypes"/>; null when it names none.</summary>
     public static StorageItem[]? Read(byte[]? data) =>
         data is null ? null : DragFormats.Decode(DataFormat.Files, DragFormats.UriList, data) as StorageItem[]; // "copy" and "cut" are no URI.
 
-    /// <inheritdoc cref="Read"/>
-    public static async Task<StorageItem[]?> ReadAsync(Task<byte[]?> data) => Read(await data.ConfigureAwait(true));
-
     /// <inheritdoc cref="SaysCut"/>
     public static async Task<bool> SaysCutAsync(Task<byte[]?> data) => await data.ConfigureAwait(true) is { } bytes && SaysCut(bytes);
 
-    /// <inheritdoc cref="Read"/>
-    public static async Task<StorageItem[]?> ReadAsync(Task<ClipboardData?> read) => Read((await read.ConfigureAwait(true))?.Bytes);
+    /// <summary>
+    /// The files another application copied: through the document portal where it offers a key, else, or when the portal
+    /// does not give them, by their URIs.
+    /// </summary>
+    /// <param name="platform">The platform.</param>
+    /// <param name="read">Reads the first of some types the clipboard offers.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    public static async Task<StorageItem[]?> ReadAsync(LinuxPlatform platform, Func<string[], Task<ClipboardData?>> read, CancellationToken cancellationToken)
+    {
+        ClipboardData? data = await read(OfferedTypes).ConfigureAwait(true);
+        if (data is not null && FileTransfer.IsType(data.Type))
+        {
+            if (await FileTransfer.RetrieveAsync(platform, data.Bytes, cancellationToken).ConfigureAwait(true) is { } files)
+                return files;
+            data = await read(ReadTypes).ConfigureAwait(true);
+        }
+
+        return Read(data?.Bytes);
+    }
 
     /// <inheritdoc cref="SaysCut"/>
     public static async Task<bool> SaysCutAsync(Task<ClipboardData?> read) => await read.ConfigureAwait(true) is { } data && SaysCut(data.Bytes);

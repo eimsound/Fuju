@@ -2,6 +2,27 @@ using System.Runtime.InteropServices;
 
 namespace Fuju.Linux.Interop;
 
+/// <summary><c>struct iovec</c>.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct IoVec
+{
+    public void* Base;
+    public nuint Length;
+}
+
+/// <summary><c>struct msghdr</c>, on 64-bit systems.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct MsgHdr
+{
+    public void* Name;
+    public uint NameLength;
+    public IoVec* Vectors;
+    public nuint VectorCount;
+    public void* Control;
+    public nuint ControlLength;
+    public int Flags;
+}
+
 /// <summary>struct pollfd.</summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct PollFd
@@ -48,6 +69,7 @@ internal static unsafe partial class Libc
     public const int O_WRONLY = 1;
     public const int O_NONBLOCK = 0x800;
     public const int O_CLOEXEC = 0x80000;
+    public const int O_PATH = 0x200000;
 
     public const int F_GETFL = 3;
     public const int F_SETFL = 4;
@@ -112,6 +134,47 @@ internal static unsafe partial class Libc
     /// <summary><c>open</c> with its two fixed arguments only (no creation mode), so the variadic tail is never used.</summary>
     [LibraryImport(Libraries.Libc, SetLastError = true)]
     public static partial int open(byte* path, int flags);
+
+    /// <summary>
+    /// Opens files and folders to name them only (<c>O_PATH</c>), which needs no permission to read them; null, with none
+    /// left open, when one cannot be.
+    /// </summary>
+    public static int[]? OpenPaths(ReadOnlySpan<string> paths)
+    {
+        var descriptors = new int[paths.Length];
+        for (int i = 0; i < paths.Length; i++)
+        {
+            fixed (byte* path = System.Text.Encoding.UTF8.GetBytes(paths[i] + "\0"))
+                descriptors[i] = open(path, O_PATH | O_CLOEXEC);
+            if (descriptors[i] >= 0)
+                continue;
+            for (int opened = 0; opened < i; opened++)
+                close(descriptors[opened]);
+            return null;
+        }
+        return descriptors;
+    }
+
+    [LibraryImport(Libraries.Libc, SetLastError = true)]
+    private static partial nint sendmsg(int fd, MsgHdr* message, int flags);
+
+    /// <summary>Sends one byte with file descriptors (<c>SCM_RIGHTS</c>) on a Unix socket; 1, or -1 with the error set.</summary>
+    public static nint SendDescriptors(int fd, byte* data, int[] descriptors)
+    {
+        // A cmsghdr is a size_t length, the level and the type; its data follows and is padded to a size_t.
+        int length = sizeof(nuint) + 2 * sizeof(int) + descriptors.Length * sizeof(int);
+        int size = (length + sizeof(nuint) - 1) & ~(sizeof(nuint) - 1);
+        nuint* control = stackalloc nuint[size / sizeof(nuint)];
+        new Span<byte>(control, size).Clear();
+        control[0] = (nuint)length;
+        int* header = (int*)(control + 1);
+        header[0] = 1; // SOL_SOCKET
+        header[1] = 1; // SCM_RIGHTS
+        descriptors.CopyTo(new Span<int>(header + 2, descriptors.Length));
+        IoVec vector = new() { Base = data, Length = 1 };
+        MsgHdr message = new() { Vectors = &vector, VectorCount = 1, Control = control, ControlLength = (nuint)size };
+        return sendmsg(fd, &message, 0);
+    }
 
     [LibraryImport(Libraries.Libc, SetLastError = true)]
     public static partial long lseek(int fd, long offset, int whence);
