@@ -30,6 +30,32 @@ public sealed class InteractionTests
     }
 
     [TestMethod]
+    public void AHandlerIsToldWhenThePointerComesAndWhenItOrTheNodeGoes()
+    {
+        var told = new List<string>();
+        Node outer = null!;
+        var shown = new Signal<bool>(true);
+        void Outer(bool over) => told.Add(over ? "outer in" : "outer out");
+        using var ui = Harness.Open(() => Column((outer = Column(
+            Show(() => shown.Value, () => Box(50, 50).OnHoverChanged(over => told.Add(over ? "inner in" : "inner out"))),
+            Box(50, 50))).OnHoverChanged(Outer)));
+
+        ui.Window.Move(10, 10);
+        ui.Window.Move(20, 20);
+        ui.Window.Move(20, 70);
+        Assert.AreEqual("inner in, outer in, inner out", string.Join(", ", told));
+        told.Clear();
+        ui.Window.Move(10, 10);
+        shown.Value = false;
+        ui.Settle();
+        Assert.AreEqual("inner in, inner out", string.Join(", ", told), "the node went from under the pointer");
+        told.Clear();
+        outer.RemoveHoverChanged(Outer);
+        ui.Window.Leave();
+        Assert.IsEmpty(told);
+    }
+
+    [TestMethod]
     public void HoverAppliesTheStateStyleAndOnlyRepaints()
     {
         StackLayout box = Box(50, 50).Background(Normal).Hover(s => s.Background(Hovered));

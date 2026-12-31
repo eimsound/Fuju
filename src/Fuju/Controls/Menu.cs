@@ -685,6 +685,7 @@ internal sealed partial class MenuLevel : ISlottedAnimator
             wrapped |= AddGroup(column, look.Group(group, groupIndex, groups), group);
         _column = column;
         column.AlignItems(Align.Stretch);
+        column.AttachFragment(new Closing(this));
         NodeInput.AddBehaviorKeyDown(column, OnKey); // Inside the scroller, which would take Home, End and the arrows for scrolling.
         return column;
     }
@@ -704,9 +705,7 @@ internal sealed partial class MenuLevel : ISlottedAnimator
         if (entry.IsEnabled is { } enabled)
             row.Enabled(enabled);
         row.Interaction.Semantics = entry;
-        var probe = new HoverProbe(this, index);
-        row.AttachFragment(probe);
-        probe.InteractionStateFrom(row);
+        row.OnHoverChanged(over => OnHover(index, over));
 
         _items.Add(row);
         _itemEntries.Add(entry);
@@ -969,17 +968,14 @@ internal sealed partial class MenuLevel : ISlottedAnimator
         return true;
     }
 
-    /// <summary>Follows an item's hover, for the submenu timing.</summary>
-    private sealed class HoverProbe : Node
+    /// <summary>Ends the submenu's wait and closes it when the level goes, whose entries may be shown again.</summary>
+    private sealed class Closing : Node
     {
         private readonly MenuLevel _level;
-        private readonly int _index;
-        private bool _hovered;
 
-        public HoverProbe(MenuLevel level, int index)
+        public Closing(MenuLevel level)
         {
             _level = level;
-            _index = index;
             MarkAsFragment();
         }
 
@@ -987,21 +983,10 @@ internal sealed partial class MenuLevel : ISlottedAnimator
         protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding) => default;
 
         /// <inheritdoc/>
-        protected internal override void OnStateSourceChanged()
-        {
-            bool hovered = _level._items[_index].InteractionState is { IsHovered: true };
-            if (hovered == _hovered)
-                return;
-            _hovered = hovered;
-            _level.OnHover(_index, hovered);
-        }
-
-        /// <inheritdoc/>
         protected override void OnUnmount()
         {
             _level.CancelWait();
-            if (_level._openSub.Peek() == _index)
-                _level.SetOpenSub(-1); // The menu closed with its submenu; the entry may be shown again.
+            _level.SetOpenSub(-1);
         }
     }
 }

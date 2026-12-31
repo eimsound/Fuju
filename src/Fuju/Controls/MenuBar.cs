@@ -296,9 +296,11 @@ public sealed partial class MenuBarNode : Layout
             .Role(SemanticRole.MenuItem);
         _roving.Add(button);
 
-        var probe = new HoverProbe(this, entry);
-        button.AttachFragment(probe);
-        probe.InteractionStateFrom(button);
+        button.OnHoverChanged(over =>
+        {
+            if (over)
+                OnItemHovered(entry); // With a menu open, hovering another item switches to its menu.
+        });
         item.Peek().ApplyItemContainer(button);
     }
 
@@ -394,35 +396,6 @@ public sealed partial class MenuBarNode : Layout
         {
             _entries[focused].Menu.Open();
             e.Handled = true;
-        }
-    }
-
-    /// <summary>Follows a top-level item's hover state so hovering another item while a menu is open switches menus.</summary>
-    private sealed class HoverProbe : Node
-    {
-        private readonly MenuBarNode _bar;
-        private readonly Entry _entry;
-        private bool _hovered;
-
-        public HoverProbe(MenuBarNode bar, Entry entry)
-        {
-            _bar = bar;
-            _entry = entry;
-            MarkAsFragment();
-        }
-
-        /// <inheritdoc/>
-        protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding) => default;
-
-        /// <inheritdoc/>
-        protected internal override void OnStateSourceChanged()
-        {
-            bool hovered = _entry.Button.InteractionState is { IsHovered: true };
-            if (hovered == _hovered)
-                return;
-            _hovered = hovered;
-            if (hovered)
-                _bar.OnItemHovered(_entry);
         }
     }
 }

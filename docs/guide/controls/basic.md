@@ -487,6 +487,7 @@ your own gets the same mouse, keyboard, focus and accessibility handling:
 | `.Draggable(e => ..., threshold)` | reports a pointer drag, with its phase and distance; with `axis:`, only a drag along that axis, leaving a finger moving across it to the scroll view around (a flip view, a list item's swipe, a slider), with `direction:` too, only that way along it (a pull to refresh: `DragDirection.Forward`, a pull down), and with `pointers:`, only from those kinds of pointer (`DragPointers.HeldTouch`: a finger only once held still, as tabs are lifted); each step has its `Timestamp` and the pointer's `Velocity` for telling a flick from a slow release |
 | `.OnDoubleClick(action)` | a double click with the primary button, by the system's double-click speed |
 | `.OnPointerPressed(e => ...)`, `.OnPointerMoved`, `.OnPointerReleased`, `.OnPointerCanceled` | every press, move and release over the node, any button, and a pointer the system took away |
+| `.OnHoverChanged(over => ...)` | the pointer comes over the node or a descendant (`true`) and leaves them, or the node goes from under it (`false`); a look alone needs only the style's `.Hover(...)` |
 | `.OnPinch(e => ...)` | two fingers pinching over the node, or a trackpad's pinch: the scale and the turn (radians, clockwise) since it started and the point between the fingers |
 | `.TabStop(false)` | keeps a focusable node out of `Tab` order |
 | `.InteractionStateFrom(node)` | a part that shows another node's hover, press and focus |
@@ -541,6 +542,27 @@ public sealed partial class Sketch : Component
             .OnPointerPressed(e => Last = $"{e.Button} down at {e.Position.X:0}, {e.Position.Y:0}")
             .OnPointerMoved(e => Last = $"moved to {e.Position.X:0}, {e.Position.Y:0}")
             .OnPointerReleased(e => Last = $"{e.Button} up");
+}
+```
+<!-- endsnippet -->
+
+`.OnHoverChanged` is for what happens elsewhere while the pointer is over a node: a legend that highlights a series, a
+preview. Give what it shows another way in as well, such as the focus here, since a finger does not hover. For the
+node's own look, use the style's `.Hover(...)`.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsBasic/Pointer.cs#hover-changed -->
+```csharp
+public sealed partial class Legend(IReadOnlyList<string> series) : Component
+{
+    [State] public partial string? Highlighted { get; set; } // what a chart beside it draws stronger
+
+    protected override Node Build() =>
+        Column(
+            For(() => series, name => name, name => Text(name)
+                .Padding(8, 4)
+                .Focusable()
+                .OnHoverChanged(over => Highlighted = over ? name : null)
+                .OnFocusChanged(focused => Highlighted = focused ? name : null)));
 }
 ```
 <!-- endsnippet -->

@@ -40,3 +40,18 @@ public sealed partial class Sketch : Component
             .OnPointerReleased(e => Last = $"{e.Button} up");
 }
 // endsnippet: pointer-events
+
+// snippet: hover-changed
+public sealed partial class Legend(IReadOnlyList<string> series) : Component
+{
+    [State] public partial string? Highlighted { get; set; } // what a chart beside it draws stronger
+
+    protected override Node Build() =>
+        Column(
+            For(() => series, name => name, name => Text(name)
+                .Padding(8, 4)
+                .Focusable()
+                .OnHoverChanged(over => Highlighted = over ? name : null)
+                .OnFocusChanged(focused => Highlighted = focused ? name : null)));
+}
+// endsnippet: hover-changed

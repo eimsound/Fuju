@@ -78,6 +78,9 @@ internal sealed class NodeInput
     public List<NestedScrollConnection>? NestedScroll;
     public Action<bool>? FocusChanged;
 
+    /// <summary>The pointer came over the node or left it; see <c>.OnHoverChanged(...)</c>.</summary>
+    public Action<bool>? HoverChanged;
+
     /// <summary>Context requests that reach the node; see <c>.OnContextRequested(...)</c>.</summary>
     public Action<ContextRequestedEventArgs>? ContextRequested;
 

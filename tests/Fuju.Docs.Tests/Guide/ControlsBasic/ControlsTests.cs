@@ -91,6 +91,13 @@ public sealed class ControlsTests
             ui.RightClick(sketch);
             Assert.AreEqual("Secondary up", sketch.Last);
         }
+
+        var legend = new Legend(["Rain", "Sun"]);
+        using (var ui = UITest.Mount(() => Column(legend)))
+        {
+            ui.Hover(ui.FindByText("Sun"));
+            Assert.AreEqual("Sun", legend.Highlighted);
+        }
     }
 
     [TestMethod]

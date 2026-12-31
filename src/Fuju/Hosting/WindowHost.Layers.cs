@@ -116,18 +116,18 @@ public sealed partial class WindowHost
 
     private static void ClearInteraction(ref Node? field, bool hovered)
     {
-        for (Node? node = field; node is not null; node = node.Parent)
+        Node? from = field;
+        field = null;
+        for (Node? node = from; node is not null; node = node.Parent)
         {
             if (node.InteractionState is { } interaction)
             {
                 if (hovered)
-                    interaction.IsHovered = false;
+                    interaction.SetHovered(node, false);
                 else
                     interaction.IsPressed = false;
             }
         }
-
-        field = null;
     }
 }
 

@@ -119,6 +119,38 @@ public static partial class InputModifiers
         return node;
     }
 
+    /// <summary>
+    /// Calls a handler when the pointer comes over the node or a descendant (<see langword="true"/>) and when it leaves
+    /// them (<see langword="false"/>), also because the node goes from the window under it. Moving among the node's
+    /// descendants calls nothing.
+    /// </summary>
+    /// <remarks>
+    /// This is the state that the style's <c>Hover</c> layer and <see cref="Node.IsHovered"/> show: a look that only
+    /// changes under the pointer needs the layer alone. Each node above a hovered one is hovered too, and a node hidden
+    /// behind another at the pointer is not. A finger hovers nothing. Do not put there what
+    /// people using the keyboard or a touch screen could not reach another way.
+    /// </remarks>
+    /// <param name="node">The node.</param>
+    /// <param name="handler">What to call.</param>
+    /// <example><c>Row(...).OnHoverChanged(over =&gt; Hovered = over ? item : null)</c></example>
+    public static T OnHoverChanged<T>(this T node, Action<bool> handler)
+        where T : Node
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        NodeInput.Of(node).HoverChanged += handler;
+        return node;
+    }
+
+    /// <summary>Stops calling a handler that <see cref="OnHoverChanged{T}"/> added.</summary>
+    public static T RemoveHoverChanged<T>(this T node, Action<bool> handler)
+        where T : Node
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        if (node.InteractionState?.Input is { } input)
+            input.HoverChanged -= handler;
+        return node;
+    }
+
     // ---- Keyboard ----
 
     /// <summary>

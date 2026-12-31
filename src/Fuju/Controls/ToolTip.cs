@@ -50,7 +50,7 @@ public sealed partial class ToolTipBehaviour : ISlottedAnimator
         _placement = placement;
         Popup = UI.ShowPopup(() => _open.Value, () => Presenter(_content.ToNode(static t => t.Wrap())), Options(placement));
         owner.AttachFragment(Popup);
-        var probe = new StateProbe(this, isTip: false);
+        var probe = new StateProbe(this);
         owner.AttachFragment(probe);
         probe.InteractionStateFrom(owner);
     }
@@ -90,7 +90,7 @@ public sealed partial class ToolTipBehaviour : ISlottedAnimator
     {
         for (Node? n = node.AttachedFragment; n is not null; n = n.AttachedFragment)
         {
-            if (n is StateProbe { IsTip: false } probe)
+            if (n is StateProbe probe)
                 return probe.Behaviour;
         }
 
@@ -110,10 +110,7 @@ public sealed partial class ToolTipBehaviour : ISlottedAnimator
     {
         PopupPresenter look = AppTheme.Design.Popups;
         Node root = look.AnimateToolTip(look.ToolTip(content).Role(SemanticRole.Tooltip));
-        var probe = new StateProbe(this, isTip: true);
-        root.AttachFragment(probe);
-        probe.InteractionStateFrom(root);
-        return root;
+        return root.OnHoverChanged(OnTipHovered);
     }
 
     private void OnOwnerState()
@@ -163,9 +160,9 @@ public sealed partial class ToolTipBehaviour : ISlottedAnimator
         }
     }
 
-    private void OnTipState(Node tip)
+    private void OnTipHovered(bool over)
     {
-        _overTip = tip.InteractionState is { IsHovered: true };
+        _overTip = over;
         if (!_overTip && !_hovered && !_focusShown)
             Close();
     }
@@ -286,20 +283,16 @@ public sealed partial class ToolTipBehaviour : ISlottedAnimator
         public override void OnClosed() => Current = null;
     }
 
-    /// <summary>Follows the owner's (or the tooltip's own) hover, press and focus.</summary>
+    /// <summary>Follows the owner's hover, press and focus, and closes the tooltip when the owner goes.</summary>
     private sealed class StateProbe : Node
     {
         private readonly ToolTipBehaviour _behaviour;
-        private readonly bool _isTip;
-
-        public bool IsTip => _isTip;
 
         public ToolTipBehaviour Behaviour => _behaviour;
 
-        public StateProbe(ToolTipBehaviour behaviour, bool isTip)
+        public StateProbe(ToolTipBehaviour behaviour)
         {
             _behaviour = behaviour;
-            _isTip = isTip;
             MarkAsFragment();
         }
 
@@ -307,20 +300,10 @@ public sealed partial class ToolTipBehaviour : ISlottedAnimator
         protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding) => default;
 
         /// <inheritdoc/>
-        protected internal override void OnStateSourceChanged()
-        {
-            if (_isTip)
-                _behaviour.OnTipState(Parent!);
-            else
-                _behaviour.OnOwnerState();
-        }
+        protected internal override void OnStateSourceChanged() => _behaviour.OnOwnerState();
 
         /// <inheritdoc/>
-        protected override void OnUnmount()
-        {
-            if (!_isTip)
-                _behaviour.Close();
-        }
+        protected override void OnUnmount() => _behaviour.Close();
     }
 }
 

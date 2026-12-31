@@ -99,7 +99,7 @@ Guide: [styling](https://github.com/eimsound/Fuju/blob/main/docs/guide/styling.m
 `node.InvokeStep(amount)` before it works out a value, and sets nothing if that returns true),
 `.Repeating(...)`, `.Draggable(onDrag, threshold, systemMultiple)`, `.DragSource`/`.DropTarget`, `.Focusable()`,
 `.TabStop(...)`, `.OnControlKeyDown(handler, first)` (a control's own keys, after the application's `.OnKeyDown`),
-`.OnScroll(handler, first)`, `.OnFocusChanged`/`.RemoveFocusChanged`, `.InteractionStateFrom(control)`,
+`.OnScroll(handler, first)`, `.OnFocusChanged`/`.RemoveFocusChanged`, `.OnHoverChanged`/`.RemoveHoverChanged`, `.InteractionStateFrom(control)`,
 `node.AddInteractionFollower(node)`, `node.GetInteraction()`. Each behaviour also tells assistive technology what the
 node is; `.Role`, `.AccessibleName`, `.Semantics(...)` and `node.SemanticBehaviour` describe the rest.
 Guide: [accessibility](https://github.com/eimsound/Fuju/blob/main/docs/guide/accessibility.md),

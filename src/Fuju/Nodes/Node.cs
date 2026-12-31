@@ -640,6 +640,7 @@ public abstract partial class Node : Observable
         if (!IsMounted)
             return;
         _host?.ActiveSemantics?.OnUnmounting(this);
+        _extras?.Interaction?.SetHovered(this, false);
         _extras?.Attached?.Unmount();
         for (int i = 0; i < _childCount; i++)
             _children![i].Unmount();
@@ -650,7 +651,7 @@ public abstract partial class Node : Observable
         _extras?.Interaction?.Behavior?.Unmounted(this);
         _extras?.Selection?.Unmounted(this);
         if (_extras?.Interaction is { } interaction)
-            interaction.IsHovered = interaction.IsPressed = interaction.IsKeyPressed = interaction.IsFocused = interaction.IsFocusVisible = false; // IsDragOver: the drag-and-drop behaviour clears it (DragDropBehavior.Unmounted).
+            interaction.IsPressed = interaction.IsKeyPressed = interaction.IsFocused = interaction.IsFocusVisible = false; // IsDragOver: the drag-and-drop behaviour clears it (DragDropBehavior.Unmounted).
         _flags &= ~(NodeFlags.Mounted | NodeFlags.LayoutBoundary | NodeFlags.FirstLineRead);
 
         // Its paint record numbers paintings of this window, which another window's numbers may equal: wherever the node is

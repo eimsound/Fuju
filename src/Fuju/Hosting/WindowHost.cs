@@ -1594,23 +1594,15 @@ public sealed partial class WindowHost : IWindowEvents
             return;
         _hovered = hit;
 
+        // A handler may take nodes out, which moves what is hovered: the rest of the walk is then no longer true.
         for (Node? node = old; node is not null; node = node.Parent)
         {
             if (node.InteractionState is { IsHovered: true } interaction && !node.IsAncestorOrSelf(hit))
-            {
-                interaction.IsHovered = false;
-                interaction.OnStateChanged(node, interaction.Hover);
-            }
+                interaction.SetHovered(node, false);
         }
 
-        for (Node? node = hit; node is not null; node = node.Parent)
-        {
-            if (node.InteractionState is { IsHovered: false } interaction)
-            {
-                interaction.IsHovered = true;
-                interaction.OnStateChanged(node, interaction.Hover);
-            }
-        }
+        for (Node? node = hit; node is not null && _hovered == hit; node = node.Parent)
+            node.InteractionState?.SetHovered(node, true);
     }
 
     /// <summary>
@@ -1679,13 +1671,10 @@ public sealed partial class WindowHost : IWindowEvents
 
         if (subtree.IsAncestorOrSelf(_hovered))
         {
-            for (Node? node = _hovered; node is not null && node != parent; node = node.Parent)
-            {
-                if (node.InteractionState is { } interaction)
-                    interaction.IsHovered = false;
-            }
-
+            Node? hovered = _hovered;
             _hovered = parent;
+            for (Node? node = hovered; node is not null && node != parent; node = node.Parent)
+                node.InteractionState?.SetHovered(node, false);
         }
 
         if (subtree.IsAncestorOrSelf(_captured))

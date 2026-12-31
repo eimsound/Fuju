@@ -290,6 +290,20 @@ internal sealed class Interaction
             Followers![i].OnStateSourceChanged();
     }
 
+    /// <summary>
+    /// The pointer came over <paramref name="node"/> or left it: repaints what shows it and tells the application's
+    /// handlers. Nothing if it is so already.
+    /// </summary>
+    public void SetHovered(Node node, bool hovered)
+    {
+        if (IsHovered == hovered)
+            return;
+        IsHovered = hovered;
+        OnStateChanged(node, Hover);
+        if (Input?.HoverChanged is { } handler)
+            Handlers.Invoke(node, handler, hovered);
+    }
+
     public void AddFollower(Node follower)
     {
         Followers ??= new Node[2];
