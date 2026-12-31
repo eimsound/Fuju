@@ -7,6 +7,19 @@ namespace Fuju;
 
 public static partial class Modifiers
 {
+    /// <summary>
+    /// Binds how far a table is scrolled two ways to reactive state, as
+    /// <see cref="ScrollOffset{T}(T, Func{Point}, Action{Point}?)"/> does for a list: the first value is where it opens, a
+    /// changed one scrolls it there at once, and a scroll of any kind reports the new offset. The rows follow the vertical part, the columns the horizontal one.
+    /// </summary>
+    public static TableViewNode<T, TKey> ScrollOffset<T, TKey>(this TableViewNode<T, TKey> table, Func<Point> offset, Action<Point>? onChanged = null)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(table);
+        ScrollOffsetBinding.Start(table.Rows, offset, onChanged);
+        return table;
+    }
+
     /// <summary>Keeps the first <paramref name="count"/> columns in place while the table scrolls across.</summary>
     /// <remarks>Columns stay frozen only while they leave at least 48 px for the others; beyond that they scroll.</remarks>
     public static TableViewNode<T, TKey> FrozenColumns<T, TKey>(this TableViewNode<T, TKey> table, int count)

@@ -5,6 +5,19 @@ namespace Fuju;
 
 public static partial class Modifiers
 {
+    /// <summary>
+    /// Binds how far a tree is scrolled two ways to reactive state, as
+    /// <see cref="ScrollOffset{T}(T, Func{Point}, Action{Point}?)"/> does for a list: the first value is where it opens, a
+    /// changed one scrolls it there at once, and a scroll of any kind reports the new offset.
+    /// </summary>
+    public static TreeViewNode<T, TKey> ScrollOffset<T, TKey>(this TreeViewNode<T, TKey> tree, Func<Point> offset, Action<Point>? onChanged = null)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        ScrollOffsetBinding.Start(tree.Rows, offset, onChanged);
+        return tree;
+    }
+
     /// <summary>Sets how many items can be selected, the tree keeping the selection.</summary>
     public static TreeViewNode<T, TKey> Selects<T, TKey>(this TreeViewNode<T, TKey> tree, SelectionMode mode)
         where TKey : notnull

@@ -246,7 +246,7 @@ public sealed class ScrollViewNode : Scroller, IPinchTarget
     }
 
     /// <summary>Whether the node has been laid out, and its offset is one that has been shown.</summary>
-    internal bool IsLaidOut => _laidOut;
+    internal override bool IsLaidOut => _laidOut;
 
     private protected override bool AwaitsFirstLayout => !_laidOut;
 
@@ -499,12 +499,47 @@ public static partial class Modifiers
     /// <example><c>ScrollView(article).ScrollOffset(() =&gt; Place, at =&gt; Place = at)</c></example>
     public static ScrollViewNode ScrollOffset(this ScrollViewNode node, Func<Point> offset, Action<Point>? onChanged = null)
     {
+        ScrollOffsetBinding.Start(node, offset, onChanged);
+        return node;
+    }
+
+    /// <summary>
+    /// Binds how far a scrolling container is scrolled two ways to reactive state, as
+    /// <see cref="ScrollOffset(ScrollViewNode, Func{Point}, Action{Point}?)"/> does for a scroll view: a lazy list, a
+    /// hierarchy list, a scroller of your own.
+    /// </summary>
+    /// <remarks>
+    /// The offset of a lazy list whose items size themselves is an estimate (see <see cref="Scroller.ContentSize"/>). The
+    /// list opens at the first value by the extents of the items it measures there, so items of like sizes are found
+    /// where they were left; <c>.ItemExtent(...)</c> makes it exact. The key of the item at the top, with
+    /// <c>ScrollToItem</c>, finds an item whatever changed around it.
+    /// </remarks>
+    /// <param name="node">The scrolling container.</param>
+    /// <param name="offset">The offset: x from the start edge, y from the top; clamped to the content.</param>
+    /// <param name="onChanged">
+    /// Called with each new offset, once a frame at most while it scrolls, and with the clamped one for a value outside the content.
+    /// Without it the value only scrolls the container.
+    /// </param>
+    /// <example><c>List(() =&gt; Mails, m =&gt; m.Id, MailRow).ScrollOffset(() =&gt; Place, at =&gt; Place = at)</c></example>
+    public static T ScrollOffset<T>(this T node, Func<Point> offset, Action<Point>? onChanged = null)
+        where T : Scroller
+    {
+        ScrollOffsetBinding.Start(node, offset, onChanged);
+        return node;
+    }
+
+    /// <summary>
+    /// Binds how far a text area's text, or a one-line field's, is scrolled inside its box two ways to reactive state, as
+    /// <see cref="ScrollOffset(ScrollViewNode, Func{Point}, Action{Point}?)"/> does for a scroll view. Where the system's
+    /// own text field edits the text, it scrolls it, and the binding does nothing.
+    /// </summary>
+    /// <param name="node">The field.</param>
+    /// <param name="offset">The offset: x from the start edge, y from the top; clamped to the text.</param>
+    /// <param name="onChanged">Called with each new offset, the caret's scrolling included; without it the value only scrolls the text.</param>
+    public static TextEditorNode ScrollOffset(this TextEditorNode node, Func<Point> offset, Action<Point>? onChanged = null)
+    {
         ArgumentNullException.ThrowIfNull(node);
-        ArgumentNullException.ThrowIfNull(offset);
-        var binding = new ScrollOffsetBinding(node, onChanged);
-        Binding<Point>.Start(binding, offset, static (b, v) => ((ScrollOffsetBinding)b).Apply(v));
-        if (onChanged is not null)
-            binding.Run();
+        ScrollOffsetBinding.Start(node.View, offset, onChanged);
         return node;
     }
 
@@ -522,9 +557,19 @@ public static partial class Modifiers
 /// Reports a scroll node's offset, and keeps what was last given or reported: the state's answer to a report is not a
 /// request to scroll, which would stop the glide or the fling that is still moving the content.
 /// </summary>
-internal sealed class ScrollOffsetBinding(ScrollViewNode node, Action<Point>? onChanged) : Computation
+internal sealed class ScrollOffsetBinding(Scroller node, Action<Point>? onChanged) : Computation
 {
     private Point _known;
+
+    internal static void Start(Scroller node, Func<Point> offset, Action<Point>? onChanged)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        ArgumentNullException.ThrowIfNull(offset);
+        var binding = new ScrollOffsetBinding(node, onChanged);
+        Binding<Point>.Start(binding, offset, static (b, v) => ((ScrollOffsetBinding)b).Apply(v));
+        if (onChanged is not null)
+            binding.Run();
+    }
 
     internal void Apply(Point offset)
     {

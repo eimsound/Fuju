@@ -16,6 +16,7 @@ public sealed partial class TextEditorNode
     private Action<Point>? _edgeFollow;
     private float _scrollX; // From the left of the laid-out text, whatever the direction.
     private double _scrollY;
+    private Point? _firstScroll; // Where to open at the first layout, from the start edge across.
     private bool _revealCaret;
     private bool _besideKept;
 
@@ -132,12 +133,26 @@ public sealed partial class TextEditorNode
         public void StopGlide() => StopScrollAnimation();
 
         /// <inheritdoc/>
-        protected override void ScrollByCore(float dx, float dy) =>
-            _owner.ScrollTo(_owner._scrollX + (IsRightToLeft ? -dx : dx), _owner._scrollY + dy);
+        private protected override bool AwaitsFirstLayout => !IsLaidOut;
+
+        /// <inheritdoc/>
+        protected override void ScrollByCore(float dx, float dy)
+        {
+            if (!IsLaidOut)
+                _owner._firstScroll = (_owner._firstScroll ?? default).Offset(dx, dy);
+            else
+                _owner.ScrollTo(_owner._scrollX + (IsRightToLeft ? -dx : dx), _owner._scrollY + dy);
+        }
 
         /// <inheritdoc/>
         protected override void ScrollToCore(Point offset)
         {
+            if (!IsLaidOut)
+            {
+                _owner._firstScroll = offset;
+                return;
+            }
+
             // An axis that was not asked to move keeps its exact position: the offset recorded is its nearest float.
             Point recorded = CurrentOffsetUntracked;
             float x = offset.X == recorded.X ? _owner._scrollX : IsRightToLeft ? _owner.MaxScrollX - offset.X : offset.X;

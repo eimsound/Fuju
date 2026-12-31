@@ -5,6 +5,19 @@ namespace Fuju;
 
 public static partial class Modifiers
 {
+    /// <summary>
+    /// Binds how far a list view is scrolled two ways to reactive state, as
+    /// <see cref="ScrollOffset{T}(T, Func{Point}, Action{Point}?)"/> does for a list: the first value is where it opens, a
+    /// changed one scrolls it there at once, and a scroll of any kind reports the new offset.
+    /// </summary>
+    public static ListViewNode<T, TKey> ScrollOffset<T, TKey>(this ListViewNode<T, TKey> list, Func<Point> offset, Action<Point>? onChanged = null)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(list);
+        ScrollOffsetBinding.Start(list.Items, offset, onChanged);
+        return list;
+    }
+
     /// <summary>Sets how many items can be selected in a <see cref="ListViewNode{T, TKey}"/>.</summary>
     public static ListViewNode<T, TKey> Selects<T, TKey>(this ListViewNode<T, TKey> list, SelectionMode mode)
         where TKey : notnull

@@ -1045,6 +1045,14 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
         TextLayout layout = _editor.Layout;
         float maxX = Math.Max(0, layout.AlignWidth + CaretWidth - viewport.Width);
         double maxY = Math.Max(0, layout.TotalHeight - viewport.Height);
+        if (_firstScroll is { } first)
+        {
+            _firstScroll = null;
+            _scrollX = IsRightToLeft ? maxX - first.X : first.X;
+            _scrollY = first.Y;
+            _revealCaret = false;
+        }
+
         _scrollX = Math.Clamp(_scrollX, 0, maxX);
         _scrollY = Math.Clamp(_scrollY, 0, maxY);
         if (!_revealCaret)

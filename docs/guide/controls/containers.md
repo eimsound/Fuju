@@ -180,6 +180,26 @@ one for a horizontal list in right-to-left layout. The item need not have been c
 has the place where it was asked for, or as near as the ends of the list allow. If the item changes size after that,
 its start stays where it is, not the place.
 
+`.ScrollOffset(value, onChanged)` binds the offset both ways here too, on a hierarchy list, `ListView`, `TreeView`,
+`TableView` (both axes), `GridView`, a scroller of your own and, for the text inside its box, `TextArea` and `TextField`
+(where the system's own field edits the text, it scrolls it and the binding does nothing):
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Scrolling.cs#list-offset -->
+```csharp
+public sealed partial class Inbox(List<string> subjects, Signal<Point> place) : Component
+{
+    protected override Node Build() =>
+        List(() => subjects, subject => subject, subject => Text(subject).Padding(8))
+            .ScrollOffset(() => place.Value, at => place.Value = at);
+}
+```
+<!-- endsnippet -->
+
+A list whose items size themselves counts the ones it has not measured at their average, so its offset is an estimate.
+It opens at the first value by the size of the items it finds there: exactly where it was left when they are of one
+size, near it when they are not. `.ItemExtent(...)` makes offsets exact. To open at an item whatever changed around it,
+keep its key and call `ScrollToItem`.
+
 How it sizes, creates and destroys items is explained in [Layout](../layout.md#the-lazy-list). Inside a selection
 area, a selection runs through its items and copies the ones out of view too; see
 [Selecting through a lazy list](../text.md#selecting-through-a-lazy-list).

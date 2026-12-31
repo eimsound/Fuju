@@ -116,6 +116,7 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
     private ScrollAxes _barAxes = ScrollAxes.Both;
     private float _paintOutset;
     private bool _userScroll = true;
+    private bool _laidOut;
 
     // Smooth scrolling: a track for programmatic ScrollTo/ScrollBy(animate: true) and a monotonic cubic Hermite
     // glide for discrete wheel notches, both applied as deltas (a list's offsets are estimates).
@@ -569,6 +570,15 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
     private protected virtual bool AwaitsFirstLayout => false;
 
     /// <summary>
+    /// Whether an offset along an axis the container does not scroll is still its to keep: a list that has not been laid
+    /// out may yet be told to scroll across.
+    /// </summary>
+    private protected virtual bool KeepsUnscrolledAxis => false;
+
+    /// <summary>Whether the container has been laid out, and its offset is one that has been shown.</summary>
+    internal virtual bool IsLaidOut => _laidOut;
+
+    /// <summary>
     /// Whether the next layout is to put the content somewhere along an axis that the recorded offset does not tell, so
     /// that a glide starting now, a wheel's or an animated scroll's, ends where its distance takes it, not on an edge
     /// near the recorded offset.
@@ -923,6 +933,7 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
     /// <param name="content">The size of the content, or an estimate of it.</param>
     protected void SetMetrics(Point offset, Size viewport, Size content)
     {
+        _laidOut = true;
         bool extents = viewport != _viewport || content != _content;
         bool moved = offset != _offset && IsMounted;
         Set(ref _offset, offset);
@@ -1027,7 +1038,7 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
         _ => offset,
     };
 
-    private float Restrict(float value, ScrollAxes axis) => (_axes & axis) != 0 ? value : (axis == ScrollAxes.Horizontal ? ReachedOffset.X : ReachedOffset.Y);
+    private float Restrict(float value, ScrollAxes axis) => (_axes & axis) != 0 || KeepsUnscrolledAxis ? value : (axis == ScrollAxes.Horizontal ? ReachedOffset.X : ReachedOffset.Y);
 
     // ---- Events ----
 

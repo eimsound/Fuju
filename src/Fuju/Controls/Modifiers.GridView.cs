@@ -6,6 +6,19 @@ namespace Fuju;
 
 public static partial class Modifiers
 {
+    /// <summary>
+    /// Binds how far a grid is scrolled two ways to reactive state, as
+    /// <see cref="ScrollOffset{T}(T, Func{Point}, Action{Point}?)"/> does for a list: the first value is where it opens, a
+    /// changed one scrolls it there at once, and a scroll of any kind reports the new offset.
+    /// </summary>
+    public static GridViewNode<T, TKey> ScrollOffset<T, TKey>(this GridViewNode<T, TKey> grid, Func<Point> offset, Action<Point>? onChanged = null)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(grid);
+        ScrollOffsetBinding.Start(grid.Scroll, offset, onChanged);
+        return grid;
+    }
+
     /// <summary>Sets the size of the tiles, in logical pixels.</summary>
     public static GridViewNode<T, TKey> ItemSize<T, TKey>(this GridViewNode<T, TKey> grid, float width, float height)
         where TKey : notnull

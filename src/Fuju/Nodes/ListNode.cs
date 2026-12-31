@@ -89,6 +89,7 @@ public abstract partial class ListNode : Scroller
     private float _revealLength = float.NaN;
     private float _revealPosition = float.NaN; // A place inside the item, as a fraction of its extent; NaN: _revealStart.
     private bool _placed; // The place was laid out and has not been painted: measured again, it is found again.
+    private Point? _firstOffset; // Where to open at the first layout, which measures the items that tell where that is.
     private float _placeDelta; // What was scrolled after the place was asked for and before it was laid out.
     private bool _crossBounded;
     private bool _atStart = true;
@@ -690,6 +691,7 @@ public abstract partial class ListNode : Scroller
             }
         }
 
+        _firstOffset = null;
         _revealIndex = index;
         _revealsTail = false;
         _revealAlignment = alignment;
@@ -723,6 +725,12 @@ public abstract partial class ListNode : Scroller
 
     /// <inheritdoc/>
     private protected sealed override bool OffsetIsPending(bool vertical) => vertical == _vertical && AwaitsPlace;
+
+    /// <inheritdoc/>
+    private protected sealed override bool AwaitsFirstLayout => !IsLaidOut;
+
+    /// <inheritdoc/>
+    private protected sealed override bool KeepsUnscrolledAxis => !IsLaidOut;
 
     /// <inheritdoc/>
     private protected sealed override void CancelPendingOffset()
@@ -810,6 +818,13 @@ public abstract partial class ListNode : Scroller
     /// <inheritdoc/>
     protected sealed override void ScrollToCore(Point offset)
     {
+        if (!IsLaidOut && float.IsFinite(offset.X) && float.IsFinite(offset.Y))
+        {
+            _firstOffset = offset;
+            _revealIndex = -1; // The last call wins.
+            return;
+        }
+
         ScrollAcross(_vertical ? offset.X : offset.Y, relative: false);
         int count = Count;
         if (count == 0)
@@ -852,6 +867,12 @@ public abstract partial class ListNode : Scroller
     /// <inheritdoc/>
     protected sealed override void ScrollByCore(float dx, float dy)
     {
+        if (!IsLaidOut && _revealIndex < 0)
+        {
+            _firstOffset = (_firstOffset ?? default).Offset(dx, dy);
+            return;
+        }
+
         ScrollAcross(_vertical ? dx : dy, relative: true);
         float delta = _vertical ? dy : dx;
         if (delta == 0)
@@ -982,7 +1003,8 @@ public abstract partial class ListNode : Scroller
         if (space <= 0)
         {
             _besideKept = _besideKnown = false;
-            Size size = MeasureList(pass, constraints, padding, false);
+            Size size = MeasureFromFirstOffset(pass, constraints, padding, false);
+            _firstOffset = null;
             NotifyMeasured();
             return size;
         }
@@ -999,12 +1021,13 @@ public abstract partial class ListNode : Scroller
                 : new Constraints(constraints.MinWidth, constraints.MaxWidth, MathF.Max(0, constraints.MinHeight - r), MathF.Max(0, constraints.MaxHeight - r));
             Edges kept = !_vertical ? padding with { Bottom = padding.Bottom + r }
                 : pass.RightToLeft ? padding with { Left = padding.Left + r } : padding with { Right = padding.Right + r };
-            Size size = MeasureList(pass, inner, kept, beside);
+            Size size = MeasureFromFirstOffset(pass, inner, kept, beside);
             Size viewport = ViewportSizeUntracked, content = ContentSizeUntracked;
             bool needed = _vertical ? content.Height > viewport.Height + 0.5f : content.Width > viewport.Width + 0.5f;
             if (needed == beside || attempt == 2)
             {
                 _besideKept = beside;
+                _firstOffset = null;
                 NotifyMeasured();
                 return _vertical ? new Size(size.Width + r, size.Height) : new Size(size.Width, size.Height + r);
             }
@@ -1019,6 +1042,32 @@ public abstract partial class ListNode : Scroller
 
     /// <summary>The space a bar beside the items took across the list at its last layout (none unless <see cref="ScrollBarMode.AlwaysBeside"/>).</summary>
     internal float KeptBesideSpace => _besideKept ? BesideSpace(_vertical ? VerticalBar : HorizontalBar) : 0;
+
+    /// <summary>
+    /// Lays the list out, the first time at the offset it was given before (<see cref="_firstOffset"/>): by the estimates,
+    /// and again while the items measured there put the offset elsewhere.
+    /// </summary>
+    private Size MeasureFromFirstOffset(LayoutPass pass, in Constraints constraints, in Edges padding, bool beside)
+    {
+        if (_firstOffset is not { } first || Count == 0)
+            return MeasureList(pass, constraints, padding, beside);
+        const int Attempts = 4; // Ours: the second is exact for items of one size; others settle near where they were.
+        float target = MathF.Max(0, _vertical ? first.Y : first.X);
+        for (int attempt = 1; ; attempt++)
+        {
+            double estimate = Estimate;
+            float along = target - _lead;
+            _anchor = along <= 0 ? 0 : FindOffset(along, estimate);
+            _anchorOffset = along <= 0 ? along : (float)(along - PrefixOf(_anchor, estimate));
+            _pendingDelta = 0;
+            _crossOffset = MathF.Max(0, _vertical ? first.X : first.Y);
+            Size size = MeasureList(pass, constraints, padding, beside);
+            float reached = _vertical ? CurrentOffsetUntracked.Y : CurrentOffsetUntracked.X;
+            if (attempt == Attempts || MathF.Abs(reached - target) <= EdgeTolerance || (_atEnd && reached < target))
+                return size;
+            pass.AllowRemeasure();
+        }
+    }
 
     private Size MeasureList(LayoutPass pass, in Constraints constraints, in Edges padding, bool beside)
     {

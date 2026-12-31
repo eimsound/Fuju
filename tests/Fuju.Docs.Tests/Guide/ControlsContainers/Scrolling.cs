@@ -31,6 +31,15 @@ public sealed partial class Article(Signal<Point> place) : Component
 }
 // endsnippet: scroll-offset
 
+// snippet: list-offset
+public sealed partial class Inbox(List<string> subjects, Signal<Point> place) : Component
+{
+    protected override Node Build() =>
+        List(() => subjects, subject => subject, subject => Text(subject).Padding(8))
+            .ScrollOffset(() => place.Value, at => place.Value = at);
+}
+// endsnippet: list-offset
+
 // snippet: list
 public sealed class Contacts(List<string> names) : Component
 {
