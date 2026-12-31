@@ -51,6 +51,14 @@ public sealed partial class UITest
         return effect;
     }
 
+    /// <summary>
+    /// Drags the drag source with a test identifier onto the node with another, as
+    /// <see cref="DragAndDrop(Node, Node, KeyModifiers)"/> does.
+    /// </summary>
+    /// <returns>What the drop did; <see cref="DragEffects.None"/> if nothing took it.</returns>
+    public DragEffects DragAndDrop(string sourceTestId, string targetTestId, KeyModifiers modifiers = KeyModifiers.None) =>
+        DragAndDrop(FindByTestId(sourceTestId), FindByTestId(targetTestId), modifiers);
+
     /// <summary>Drops files from another application (a file manager) onto a node, then runs until idle.</summary>
     /// <returns>What the drop did; <see cref="DragEffects.None"/> if nothing took it.</returns>
     public DragEffects DropFiles(Node target, params string[] paths) => Drop(target, TestDragData.FromFiles(paths));
@@ -62,6 +70,18 @@ public sealed partial class UITest
     /// <summary>Drops text from another application onto a node, then runs until idle.</summary>
     /// <returns>What the drop did; <see cref="DragEffects.None"/> if nothing took it.</returns>
     public DragEffects DropText(Node target, string text) => Drop(target, TestDragData.FromText(text));
+
+    /// <summary>Drops files from another application onto the node with a test identifier, as <see cref="DropFiles(Node, string[])"/> does.</summary>
+    /// <returns>What the drop did; <see cref="DragEffects.None"/> if nothing took it.</returns>
+    public DragEffects DropFiles(string testId, params string[] paths) => DropFiles(FindByTestId(testId), paths);
+
+    /// <summary>Drops files and folders from another application onto the node with a test identifier, as <see cref="DropFiles(Node, StorageItem[])"/> does.</summary>
+    /// <returns>What the drop did; <see cref="DragEffects.None"/> if nothing took it.</returns>
+    public DragEffects DropFiles(string testId, params StorageItem[] items) => DropFiles(FindByTestId(testId), items);
+
+    /// <summary>Drops text from another application onto the node with a test identifier, as <see cref="DropText(Node, string)"/> does.</summary>
+    /// <returns>What the drop did; <see cref="DragEffects.None"/> if nothing took it.</returns>
+    public DragEffects DropText(string testId, string text) => DropText(FindByTestId(testId), text);
 
     /// <summary>
     /// Drags data from another application into the window, over a node's centre, and drops it there, then runs until
@@ -84,6 +104,14 @@ public sealed partial class UITest
         RunUntilIdle();
         return effect;
     }
+
+    /// <summary>
+    /// Drags data from another application over the node with a test identifier and drops it there, as
+    /// <see cref="Drop(Node, TestDragData, DragEffects, KeyModifiers)"/> does.
+    /// </summary>
+    /// <returns>What the drop did; <see cref="DragEffects.None"/> if nothing took it.</returns>
+    public DragEffects Drop(string testId, TestDragData data, DragEffects allowed = AllEffects, KeyModifiers modifiers = KeyModifiers.None) =>
+        Drop(FindByTestId(testId), data, allowed, modifiers);
 
     /// <summary>The oldest file picker that is up in any window of the platform, or <see langword="null"/>.</summary>
     public TestFilePicker? OpenFilePicker

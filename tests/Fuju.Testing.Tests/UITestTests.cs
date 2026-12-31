@@ -38,6 +38,26 @@ public sealed class UITestTests
     }
 
     [TestMethod]
+    public void DraggingAndScrollingReachNodesByTestIdentifier()
+    {
+        var travelled = new List<Point>();
+        using var ui = UITest.Mount(() => Column(
+            Stack().Width(40).Height(40).Draggable(e => travelled.Add(e.Position)).TestId("grip"),
+            Stack().Width(40).Height(40).TestId("goal"),
+            ScrollView(Stack().Height(400)).Width(40).Height(40).TestId("log")));
+
+        ui.Drag("grip", "goal");
+        int moves = travelled.Count;
+        Assert.IsGreaterThan(0, moves);
+        ui.Drag("grip", new Point(100, 20), steps: 2);
+        Assert.IsGreaterThan(moves, travelled.Count);
+
+        ui.Scroll("log", 0, 30);
+        ui.RunAnimations();
+        Assert.AreEqual(30, ui.FindByTestId<ScrollViewNode>("log").ScrollOffset.Y);
+    }
+
+    [TestMethod]
     public void WaitsForBackgroundWorkAndAwaitedTasks()
     {
         var gate = new TaskCompletionSource();

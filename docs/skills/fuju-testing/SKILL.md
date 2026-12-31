@@ -112,7 +112,8 @@ A test names nodes by `.TestId("...")`. Add identifiers to the application's UI 
 | A slider's or number box's number | `ui.SetValue("id", 18)` |
 | An expander, tree item or combo box open or closed | `ui.Expand("id")`, `ui.Collapse("id")` |
 | Keyboard | `ui.Focus("id")`, `ui.Type(text)`, `ui.Press(Key.Enter)`, `ui.PressShortcut('s')`, `ui.Tab()` |
-| A drag, a scroll | `ui.Drag(from, to)`, `ui.Scroll(node, dx, dy)` |
+| A drag, a scroll | `ui.Drag("from", "to")` (or a point in the window), `ui.Scroll("id", dx, dy)` |
+| Drag and drop: within the window, from another application | `ui.DragAndDrop("source", "target")`; `ui.DropFiles("target", "/a.txt")`, `ui.DropText("target", text)` |
 | A finger: a tap, a double tap, a press and hold, a swipe, a pinch | `ui.Tap("id")`, `DoubleTap`, `LongPress`, `ui.Swipe("id", dx, dy)`, `ui.Pinch("id", scale)` (and `rotation:`, radians clockwise); raw touches with their own ids are `ui.Window.TouchDown(point, id)`, `TouchMove`, `TouchUp`, `TouchCancel` |
 
 The intent calls (`Fill`, `Check`, `Uncheck`, `Select`, `SetValue`, `Expand`, `Collapse`) do nothing when the control

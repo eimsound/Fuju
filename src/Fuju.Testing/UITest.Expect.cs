@@ -86,6 +86,15 @@ public sealed partial class UITest
     /// <summary>Moves the pointer over the node with a test identifier, as <see cref="Hover(Node)"/> does.</summary>
     public void Hover(string testId) => Hover(FindByTestId(testId));
 
+    /// <summary>Drags from the node with a test identifier to a point in window coordinates, as <see cref="Drag(Node, Point, int)"/> does.</summary>
+    public void Drag(string fromTestId, Point to, int steps = 8) => Drag(FindByTestId(fromTestId), to, steps);
+
+    /// <summary>Drags from the node with a test identifier to the node with another, as <see cref="Drag(Node, Node, int)"/> does.</summary>
+    public void Drag(string fromTestId, string toTestId, int steps = 8) => Drag(FindByTestId(fromTestId), FindByTestId(toTestId), steps);
+
+    /// <summary>Scrolls over the node with a test identifier, as <see cref="Scroll(Node, float, float)"/> does.</summary>
+    public void Scroll(string testId, float deltaX, float deltaY) => Scroll(FindByTestId(testId), deltaX, deltaY);
+
     /// <summary>Taps the node with a test identifier with a finger, as <see cref="Tap(Node)"/> does.</summary>
     public void Tap(string testId) => Tap(FindByTestId(testId));
 

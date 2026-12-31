@@ -4,7 +4,7 @@ namespace Fuju.Testing;
 
 /// <summary>
 /// The window's drag and drop and file pickers: it records what the core asks (a drop registration, a drag, a picker)
-/// and lets a test play the system's part. <see cref="UITest"/> has the same by intent: <see cref="UITest.DragAndDrop"/>,
+/// and lets a test play the system's part. <see cref="UITest"/> has the same by intent: <see cref="UITest.DragAndDrop(Node, Node, KeyModifiers)"/>,
 /// <see cref="UITest.DropFiles(Node, string[])"/>, <see cref="UITest.AnswerFilePicker(string[])"/>.
 /// </summary>
 public partial class TestWindow : IPlatformDragDrop, IPlatformFilePicker

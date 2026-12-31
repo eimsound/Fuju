@@ -479,8 +479,8 @@ public void SavingKeepsWhatTheUserChose()
 ```
 <!-- endsnippet -->
 
-These act as a hand or a keyboard does; `Click`, `DoubleClick`, `RightClick`, `Hover` and `Type(node, text)` also
-take a test identifier in place of the node:
+These act as a hand or a keyboard does; each that takes a node also takes a test identifier in its place
+(`ui.Drag("card", "bin")`, `ui.Scroll("log", 0, 120)`):
 
 | Method | What it does |
 |---|---|
@@ -559,9 +559,9 @@ and every other named key through `NamedKey`, which converts to a `Key`: `ui.Pre
 (one pointer move, a key down without its key up, an input method composition) are methods of `ui.Window`, the
 `TestWindow`; they deliver one event and run nothing.
 
-Drag and drop and file pickers have their own methods (`DragAndDrop`, `DropFiles`, `DropText`, `AnswerFilePicker`,
-`CancelFilePicker`, and the in-memory `TestFile` and `TestFolder`; see [Desktop integration](desktop-integration.md)), and so does what a screen reader sees
-(`Accessibility`, `FindAccessible`, `PerformAccessibilityAction`; see [Accessibility](accessibility.md)). A URI the
+Drag and drop and file pickers have their own methods (`DragAndDrop`, `DropFiles` and `DropText`, which take nodes or
+test identifiers, `AnswerFilePicker`, `CancelFilePicker`, and the in-memory `TestFile` and `TestFolder`; see
+[Desktop integration](desktop-integration.md)), and so does what a screen reader sees (`Accessibility`, `FindAccessible`, `PerformAccessibilityAction`; see [Accessibility](accessibility.md)). A URI the
 application opens with `UriLauncher` starts nothing: `ui.Platform.OpenedUris` lists them in order.
 
 ## Audit

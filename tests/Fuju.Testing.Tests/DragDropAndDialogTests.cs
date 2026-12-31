@@ -54,9 +54,9 @@ public sealed class DragDropAndDialogTests
     public void FilesDroppedFromAnotherApplicationReachTheTarget()
     {
         using var ui = UITest.Mount(() => new FileList(), new Size(320, 400));
-        Assert.AreEqual(DragEffects.Copy, ui.DropFiles(ui.FindByTestId("drop"), "/a.txt", "/b.txt"));
+        Assert.AreEqual(DragEffects.Copy, ui.DropFiles("drop", "/a.txt", "/b.txt"));
         Assert.AreEqual("2 dropped", ui.FindByTestId<TextNode>("status").Content);
-        Assert.AreEqual(DragEffects.None, ui.DropText(ui.FindByTestId("drop"), "not files"), "The target takes files only.");
+        Assert.AreEqual(DragEffects.None, ui.DropText("drop", "not files"), "The target takes files only.");
     }
 
     [TestMethod]
@@ -64,12 +64,12 @@ public sealed class DragDropAndDialogTests
     {
         using var ui = UITest.Mount(() => new FileList(), new Size(320, 400));
         var list = ui.Find<FileList>();
-        Assert.AreEqual(DragEffects.Move, ui.DragAndDrop(ui.FindByTestId("card"), ui.FindByTestId("bin")));
+        Assert.AreEqual(DragEffects.Move, ui.DragAndDrop("card", "bin"));
         Assert.AreEqual("binned", ui.FindByTestId<TextNode>("status").Content);
         Assert.AreEqual(1, list.Removed, "A move asks the source to remove what it dragged.");
 
-        Assert.AreEqual(DragEffects.None, ui.DragAndDrop(ui.FindByTestId("card"), ui.FindByTestId("drop")), "Text is not files.");
+        Assert.AreEqual(DragEffects.None, ui.DragAndDrop("card", "drop"), "Text is not files.");
         Assert.AreEqual(1, list.Removed);
-        Assert.ThrowsExactly<UITestException>(() => ui.DragAndDrop(ui.FindByTestId("bin"), ui.FindByTestId("drop")), "The bin is no drag source.");
+        Assert.ThrowsExactly<UITestException>(() => ui.DragAndDrop("bin", "drop"), "The bin is no drag source.");
     }
 }
