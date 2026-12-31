@@ -494,6 +494,9 @@ internal sealed class WindowInput
         if (ContextRouting.Installed is { } context && context.OnKey(_host, keyEvent, _focused))
             return true;
 
+        if (!textFocused && PasteRouting.Installed is { } pasting && (_focused ?? _host.FocusRoot) is { } pasted && pasting.OnKey(_host, keyEvent, pasted))
+            return true;
+
         if (_windowFocused && _host.FocusRoot is { } root && SearchShortcuts(ContainingScope(_focused) ?? root, keyEvent, textFocused))
             return true;
 
@@ -742,8 +745,24 @@ internal sealed class WindowInput
     {
         if (TextTarget is not null)
             _host.ObserveCommand(command);
-        if (TextTarget is not { } target)
-            return false;
+        if (command == TextCommand.Paste && PasteRouting.Installed is { } pasting && _window is not null)
+        {
+            if (TextTarget is not { } box)
+                return (_focused ?? _host.FocusRoot) is { } node && pasting.Paste(_host, node, null);
+            if (_composing != box)
+            {
+                bool taken = pasting.Paste(_host, (Node)box, () => Perform(box, command, extendSelection));
+                if (taken)
+                    TextActions++;
+                return taken;
+            }
+        }
+
+        return TextTarget is { } target && Perform(target, command, extendSelection);
+    }
+
+    private bool Perform(ITextInputTarget target, TextCommand command, bool extendSelection)
+    {
         bool performed;
         Handlers.Entered entered = Handlers.Enter((Node)target);
         try
@@ -767,6 +786,11 @@ internal sealed class WindowInput
     /// system interprets a press, to tell whether anything it made of the press applied.
     /// </summary>
     internal static int TextActions { get; private set; }
+
+    /// <summary>Whether a paste where the focus is now may find something to paste.</summary>
+    public bool MayPaste => TextTarget is Node target
+        ? target.MayPaste()
+        : (_focused ?? _host.FocusRoot) is { } node && _host.Clipboard is { } clipboard && PasteRouting.Installed?.Takes(node, clipboard) == true;
 
     /// <summary>Whether the focused node takes text.</summary>
     public bool HasTextTarget => TextTarget is not null;

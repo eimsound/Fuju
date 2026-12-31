@@ -9,7 +9,6 @@ namespace DesktopIntegration;
 public sealed partial class Swatch : Component
 {
     private static readonly KeyChord Copy = new('c', KeyModifiers.Primary);
-    private static readonly KeyChord Paste = new('v', KeyModifiers.Primary);
 
     [State] public partial string Hex { get; set; } = "#0F6CBD";
 
@@ -17,19 +16,13 @@ public sealed partial class Swatch : Component
         Text(() => Hex).Padding(8).Focusable().TestId("swatch")
             .OnKeyDown(e =>
             {
-                if (e.Window.Clipboard is not { } clipboard)
-                    return;
-                if (e.Matches(Copy))
+                if (e.Window.Clipboard is { } clipboard && e.Matches(Copy))
                 {
                     _ = clipboard.SetTextAsync(Hex);
                     e.Handled = true;
                 }
-                else if (e.Matches(Paste))
-                {
-                    _ = PasteAsync(clipboard);
-                    e.Handled = true;
-                }
-            });
+            })
+            .OnPaste(e => _ = PasteAsync(e.Clipboard));
 
     private async Task PasteAsync(IClipboard clipboard)
     {
@@ -39,23 +32,35 @@ public sealed partial class Swatch : Component
 }
 // endsnippet: clipboard
 
+// snippet: paste-into-text
+public sealed partial class MessageBox : Component
+{
+    [State] public partial string Draft { get; set; } = "";
+
+    [State] public partial int Pictures { get; set; }
+
+    protected override Node Build() =>
+        Column(
+            TextArea(() => Draft, v => Draft = v).TestId("draft").OnPaste(async e =>
+            {
+                e.Handled = true; // Before the first await: the text box then leaves the paste to this handler.
+                if (await e.Clipboard.GetImageAsync() is not null)
+                    Pictures++;
+                else
+                    e.Continue(); // No picture after all: the text box pastes the text.
+            }, PasteKinds.Image),
+            Text(() => $"{Pictures} pictures").TestId("pictures")
+        ).Gap(8);
+}
+// endsnippet: paste-into-text
+
 // snippet: paste-formatted
 public sealed partial class NotePad : Component
 {
-    private static readonly KeyChord Paste = new('v', KeyModifiers.Primary);
-
     [State] public partial string Pasted { get; set; } = "";
 
     protected override Node Build() =>
-        Text(() => Pasted).Padding(8).Focusable().TestId("pad")
-            .OnKeyDown(e =>
-            {
-                if (e.Window.Clipboard is { } clipboard && e.Matches(Paste))
-                {
-                    _ = PasteAsync(clipboard);
-                    e.Handled = true;
-                }
-            });
+        Text(() => Pasted).Padding(8).Focusable().TestId("pad").OnPaste(e => _ = PasteAsync(e.Clipboard));
 
     private async Task PasteAsync(IClipboard clipboard)
     {
@@ -71,20 +76,11 @@ public sealed partial class NotePad : Component
 // snippet: clipboard-image
 public sealed partial class PicturePad : Component
 {
-    private static readonly KeyChord Paste = new('v', KeyModifiers.Primary);
-
     [State] public partial byte[]? Png { get; set; }
 
     protected override Node Build() =>
         Text(() => Png is null ? "Paste an image" : $"{Png.Length} bytes").Padding(8).Focusable().TestId("picture-pad")
-            .OnKeyDown(e =>
-            {
-                if (e.Window.Clipboard is { } clipboard && e.Matches(Paste))
-                {
-                    _ = PasteAsync(clipboard);
-                    e.Handled = true;
-                }
-            });
+            .OnPaste(e => _ = PasteAsync(e.Clipboard), PasteKinds.Image);
 
     private async Task PasteAsync(IClipboard clipboard)
     {
@@ -99,7 +95,6 @@ public sealed partial class PicturePad : Component
 public sealed partial class FileShelf : Component
 {
     private static readonly KeyChord Copy = new('c', KeyModifiers.Primary);
-    private static readonly KeyChord Paste = new('v', KeyModifiers.Primary);
 
     [State] public partial StorageItem[] Files { get; set; } = [];
 
@@ -108,19 +103,13 @@ public sealed partial class FileShelf : Component
             .Padding(8).Focusable().TestId("shelf")
             .OnKeyDown(e =>
             {
-                if (e.Window.Clipboard is not { SupportsFiles: true } clipboard)
-                    return;
-                if (e.Matches(Copy))
+                if (e.Window.Clipboard is { SupportsFiles: true } clipboard && e.Matches(Copy))
                 {
                     _ = clipboard.SetFilesAsync(Files);
                     e.Handled = true;
                 }
-                else if (e.Matches(Paste))
-                {
-                    _ = PasteAsync(clipboard);
-                    e.Handled = true;
-                }
-            });
+            })
+            .OnPaste(e => _ = PasteAsync(e.Clipboard), PasteKinds.Files);
 
     private async Task PasteAsync(IClipboard clipboard)
     {

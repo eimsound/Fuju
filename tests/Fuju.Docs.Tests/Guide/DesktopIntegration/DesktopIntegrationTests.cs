@@ -128,6 +128,18 @@ public sealed class DesktopIntegrationTests
             Assert.AreEqual("#C42B1C", ui.FindByTestId<TextNode>("swatch").Content);
         }
 
+        using (var ui = UITest.Mount(() => new MessageBox()))
+        {
+            ui.Focus(ui.FindByTestId("draft"));
+            ui.Platform.TestClipboard.Image = [0x89, 0x50, 0x4E, 0x47];
+            ui.PressShortcut('v');
+            ui.Platform.TestClipboard.Text = "hello";
+            ui.PressShortcut('v');
+            ui.RunUntilIdle();
+            Assert.AreEqual("1 pictures", ui.FindByTestId<TextNode>("pictures").Content);
+            Assert.AreEqual("hello", ui.FindByTestId<TextEditorNode>("draft").Text);
+        }
+
         using (var ui = UITest.Mount(() => new NotePad()))
         {
             ui.Focus(ui.FindByTestId("pad"));

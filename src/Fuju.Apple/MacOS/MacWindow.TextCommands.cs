@@ -59,8 +59,11 @@ internal sealed unsafe partial class MacWindow
             _events.OnTextCommand(command, false);
     }
 
-    /// <summary><c>validateUserInterfaceItem:</c> for those actions: enabled while a text box has focus.</summary>
-    internal bool ValidatesTextActions => !_closed && _textInput.IsActive;
+    /// <summary>
+    /// <c>validateUserInterfaceItem:</c> for those actions: enabled while a text box has focus. Paste is while there is
+    /// something to paste, in a text box or where the application takes pastes.
+    /// </summary>
+    internal bool ValidatesTextAction(bool isPaste) => !_closed && (isPaste ? _events.MayPaste : _textInput.IsActive);
 
     private static class TextSel
     {

@@ -40,6 +40,11 @@ namespace Fuju.Web;
 /// Clipboard API gives none, and no API of a browser writes files. They are read from the handler of a key press, as
 /// text is over plain HTTP. A copied image arrives there as a file too, which browsers name <c>image.png</c>.
 /// </para>
+/// <para>
+/// What a <c>paste</c> event carried answers every read until the next key press, click or write: a handler that finds
+/// no files in a paste can still read its text. A paste from the browser's own menu is a paste command
+/// (<see cref="TextCommand.Paste"/>) whose reads are answered so.
+/// </para>
 /// </remarks>
 internal sealed unsafe class WebClipboard : IClipboard
 {

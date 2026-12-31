@@ -126,6 +126,20 @@ public sealed class TestNativeTextField : IPlatformNativeTextField
         LastReportApplied = _client.OnTextReplaced(s, len, text.AsSpan());
     }
 
+    /// <summary>
+    /// Simulates the user pasting the test clipboard's text: reported as a paste when the state asks for it
+    /// (<see cref="NativeTextFieldState.ReportsPaste"/>), else pasted by the field itself.
+    /// </summary>
+    /// <param name="clipboard">The clipboard (<see cref="TestPlatform.TestClipboard"/>).</param>
+    public void Paste(TestClipboard clipboard)
+    {
+        ArgumentNullException.ThrowIfNull(clipboard);
+        if (State.ReportsPaste)
+            _client.OnPaste();
+        else if (clipboard.Text is { Length: > 0 } text)
+            Type(text);
+    }
+
     /// <summary>Simulates the user selecting from <paramref name="anchor"/> to <paramref name="caret"/> in UTF-16 code units.</summary>
     public void Select(int anchor, int caret)
     {

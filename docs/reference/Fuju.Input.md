@@ -16,6 +16,8 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`KeyEventArgs`](#keyeventargs) | A key press or release on its way from the focused node up through its ancestors. Set `KeyEventArgs.Handled` to stop it. |
 | [`NestedScrollConnection`](#nestedscrollconnection) | Shares the movement of a finger or pen, and what a wheel or a trackpad leaves, with a scrolling container. Attach with `InputModifiers.NestedScroll` to the scroller or an ancestor. |
 | [`NestedScrollSource`](#nestedscrollsource) | What is moving a nested scrolling container. |
+| [`PasteEventArgs`](#pasteeventargs) | A paste the user asked for, on its way from the focused node up through its ancestors, before a text box takes the clipboard's text. Set `PasteEventArgs.Handled` to take the paste over. |
+| [`PasteKinds`](#pastekinds) | What a paste handler takes from the clipboard; see `InputModifiers.OnPaste`. |
 | [`PinchEventArgs`](#pincheventargs) | A pinch on its way to the node that takes it (`.OnPinch(...)`): two fingers on a touch screen, or a trackpad's pinch or rotation where the system reports one. The fingers spread or come together (`PinchEventArgs.Scale`), turn (`PinchEventArgs.Rotation`) and move (`PinchEventArgs.Centre`) at once; a handler uses what it needs. |
 | [`PinchPhase`](#pinchphase) | Where a pinch is. |
 | [`PointerEventArgs`](#pointereventargs) | A pointer press, release or move on its way from the deepest node under the pointer up through its ancestors. Set `PointerEventArgs.Handled` to stop it there. |
@@ -286,6 +288,41 @@ What is moving a nested scrolling container.
 - `Drag = 0`: A finger or pen is dragging the content.
 - `Fling = 1`: The content is coasting after the pointer lifted.
 - `Wheel = 2`: A mouse wheel or a trackpad moved the content: each delta, or each frame of a wheel notch's glide, once the content has moved. It is offered to `NestedScrollConnection.OnPostScroll` only, never to `NestedScrollConnection.OnPreScroll`, and is followed by no fling: a trackpad's momentum arrives as more deltas.
+
+
+## PasteEventArgs
+
+`sealed class PasteEventArgs`
+
+A paste the user asked for, on its way from the focused node up through its ancestors, before a text box takes the clipboard's text. Set `PasteEventArgs.Handled` to take the paste over.
+
+**Constructors**
+
+None that is public or protected.
+
+**Properties**
+
+- `AppWindow Window { get; }`: The window the paste was made in.
+- `IClipboard Clipboard { get; }`: The clipboard to read. A browser gives a page the files of a paste only if they are asked for before the handler returns or first awaits.
+- `Node Target { get; }`: The node the paste was made in: the focused one, a text box usually.
+- `bool Handled { get; set; }`: Set it to take the paste over: no further handler sees it and the text box pastes nothing by itself.
+
+**Methods**
+
+- `bool Continue()`: Makes the paste a handler took over after all, as if none had: the text box inserts the clipboard's text where its caret is now. For a handler that found, after waiting for the clipboard, that the content is not for it. It works once.
+
+
+## PasteKinds
+
+`[Flags] enum PasteKinds : byte`
+
+What a paste handler takes from the clipboard; see `InputModifiers.OnPaste`.
+
+**Fields**
+
+- `Files = 4`: Files and folders.
+- `Image = 2`: An image.
+- `Text = 1`: Plain text, with or without other formats beside it.
 
 
 ## PinchEventArgs

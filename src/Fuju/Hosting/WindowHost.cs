@@ -1164,6 +1164,9 @@ public sealed partial class WindowHost : IWindowEvents
     }
 
     /// <inheritdoc/>
+    public bool MayPaste => !_closed && KeyboardTarget().Input.MayPaste;
+
+    /// <inheritdoc/>
     public string ReadText(int start, int length) => _closed ? "" : KeyboardTarget().Input.ReadText(start, length);
 
     /// <inheritdoc/>

@@ -88,6 +88,7 @@ internal static unsafe class MacClasses
         internal static readonly nint Copy = ObjC.Sel("copy:"u8);
         internal static readonly nint Cut = ObjC.Sel("cut:"u8);
         internal static readonly nint Paste = ObjC.Sel("paste:"u8);
+        internal static readonly nint Action = ObjC.Sel("action"u8);
         internal static readonly nint SelectAll = ObjC.Sel("selectAll:"u8);
         internal static readonly nint Undo = ObjC.Sel("undo:"u8);
         internal static readonly nint Redo = ObjC.Sel("redo:"u8);
@@ -794,13 +795,13 @@ internal static unsafe class MacClasses
         }
     }
 
-    /// <summary><c>validateUserInterfaceItem:</c>: the edit actions are enabled while a text box has focus.</summary>
+    /// <summary><c>validateUserInterfaceItem:</c>: which of the edit actions are enabled.</summary>
     [UnmanagedCallersOnly]
     private static byte ValidateUserInterfaceItem(nint self, nint cmd, nint item)
     {
         try
         {
-            return WindowOfView(self)?.ValidatesTextActions == true ? (byte)1 : (byte)0;
+            return WindowOfView(self)?.ValidatesTextAction(isPaste: Msg.Id(item, Sel.Action) == Sel.Paste) == true ? (byte)1 : (byte)0;
         }
         catch (Exception e)
         {

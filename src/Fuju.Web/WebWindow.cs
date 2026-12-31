@@ -441,6 +441,10 @@ internal sealed unsafe partial class WebWindow : IPlatformWindow, IWebSurface, I
                 // The input method's text is about to replace a range: it becomes the selection.
                 _events.OnTextSelect(selectionStart, selectionStart + selectionLength);
                 break;
+            case 5:
+                // From the browser's own menu; the clipboard answers with what was pasted.
+                _events.OnTextCommand(TextCommand.Paste, extendSelection: false);
+                break;
         }
     }
 

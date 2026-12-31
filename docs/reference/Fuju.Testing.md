@@ -657,6 +657,7 @@ None that is public or protected.
 - `void CompositionUpdate(string text)`: Simulates the input method changing what it composes: the composition becomes `text`, with the caret after it.
 - `void Dispose()`: (Inherited documentation.)
 - `void Focus()`: Simulates the user focusing the native control.
+- `void Paste(TestClipboard clipboard)`: Simulates the user pasting the test clipboard's text: reported as a paste when the state asks for it (`NativeTextFieldState.ReportsPaste`), else pasted by the field itself.
 - `void ReplaceText(int start, int length, string text)`: Simulates the user replacing `length` UTF-16 characters at `start` with `text`.
 - `void Select(int anchor, int caret)`: Simulates the user selecting from `anchor` to `caret` in UTF-16 code units.
 - `void SetFocused(bool focused)`: (Inherited documentation.)

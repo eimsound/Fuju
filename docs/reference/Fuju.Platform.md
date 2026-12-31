@@ -454,6 +454,7 @@ Callbacks raised by an `Platform.IPlatformNativeTextField` to synchronize user c
 - `bool OnFocusChanged(bool focused)`: Reports that the platform control gained or lost keyboard focus due to user action within its window.
 - `bool OnSelectionChanged(int anchor, int caret)`: Reports that the user moved the caret or selection, in UTF-16 code units.
 - `bool OnTextReplaced(int start, int length, ReadOnlySpan<char> text)`: Reports that the user replaced `length` UTF-16 code units starting at `start` with `text`.
+- `void OnPaste()`: Reports a paste the user made in a field whose state asks for it (`NativeTextFieldState.ReportsPaste`), in place of the control's own paste, which the platform holds back. The application's paste handlers hear of it; if none takes it, the core reads `IPlatform.Clipboard` and gives the field the resulting text. The clipboard answers with what was pasted, where the platform has that only with the paste (a browser's event).
 
 
 ## INotificationEvents
@@ -901,6 +902,10 @@ What a tray icon reports to the core. Called on the UI thread.
 
 The callbacks through which a platform drives a window. The core implements this; platforms call it.
 
+**Properties**
+
+- `bool MayPaste { get; }`: Whether a paste (`TextCommand.Paste`) would find something to paste where the focus is: a text box has it and the clipboard may have text, or the application takes pastes there. A platform whose system asks which standard actions apply answers with it for Paste. It does not read the clipboard's content.
+
 **Methods**
 
 - `FrameHit HitTestFrame(Point position)`: With a custom title bar (`WindowOptions.TitleBar`), what a point of the content is to the system: the drag area, a window button or ordinary content. The platform asks while the pointer moves over the window and before it handles a press; the answer must come from the last layout, without running any of the application's code. The default is `FrameHit.Client` everywhere.
@@ -1237,6 +1242,7 @@ Snapshot of styling and configuration properties for an `Platform.IPlatformNativ
 - `bool IsMultiline { get; init; }`: Whether the field accepts multiple lines.
 - `bool IsReadOnly { get; init; }`: Whether user edits are disallowed while selection and copy remain enabled.
 - `bool IsRightToLeft { get; init; }`: Whether the layout direction is right-to-left.
+- `bool ReportsPaste { get; init; }`: Whether the application takes pastes in the field: the platform then holds back the control's own paste and calls `INativeTextFieldClient.OnPaste` instead. Otherwise the control pastes by itself and reports the text.
 - `bool WrapsLines { get; init; }`: Whether lines wrap at the viewport width.
 - `float FontSize { get; init; }`: The font size in logical pixels.
 - `float LetterSpacing { get; init; }`: The space added after each character, in logical pixels; zero for none. Where it is not zero the optional ligatures are off unless `NativeTextFieldState.Features` turns them on, as in drawn text.

@@ -84,6 +84,9 @@ internal sealed class NodeInput
     /// <summary>Context requests that reach the node; see <c>.OnContextRequested(...)</c>.</summary>
     public Action<ContextRequestedEventArgs>? ContextRequested;
 
+    /// <summary>The first handler for pastes made in the node or its descendants; see <c>.OnPaste(...)</c>.</summary>
+    public PasteHandler? Paste;
+
     /// <summary>
     /// For a node that keeps the focus for its items (a list): the node the menu key asks for a context menu instead, the
     /// current item's; <see langword="null"/> from it for the node itself.

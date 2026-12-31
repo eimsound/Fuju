@@ -1,5 +1,6 @@
 using Fuju.Editing;
 using Fuju.Graphics;
+using Fuju.Input;
 using Fuju.Platform;
 using Fuju.Styling;
 using Fuju.Theming;
@@ -228,6 +229,7 @@ public sealed partial class TextEditorNode
             SelectionBackground = selectionBackground,
             CaretColor = CaretColorIn(theme, foreground),
             Alignment = LineAlignment,
+            ReportsPaste = PasteRouting.Installed?.Hears(this) == true,
         };
         if (!_hasNativeState || state != _lastNativeState)
         {
@@ -658,6 +660,17 @@ public sealed partial class TextEditorNode
             if (IsCurrent && !(composing && replaced is not null))
                 owner.OnNativeCompositionChanged(composing);
             return IsCurrent && owner._nativeComposing == composing;
+        }
+
+        public void OnPaste()
+        {
+            if (!IsCurrent || owner.Host is not { } host)
+                return;
+            using WindowHost.HandlingScope handling = owner.EnterNativeReport(host, out _, out _);
+            if (!IsCurrent || !owner.IsEffectivelyEnabled || owner._nativeComposing)
+                return;
+            host.ObserveCommand(TextCommand.Paste);
+            owner.RequestPaste();
         }
     }
 }

@@ -155,6 +155,14 @@ public interface INativeTextFieldClient
     /// start it ignored: made against text the field no longer holds, or by a field that is no longer the editor's.
     /// </returns>
     bool OnCompositionChanged(bool composing);
+
+    /// <summary>
+    /// Reports a paste the user made in a field whose state asks for it (<see cref="NativeTextFieldState.ReportsPaste"/>),
+    /// in place of the control's own paste, which the platform holds back. The application's paste handlers hear of it;
+    /// if none takes it, the core reads <see cref="IPlatform.Clipboard"/> and gives the field the resulting text. The
+    /// clipboard answers with what was pasted, where the platform has that only with the paste (a browser's event).
+    /// </summary>
+    void OnPaste();
 }
 
 /// <summary>Snapshot of styling and configuration properties for an <see cref="IPlatformNativeTextField"/>.</summary>
@@ -214,6 +222,12 @@ public readonly struct NativeTextFieldState : IEquatable<NativeTextFieldState>
     /// <summary>The horizontal alignment of lines within the viewport.</summary>
     public TextAlignment Alignment { get; init; }
 
+    /// <summary>
+    /// Whether the application takes pastes in the field: the platform then holds back the control's own paste and calls
+    /// <see cref="INativeTextFieldClient.OnPaste"/> instead. Otherwise the control pastes by itself and reports the text.
+    /// </summary>
+    public bool ReportsPaste { get; init; }
+
     /// <inheritdoc/>
     public bool Equals(NativeTextFieldState other) =>
         Purpose == other.Purpose &&
@@ -231,7 +245,8 @@ public readonly struct NativeTextFieldState : IEquatable<NativeTextFieldState>
         Foreground == other.Foreground &&
         SelectionBackground == other.SelectionBackground &&
         CaretColor == other.CaretColor &&
-        Alignment == other.Alignment;
+        Alignment == other.Alignment &&
+        ReportsPaste == other.ReportsPaste;
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is NativeTextFieldState other && Equals(other);
@@ -255,6 +270,7 @@ public readonly struct NativeTextFieldState : IEquatable<NativeTextFieldState>
         hash.Add(SelectionBackground);
         hash.Add(CaretColor);
         hash.Add((byte)Alignment);
+        hash.Add(ReportsPaste);
         return hash.ToHashCode();
     }
 

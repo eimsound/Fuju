@@ -230,6 +230,90 @@ public static partial class InputModifiers
         return node;
     }
 
+    // ---- Pasting ----
+
+    /// <summary>
+    /// Calls a handler when the user pastes while the node or a descendant has focus: with the paste key, the system's
+    /// Edit menu, a text box's own menu or an on-screen keyboard. The handler runs before a text box takes the text; set
+    /// <see cref="PasteEventArgs.Handled"/> to take the paste over. On the root of a page it hears of every text box's
+    /// pastes in it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The paste goes to the focused node and bubbles to the root, as a key press does. A node that takes no text hears of
+    /// pastes too, when it is focusable. The clipboard's content is read from <see cref="PasteEventArgs.Clipboard"/>.
+    /// <c>TextEditorNode.Paste()</c> is a paste as well.
+    /// </para>
+    /// <para>
+    /// <paramref name="kinds"/> says what the handler takes. It is not called when the system knows that the clipboard has
+    /// none of it, and a text box's menu offers Paste when the clipboard has some of it: a message box that takes images
+    /// offers it for a copied picture. Some systems, browsers among them, do not say what the clipboard has before it is
+    /// read, so a handler checks what it got.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// <code>
+    /// TextArea(() =&gt; Draft, v =&gt; Draft = v).OnPaste(async e =&gt;
+    /// {
+    ///     e.Handled = true; // Before the first await.
+    ///     if (await e.Clipboard.GetImageAsync() is { } png)
+    ///         Attach(png);
+    ///     else
+    ///         e.Continue(); // Text: the text box's own paste.
+    /// }, PasteKinds.Image)
+    /// </code>
+    /// </example>
+    /// <param name="node">The node.</param>
+    /// <param name="handler">What to do with a paste. Several run in the order they were added, until one takes it.</param>
+    /// <param name="kinds">What the handler takes.</param>
+    public static T OnPaste<T>(this T node, Action<PasteEventArgs> handler, PasteKinds kinds = PasteKinds.Text)
+        where T : Node
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        PasteRequests.Install();
+        NodeInput input = NodeInput.Of(node);
+        var added = new PasteHandler(handler, kinds);
+        if (input.Paste is not { } last)
+        {
+            input.Paste = added;
+            return node;
+        }
+
+        while (last.Next is { } next)
+            last = next;
+        last.Next = added;
+        return node;
+    }
+
+    /// <summary>
+    /// Pastes in a node as the user's own command does, for a control that takes text and has a Paste command of its own
+    /// (a menu item, a button): the handlers of <see cref="OnPaste{T}"/> on the node and its ancestors hear of it first,
+    /// and <paramref name="paste"/> runs if none took it. A paste that arrives through
+    /// <see cref="ITextInputTarget.OnTextCommand"/> has been to the handlers already.
+    /// </summary>
+    /// <param name="node">The node that pastes.</param>
+    /// <param name="paste">The control's own paste; returns whether it pasted or began to.</param>
+    /// <returns>Whether the paste was taken, by a handler or the control.</returns>
+    public static bool RequestPaste(this Node node, Func<bool> paste)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        ArgumentNullException.ThrowIfNull(paste);
+        return PasteRouting.Installed is { } routing && node.Host is { } host ? routing.Paste(host, node, paste) : paste();
+    }
+
+    /// <summary>
+    /// Whether a paste in a node may find something: text on the clipboard, or what a handler of <see cref="OnPaste{T}"/>
+    /// on the node or its ancestors takes. For a control's own Paste command, to offer it only then. It never reads the
+    /// clipboard's content and is not tracked: read it when a menu opens.
+    /// </summary>
+    /// <param name="node">The node that would paste.</param>
+    public static bool MayPaste(this Node node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        return node.Host?.Clipboard is { } clipboard &&
+            (clipboard.HasText != false || PasteRouting.Installed?.Takes(node, clipboard) == true);
+    }
+
     // ---- Context menus ----
 
     /// <summary>

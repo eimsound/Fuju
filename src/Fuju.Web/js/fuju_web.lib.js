@@ -24,6 +24,7 @@ addToLibrary({
     pendingRead: -1,
     pendingReadType: 'text/plain', // what the pending read wants from the paste event; 'Files' is its files
     pendingReadCheck: false, // whether it only asks whether the type is there
+    pasted: null, // what the last paste event carried, until the next key, click or write
     pendingCopy: null,
     pendingCopyHtml: null,
     keyDispatching: false,
@@ -524,6 +525,7 @@ addToLibrary({
         if (!w.isPopup && w.textInput && w.textInput.active) FujuWeb.focusInput(w);
       });
       on('pointerdown', (e) => {
+        FujuWeb.pasted = null;
         try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* the pointer is already gone */ }
         if (e.pointerType === 'mouse') return;
         // Suppresses the compatibility mouse events (mousedown, mouseup) the browser would send after a touch or
@@ -892,22 +894,42 @@ addToLibrary({
         FujuWeb.exposeInputs(w);
       }));
       on('paste', (e) => {
-        const text = e.clipboardData ? e.clipboardData.getData('text/plain') : '';
         e.preventDefault();
+        FujuWeb.rememberPaste(e.clipboardData);
         if (FujuWeb.pendingRead >= 0) {
           const request = FujuWeb.pendingRead;
           const type = FujuWeb.pendingReadType, check = FujuWeb.pendingReadCheck;
           FujuWeb.pendingRead = -1;
           FujuWeb.pendingReadType = 'text/plain';
           FujuWeb.pendingReadCheck = false;
-          const data = e.clipboardData;
-          if (type === 'Files') FujuWeb.clipboardResult(request, 1, data && data.files.length ? FujuWeb.fileEntries(Array.from(data.files)) : '');
-          else if (check) FujuWeb.clipboardResult(request, 1, data && Array.from(data.types).includes(type) ? '1' : '');
-          else FujuWeb.clipboardResult(request, 1, type === 'text/plain' ? text : data ? data.getData(type) : '');
-        } else if (w.textInput.active && text) {
-          FujuWeb.sendText(w, 0, text, 0, 0); // a paste from the browser's own menu
+          FujuWeb.answerFromPaste(FujuWeb.pasted, request, type, check);
+        } else if (w.textInput.active) {
+          FujuWeb.sendText(w, 5, '', 0, 0); // a paste from the browser's own menu
         }
       });
+    },
+
+    // The browser gives a paste's data only during its event, and its files at no other time. A handler that waits for one
+    // of them and then asks for another is answered from here.
+    rememberPaste(data) {
+      const formats = new Map();
+      for (const type of data ? data.types : []) {
+        if (type !== 'Files') formats.set(type, data.getData(type));
+      }
+      FujuWeb.pasted = { formats, files: data ? Array.from(data.files) : [] };
+    },
+
+    answerFromPaste({ formats, files }, request, type, check) {
+      if (type === 'Files') FujuWeb.clipboardResult(request, 1, files.length ? FujuWeb.fileEntries(files) : '');
+      else if (check) FujuWeb.clipboardResult(request, 1, formats.has(type) ? '1' : '');
+      else FujuWeb.clipboardResult(request, 1, formats.get(type) || '');
+    },
+
+    // Answers a read from the paste just made, once C# has registered it. Returns whether there is one.
+    readPaste(request, type, check) {
+      const paste = FujuWeb.pasted;
+      if (paste) queueMicrotask(() => FujuWeb.answerFromPaste(paste, request, type, check));
+      return !!paste;
     },
 
     // The keys a mirror element would act on by itself (a button's click, a check box's toggle, a slider's step, the
@@ -925,6 +947,7 @@ addToLibrary({
     },
 
     key(w, e, up) {
+      if (!up) FujuWeb.pasted = null;
       if (!FujuWeb.writeStrings(e.code || '', e.key || '')) return;
       FujuWeb.keyDispatching = true;
       FujuWeb.keyKeepsDefault = false;
@@ -959,6 +982,7 @@ addToLibrary({
 
     // Start the write in the input handler. A synchronous exception and a rejected promise both mean refusal.
     writeClipboard(request, value, html) {
+      FujuWeb.pasted = null;
       try {
         const clipboard = navigator.clipboard;
         let write;
@@ -1858,6 +1882,7 @@ addToLibrary({
   fuju_web_clipboard_write_image__deps: ['$FujuWeb'],
   fuju_web_clipboard_write_image: (request, data, length) => {
     if (!(navigator.clipboard && navigator.clipboard.write && globalThis.ClipboardItem)) return -1;
+    FujuWeb.pasted = null;
     const bytes = FujuWeb.base64ToBytes(FujuWeb.text(data, length));
     const item = new ClipboardItem({ 'image/png': new Blob([bytes], { type: 'image/png' }) });
     navigator.clipboard.write([item]).then(() => FujuWeb.clipboardResult(request, 2, ''), () => FujuWeb.clipboardResult(request, 0, ''));
@@ -1868,6 +1893,12 @@ addToLibrary({
   // fuju_web_clipboard_read does.
   fuju_web_clipboard_read_image__deps: ['$FujuWeb'],
   fuju_web_clipboard_read_image: (request) => {
+    if (FujuWeb.pasted) {
+      const image = FujuWeb.pasted.files.find((file) => file.type.startsWith('image/'));
+      Promise.resolve(image ? FujuWeb.blobToPng(image, image.type).then((png) => FujuWeb.bytesToBase64(png)) : '')
+        .then((data) => FujuWeb.clipboardResult(request, 1, data), () => FujuWeb.clipboardResult(request, 0, ''));
+      return 0;
+    }
     if (!(navigator.clipboard && navigator.clipboard.read)) return -1;
     navigator.clipboard.read().then(async (items) => {
       let chosen = null;
@@ -1898,6 +1929,7 @@ addToLibrary({
   // read now.
   fuju_web_clipboard_read__deps: ['$FujuWeb'],
   fuju_web_clipboard_read: (request) => {
+    if (FujuWeb.readPaste(request, 'text/plain', false)) return 0;
     if (navigator.clipboard && navigator.clipboard.readText) {
       navigator.clipboard.readText().then((text) => FujuWeb.clipboardResult(request, 1, text), () => FujuWeb.clipboardResult(request, 0, ''));
       return 0;
@@ -1914,6 +1946,7 @@ addToLibrary({
   // so they come only from the paste event of the key being handled. Returns as fuju_web_clipboard_read does.
   fuju_web_clipboard_read_files__deps: ['$FujuWeb'],
   fuju_web_clipboard_read_files: (request) => {
+    if (FujuWeb.readPaste(request, 'Files', false)) return 0;
     if (!FujuWeb.keyDispatching || FujuWeb.pendingRead >= 0) return -1;
     FujuWeb.pendingRead = request;
     FujuWeb.pendingReadType = 'Files';
@@ -1928,6 +1961,7 @@ addToLibrary({
   fuju_web_clipboard_read_format__deps: ['$FujuWeb'],
   fuju_web_clipboard_read_format: (request, type, length, check) => {
     const mime = FujuWeb.text(type, length).toLowerCase(); // as the browser lists types
+    if (FujuWeb.readPaste(request, mime, !!check)) return 0;
     if (navigator.clipboard && navigator.clipboard.read) {
       navigator.clipboard.read().then(async (items) => {
         for (const item of items) {

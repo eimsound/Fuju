@@ -46,7 +46,7 @@ public sealed partial class TextEditorNode
 
     /// <summary>
     /// Whether <see cref="Paste()"/> may have something to paste: the box is not read-only and the clipboard does not say
-    /// that it has no text (a system that cannot tell without reading it does not say so). Reading it never reads the clipboard's
+    /// that it has no text and nothing else a paste handler takes (a system that cannot tell without reading it does not say so). Reading it never reads the clipboard's
     /// content. The box's state is tracked; the clipboard's is not, so read it when a menu opens.
     /// </summary>
     public bool CanPaste
@@ -54,7 +54,7 @@ public sealed partial class TextEditorNode
         get
         {
             TrackCommands();
-            return !_editor.IsReadOnly && !_editor.IsComposing && ClipboardMayHaveText;
+            return !_editor.IsReadOnly && !_editor.IsComposing && this.MayPaste();
         }
     }
 
@@ -94,7 +94,17 @@ public sealed partial class TextEditorNode
     /// hands the text over later (a browser), it is inserted then.
     /// </summary>
     /// <returns>Whether a paste was made or begun (<see cref="CanPaste"/>).</returns>
-    public bool Paste() => Run(TextCommand.Paste, Reactive.Untracked(() => CanPaste));
+    public bool Paste()
+    {
+        if (!Reactive.Untracked(() => CanPaste))
+            return false;
+        PrepareForInput();
+        RequestPaste();
+        return true;
+    }
+
+    /// <summary>Pastes by a command of the box's own: the application's paste handlers hear of it first.</summary>
+    private void RequestPaste() => this.RequestPaste(() => PerformCommand(TextCommand.Paste, false));
 
     /// <summary>Takes back the last edit, with the selection it had.</summary>
     /// <returns>Whether there was one (<see cref="CanUndo"/>).</returns>
@@ -227,7 +237,7 @@ public sealed partial class TextEditorNode
         [
             UI.MenuFlyoutItem(() => ControlStrings.At(this).Cut, () => PerformCommand(TextCommand.Cut, false), isEnabled: () => _editor.HasSelection && !secret && !readOnly).As(TextCommand.Cut),
             UI.MenuFlyoutItem(() => ControlStrings.At(this).Copy, () => PerformCommand(TextCommand.Copy, false), isEnabled: () => _editor.HasSelection && !secret).As(TextCommand.Copy),
-            UI.MenuFlyoutItem(() => ControlStrings.At(this).Paste, () => PerformCommand(TextCommand.Paste, false), isEnabled: () => !readOnly && ClipboardMayHaveText).As(TextCommand.Paste),
+            UI.MenuFlyoutItem(() => ControlStrings.At(this).Paste, RequestPaste, isEnabled: () => !readOnly && this.MayPaste()).As(TextCommand.Paste),
             UI.MenuFlyoutItem(() => ControlStrings.At(this).SelectAll, SelectAllByFinger, isEnabled: () => _editor.Document.Length > 0 &&
                 (_editor.SelectionStart > 0 || _editor.SelectionEnd < _editor.Document.Length)).As(TextCommand.SelectAll),
         ];
@@ -281,8 +291,6 @@ public sealed partial class TextEditorNode
         }
     }
 
-    private bool ClipboardMayHaveText => Host?.Clipboard is { HasText: not false };
-
     private MenuEntry[] EditMenuItems()
     {
         bool secret = _editor.IsPassword;
@@ -291,8 +299,8 @@ public sealed partial class TextEditorNode
         [
             UI.MenuFlyoutItem(() => ControlStrings.At(this).Cut, () => PerformCommand(TextCommand.Cut, false), isEnabled: () => _editor.HasSelection && !secret && !readOnly).As(TextCommand.Cut),
             UI.MenuFlyoutItem(() => ControlStrings.At(this).Copy, () => PerformCommand(TextCommand.Copy, false), isEnabled: () => _editor.HasSelection && !secret).As(TextCommand.Copy),
-            .. ClipboardMayHaveText
-                ? new[] { UI.MenuFlyoutItem(() => ControlStrings.At(this).Paste, () => PerformCommand(TextCommand.Paste, false), isEnabled: () => !readOnly).As(TextCommand.Paste) }
+            .. this.MayPaste()
+                ? new[] { UI.MenuFlyoutItem(() => ControlStrings.At(this).Paste, RequestPaste, isEnabled: () => !readOnly).As(TextCommand.Paste) }
                 : Array.Empty<MenuEntry>(),
             UI.MenuFlyoutItem(() => ControlStrings.At(this).Undo, () => PerformCommand(TextCommand.Undo, false), isEnabled: () => _editor.CanUndo && !readOnly).As(TextCommand.Undo),
             UI.MenuFlyoutItem(() => ControlStrings.At(this).SelectAll, () => PerformCommand(TextCommand.SelectAll, false), isEnabled: () => _editor.Document.Length > 0).As(TextCommand.SelectAll),

@@ -322,6 +322,10 @@ when it carries files, and `SupportsCutFiles` with `HasCutFilesAsync` when it sa
 - Each report returns whether the core applied it or gave it up. A field in the same process can ignore the result,
   since the core gives it the text it is to hold within the call; one across a connection sends the result back with
   that text, so that the far side keeps or drops the edit it made ahead of the answer.
+- While `NativeTextFieldState.ReportsPaste` holds, hold back the control's own paste and call
+  `INativeTextFieldClient.OnPaste()` instead: the application may take the paste. The clipboard answers the reads that
+  follow with what was pasted. A paste the system starts outside a native field is
+  `IWindowEvents.OnTextCommand(TextCommand.Paste)`, and `IWindowEvents.MayPaste` says whether to offer it.
 - Report the window's loss of focus (`OnFocusChanged`) before the field's; give focus back when the core asks.
 - Style the control from `Update(in NativeTextFieldState)`: its font, size, line height and colours, and its OpenType
   features and letter spacing (`Features`, `LetterSpacing`, in logical pixels) where the control can set them.

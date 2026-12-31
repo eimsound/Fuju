@@ -489,6 +489,13 @@ public interface IWindowEvents
     bool OnTextCommand(TextCommand command, bool extendSelection) => false;
 
     /// <summary>
+    /// Whether a paste (<see cref="TextCommand.Paste"/>) would find something to paste where the focus is: a text box has
+    /// it and the clipboard may have text, or the application takes pastes there. A platform whose system asks which
+    /// standard actions apply answers with it for Paste. It does not read the clipboard's content.
+    /// </summary>
+    bool MayPaste => false;
+
+    /// <summary>
     /// The input method reads the focused element's text: the characters of a range, while
     /// <see cref="TextInputState.Content"/> is available. The range is clamped to the text; an element that keeps its
     /// text to itself, or none, gives the empty string.

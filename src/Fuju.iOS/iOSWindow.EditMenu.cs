@@ -88,7 +88,9 @@ internal sealed partial class iOSWindow : IPlatformEditMenu
     /// <summary>
     /// <c>canPerformAction:withSender:</c> for a standard edit action: while the edit menu is shown, its commands; else,
     /// for a shortcut or the keyboard's buttons, what the focused text box can do now. Paste needs text on the
-    /// pasteboard, which <c>hasStrings</c> tells without reading it, as a text field's menu shows Paste.
+    /// pasteboard, or something else the application takes (<see cref="IWindowEvents.MayPaste"/>), which the system tells
+    /// without reading it, as a text field's menu shows Paste. It applies without a text box too, where the application
+    /// takes pastes.
     /// </summary>
     /// <returns>Whether it applies, or null for an action that is not a standard edit action.</returns>
     internal bool? CanPerformEditAction(Selector action)
@@ -98,10 +100,12 @@ internal sealed partial class iOSWindow : IPlatformEditMenu
             return null;
         if (_closed)
             return false;
-        if (command == TextCommand.Paste && !UIPasteboard.General.HasStrings)
+        if (command == TextCommand.Paste && !_events.MayPaste)
             return false;
         if (_editMenuSource is { } source)
             return source.EditCommands.Contains(command);
+        if (command == TextCommand.Paste)
+            return true;
         if (!_textInput.IsActive)
             return false;
         TextInputContent content = _textInput.Content;
@@ -127,7 +131,7 @@ internal sealed partial class iOSWindow : IPlatformEditMenu
         }
 
         // Not the keyboard's own edit: it is told about the change as about a tap's.
-        if (_textInput.IsActive)
+        if (_textInput.IsActive || command == TextCommand.Paste)
             _events.OnTextCommand(command, extendSelection: false);
     }
 

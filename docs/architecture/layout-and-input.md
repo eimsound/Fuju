@@ -453,6 +453,13 @@ and `src/Fuju/Hosting/WindowHost.cs`; tests are in `tests/Fuju.Tests/Input/`. Wh
   with context requests installed, the menu key and Shift+F10. Then every other shortcut in the window, front-most
   first, limited to the containing scope that holds focus. Then Tab without Control, Alt or Meta
   (`WindowInput.OnKey`). `KeyEventArgs.Handled` also stops the press from becoming text.
+- **Pastes** (`src/Fuju/Input/PasteEventArgs.cs`). `WindowInput.OnTextCommand` brings a Paste command, from the text
+  box's keys, the system's menu or an input method, to the `.OnPaste(...)` handlers from the focused node to the root
+  before the text target; a control's own Paste command goes the same way through `Node.RequestPaste`. With no text
+  target, the paste key does after the key handlers. A `PasteEventArgs` is made for each paste and not reused, so that a
+  handler that awaited the clipboard can `Continue()` it. The first handler installs the routing (`PasteRouting`).
+  A native text field pastes by itself, and reports the paste instead while a handler would hear of it
+  (`NativeTextFieldState.ReportsPaste`).
 - **Popups.** A popup never takes the system's keyboard focus. While a window has open popups, its key events go to
   the innermost popup's tree (`WindowHost.KeyboardTarget`), and an Escape nothing handled dismisses the last opened
   light-dismissed popup. A popup starts with its owner's keyboard modality, so focus that a keyboard-opened menu gives
