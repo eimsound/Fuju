@@ -91,7 +91,7 @@ sources" below, and FUJU0400, which enforces it for durations, easings and colou
   `FocusVisualMargin` per axis (`RingValue`, `StylePainter.PaintRing`). `Style.Ring` draws a one-colour ring.
 - **Border styles.** `BorderStyle` (whole, `Dashed`, `Dotted`, or a `DashPattern` with a cap) is a paint property with a
   value or a `ThemeToken<BorderStyle>`, and changes at once. A border that is not whole is drawn by
-  `PaintContext.DrawBorder`: `BorderDasher` cuts the quad's border shape (snapped widths, corner radii, corners that
+  `PaintContext.DrawBorder`: `BorderDasher` cuts the quad's border shape (widths, corner radii, corners that
   narrow towards a side without a width) into one contour per dash, drawn as one path, so every renderer and paint sink
   draws it as it draws any path. The keywords fit a whole number of dashes between the middles of a side's corners; a
   pattern runs on round them in its own lengths.

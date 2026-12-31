@@ -52,7 +52,7 @@ by its angle (0 to 360 turns once), a matrix by its components. A transform take
 A node with a transform paints its subtree in one of two ways (`Node.PaintStyledTree`):
 
 - **A translation with one positive scale**, as shown and as its transitions end, is painted at the scale its transitions
-  end at, into the target's pixels: text is rasterised at that scale and edges are snapped there. While it animates, the
+  end at, into the target's pixels: text is rasterised at that scale and edges fall there. While it animates, the
   renderer shows what was painted moved and scaled through a transform of the scene's; settled, there is none.
 - **Any other map** (a turn, a skew, a mirror, uneven scales) is painted upright at `σ` times the current scale, where `σ`
   is the map's largest scale, doubled when the map is not rectilinear (`PaintContext.PaintedScaleOf`), and drawn through
@@ -67,7 +67,7 @@ A node with a transform paints its subtree in one of two ways (`Node.PaintStyled
 
 Painted at the map its transitions end at and shown at its current one, a transforming subtree paints once and replays
 in every frame of the animation, as a scale transition always did. A range that pushes a transform replays too: the
-push is recorded (`TransformRecord`: the map, the origin as whole pixels and a fraction, the shift) so that a replayed
+push is recorded (`TransformRecord`: the map, the origin, the shift) so that a replayed
 push is bit for bit a fresh one, moved with the range (`TransformRecord.Moved`). A node's own transform is pushed in its
 parent's range before the node tries to replay, and a style change marks the node's ancestors, so no ancestor replays
 a transform no longer shown.

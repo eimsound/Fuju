@@ -106,7 +106,7 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`LayoutChild`](#layoutchild) | One child being laid out by its container. |
 | [`LayoutChildren`](#layoutchildren) | The children a container lays out during one call of `Arrange`. |
 | [`LayoutDirection`](#layoutdirection) | The direction content flows in horizontally. Layout is written in terms of a start and an end edge; the direction decides which physical edge each one is. |
-| [`LayoutPass`](#layoutpass) | One window's layout, as a node that measures itself sees it (`Node.MeasureContent`): it passes the pass to its children's `Node.Measure` and reads the direction it lays out in and the device pixel grid its results lie on (`LayoutPass.Grid`). |
+| [`LayoutPass`](#layoutpass) | One window's layout, as a node that measures itself sees it (`Node.MeasureContent`): it passes the pass to its children's `Node.Measure` and reads the direction it lays out in. |
 | [`LinearLayout`](#linearlayout) | A container that places its children one after another along an axis. |
 | [`LinuxBackdrop`](#linuxbackdrop) | A material on Linux, in the compositors' vocabulary: the background effect of `ext-background-effect-v1` (Wayland) or KWin's blur behind a window (`_KDE_NET_WM_BLUR_BEHIND_REGION`, X11). Neither has a tint; Fuju paints the acrylic tint over the blur. |
 | [`ListItemContext`](#listitemcontext) | A row of a list view, for the `Fuju.ListPresenter` that draws it: its item and its state. The properties that change are tracked, so a style or a binding that reads them in a function follows them. |
@@ -155,7 +155,6 @@ Generated from Fuju, Fuju.Icons.Fluent by `tools/docs/ApiReference.cs`; do not e
 | [`PathBuilder`](#pathbuilder) | Builds a `Fuju.VectorPath` command by command. Coordinates are absolute, in path units, x to the right and y down. |
 | [`PermissionSource`](#permissionsource) | A component's own code for a permission on the system it runs on, where the system's framework has its own question and answer (AVFoundation's and CoreLocation's authorisation on Apple's systems, a desktop portal on Linux, a browser API whose use asks): `SystemPermission.Source`. |
 | [`PermissionStatus`](#permissionstatus) | Where a `Fuju.SystemPermission` stands with the user and the system. |
-| [`PixelGrid`](#pixelgrid) | The device pixel grid of a window in logical pixels: the multiples of `1 / ``PixelGrid.Scale`. Layout results lie on it: every node's size and its position relative to its parent are whole numbers of device pixels. |
 | [`PixelRect`](#pixelrect) | A rectangle of whole device pixels, given by its top-left corner and its size. |
 | [`PixelSize`](#pixelsize) | A size in whole device pixels. |
 | [`Point`](#point) | A point in two-dimensional space. |
@@ -590,19 +589,15 @@ Runs work on the thread pool: `var result = await Background.Run(() => Compute(i
 
 Children placed side by side that align by their first line of text (`Align.Baseline`), gathered to find where each one goes: what a row, a line of a wrap and a row of a grid use, for a container of one's own to place children the same way. The group's top is at zero.
 
-**Constructors**
-
-- `BaselineGroup(PixelGrid grid)`: Creates an empty group whose places are on a grid.
-
 **Properties**
 
 - `bool IsEmpty { get; }`: Whether no child has been added.
 - `float Baseline { get; }`: The shared baseline, down from the group's top.
-- `float Height { get; }`: The group's height: the lowest bottom of its children where `BaselineGroup.TopOf` puts them; zero when it is empty. Children whose heights are on the grid (every measured node's is) end exactly there.
+- `float Height { get; }`: The group's height: the lowest bottom of its children where `BaselineGroup.TopOf` puts them; zero when it is empty.
 
 **Methods**
 
-- `float OffsetIn(float extent)`: How far down the group's top goes to centre the group in an extent taller than it: half the free space, rounded to the grid once, so that every child moves alike and distances inside the group do not change; zero when the extent is not taller than the group, which then stays at the top.
+- `float OffsetIn(float extent)`: How far down the group's top goes to centre the group in an extent taller than it: half the free space, the same for every child; zero when the extent is not taller than the group, which then stays at the top.
 - `float TopOf(TextLine line, float height)`: Where the top of a child added with this line and height goes, down from the group's top.
 - `void Add(TextLine line, float height)`: Adds a child, measured.
 
@@ -2580,10 +2575,10 @@ One child being laid out by its container.
 
 **Methods**
 
-- `Size Measure(Constraints constraints)`: Measures the child under constraints, laying out its subtree, and returns its size, which is on the device pixel grid (`LayoutChildren.Grid`); the constraints are rounded to it first.
+- `Size Measure(Constraints constraints)`: Measures the child under constraints, laying out its subtree, and returns its size.
 - `Size MeasureTrial(Constraints constraints)`: Measures the child to learn the size it takes under some constraints, before `LayoutChild.Measure` lays it out under the ones the container settles on: a container that hugs its content asks for the natural width so. What scrolls inside the child (a scroll view, a list, a text box) keeps the place it is scrolled to, which the trial's other width, and so other length of content, could not hold.
 - `void Place(Point position)`: (Inherited documentation.)
-- `void Place(float x, float y)`: Places the child's start-top corner relative to the content's start-top corner: `x` is the distance from the start edge (see `Fuju.Layout` on direction). The position is rounded to the nearest device pixel (`LayoutChildren.Grid`).
+- `void Place(float x, float y)`: Places the child's start-top corner relative to the content's start-top corner: `x` is the distance from the start edge (see `Fuju.Layout` on direction).
 
 
 ## LayoutChildren
@@ -2596,7 +2591,6 @@ The children a container lays out during one call of `Arrange`.
 
 - `LayoutChild this[int index] { get; }`: The child at an index.
 - `LayoutDirection Direction { get; }`: The direction the container lays out in. Placements are mirrored for `LayoutDirection.RightToLeft` after `Arrange` returns.
-- `PixelGrid Grid { get; }`: The window's device pixel grid, which the children's sizes and positions lie on: `LayoutChild.Measure` and `LayoutChild.Place` round to it. Use it to divide space between children (`PixelGrid.Share`) so that the parts still add up to the whole.
 - `int Count { get; }`: The number of children.
 
 **Methods**
@@ -2621,7 +2615,7 @@ The direction content flows in horizontally. Layout is written in terms of a sta
 
 `sealed class LayoutPass`
 
-One window's layout, as a node that measures itself sees it (`Node.MeasureContent`): it passes the pass to its children's `Node.Measure` and reads the direction it lays out in and the device pixel grid its results lie on (`LayoutPass.Grid`).
+One window's layout, as a node that measures itself sees it (`Node.MeasureContent`): it passes the pass to its children's `Node.Measure` and reads the direction it lays out in.
 
 **Constructors**
 
@@ -2630,7 +2624,6 @@ None that is public or protected.
 **Properties**
 
 - `ITextSystem TextSystem { get; }`: The text system the window's text is laid out with: its platform's, or in a test the one the test platform was given. A node that lays text out in `Node.MeasureContent` uses this one, never a global, so that the text of each window is measured by the system that draws it.
-- `PixelGrid Grid { get; }`: The window's device pixel grid, which every size and position this pass produces lies on (see `Fuju.PixelGrid`). Inside a `Fuju.ViewboxNode` it is the same grid, in the scaled content's own coordinates.
 - `bool IsRightToLeft { get; }`: Whether the node being measured lays out right to left: start is on the right.
 
 **Methods**
@@ -3470,7 +3463,7 @@ An element of the interface tree. A node is created once and lives as long as it
 - `int GridColumnSpan { get; set; }`: How many grid columns the node spans; one by default.
 - `int GridRow { get; set; }`: The grid row the node starts in, or -1 (the default) to be placed automatically.
 - `int GridRowSpan { get; set; }`: How many grid rows the node spans; one by default.
-- `protected Edges ResolvedPadding { get; }`: The padding as physical edges, in the direction of the last layout, rounded to device pixels as layout rounds it.
+- `protected Edges ResolvedPadding { get; }`: The padding as physical edges, in the direction of the last layout.
 - `protected virtual Rect FrameBounds { get; }`: Where the node's style draws its frame (shadow, background, border, focus ring): its whole bounds, except in a control that puts something outside its frame, as a text box puts its header above it.
 - `protected virtual SemanticItems? SemanticItems { get; }`: The elements this node draws itself, which are not nodes (a chart's data points, a map's markers), or `null`: by default those attached with `.SemanticItems(...)`. A node type that draws such parts overrides it; see `Accessibility.SemanticItems`.
 - `protected virtual SemanticRole SemanticRoleHint { get; }`: Whether the node is exposed on its own by what it is, without modifiers: text, images with names, scroll containers, text fields.
@@ -3517,7 +3510,7 @@ An element of the interface tree. A node is created once and lives as long as it
 - `void InvalidatePaint()`: Marks the node as needing paint.
 - `void InvalidateSemantics()`: Tells assistive technologies that something this node exposes changed in a way the semantic tree cannot see: a value a describer reads that is not tracked state. Tracked state, text, visibility, the enabled state, layout and focus are followed without it. Does nothing while no assistive technology is attached.
 - `void ReplaceChildren(ReadOnlySpan<Node> children)`: Replaces the children with a new sequence in one step. Every node in it must be a current child or have no parent; current children left out must already have been detached with `Node.Detach`.
-- `void SetPosition(Point position)`: Sets the node's position relative to its parent's top-left corner, rounded to the nearest device pixel of its window (`PixelGrid.Round`), so that what the node paints is the same wherever it is placed.
+- `void SetPosition(Point position)`: Sets the node's position relative to its parent's top-left corner. It need not be on a device pixel: what the node paints is drawn where it falls.
 
 
 ## NodeColors
@@ -3778,41 +3771,6 @@ Where a `Fuju.SystemPermission` stands with the user and the system.
 - `Granted = 1`: The user allowed it, or the system asks nothing for it.
 - `NotDetermined = 0`: The user has not been asked: `SystemPermission.RequestAsync` asks.
 - `Restricted = 3`: A policy the user cannot change refuses it: parental controls, the device's management, an administrator's setting for the whole computer.
-
-
-## PixelGrid
-
-`readonly struct PixelGrid : IEquatable<PixelGrid>`
-
-The device pixel grid of a window in logical pixels: the multiples of `1 / ``PixelGrid.Scale`. Layout results lie on it: every node's size and its position relative to its parent are whole numbers of device pixels.
-
-**Constructors**
-
-- `PixelGrid(float scale)`: Creates the grid of a scale.
-
-**Properties**
-
-- `float Scale { get; }`: Device pixels per logical pixel.
-
-**Methods**
-
-- `Constraints Round(in Constraints constraints)`: Each bound rounded to the nearest grid value, which keeps tight constraints tight and unbounded ones unbounded.
-- `Edges Round(in Edges edges)`: Each edge rounded to the nearest grid value.
-- `Point Round(Point point)`: The nearest point on the grid, each coordinate rounded as `PixelGrid.Round` does.
-- `Size RoundUp(Size size)`: The smallest size on the grid that holds `size`.
-- `bool Contains(float value)`: Whether a value is on the grid, allowing for float error.
-- `bool Equals(PixelGrid other)`: (Inherited documentation.)
-- `float Round(float value)`: The nearest grid value; halfway goes to the larger. Infinities and `Single.NaN` are kept.
-- `float RoundDown(float value)`: The largest grid value not greater than `value` (allowing for float error).
-- `float RoundUp(float value)`: The smallest grid value not less than `value` (allowing for float error).
-- `override bool Equals(object? obj)`: (Inherited documentation.)
-- `override int GetHashCode()`: (Inherited documentation.)
-- `void Share(float space, ReadOnlySpan<float> weights, Span<float> parts)`: Divides `space` (rounded to the grid) into parts on the grid in proportion to the weights, so that the parts add up to it exactly: each part ends where the running total of the exact parts, rounded, ends.
-
-**Operators**
-
-- `static bool operator !=(PixelGrid left, PixelGrid right)`: Whether two grids differ.
-- `static bool operator ==(PixelGrid left, PixelGrid right)`: Whether two grids are equal.
 
 
 ## PixelRect

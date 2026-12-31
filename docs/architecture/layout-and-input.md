@@ -227,8 +227,8 @@ finger's pull past an edge shows the content beyond it, where the platform shows
 - `ScrollViewNode` measures its content unbounded along the scrolling axes and takes the content size clamped to its own
   constraints, so it scrolls only where its size is limited. Its padding scrolls with the content.
 - **Scrolling never lays out.** It moves the content and repaints; the content's position is the offset, fractions of a pixel
-  included. Retained paint replays the content when it moved by whole device pixels and paints it again when it moved by
-  a fraction (`ScrollingRepaintsWithoutLayout`, `RetainedPaintTests.ScrollingByWholePixelsReplaysTheContentMoved`).
+  included. Retained paint replays the content moved, except that text moved by a fraction of a device pixel is
+  painted again (`ScrollingRepaintsWithoutLayout`, `RetainedPaintTests.ScrollingByWholePixelsReplaysTheContentMoved`).
   The bars are laid out again only when the extents change.
 - **Wheel and trackpad** events are taken only if the container can move in that direction, else they go to the outer
   container; a trackpad gesture and its momentum stay with the container that took it

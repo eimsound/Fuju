@@ -745,7 +745,6 @@ What a `Typography.TextLayout` lays its text out with besides the text and its s
 - `float LetterSpacing { get; init; }`: The letter spacing of text no style span covers, in logical pixels.
 - `float LineHeight { get; init; }`: The height of every line, in logical pixels, or NaN (the default) for each line's own ascent and descent.
 - `float MaxWidth { get; init; }`: The width lines are broken to fit, or infinity (the default) for none.
-- `float PixelScale { get; init; }`: The device pixels per logical pixel (`WindowHost.Scale`), to whose grid each line's extent above and below its baseline is rounded so that baselines land on whole device pixels; zero (the default) for none.
 - `float Size { get; init; }`: The size of text no style span covers, in logical pixels.
 - `float TabWidth { get; init; }`: The distance between tab stops, in logical pixels, or NaN (the default) for four times the paragraph's first font size.
 - `int MaxLines { get; init; }`: The most lines laid out, across paragraphs; zero (the default) for no limit. Ignored by lazy shaping.

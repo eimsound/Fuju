@@ -55,10 +55,10 @@ UI thread.
   - Characters the font cannot display come from fallback faces, and such a glyph carries the fallback face's id.
   - The core sends no line breaks and no tabs.
   - The core owns `output` and reuses it, so shaping allocates nothing once the buffer has grown.
-- **`RasterizeGlyph(font, glyph, size, scale, subpixelX)`** returns an 8-bit coverage mask (`GlyphBitmap`: tight
-  bounds, tightly packed rows) at a device scale and a horizontal subpixel position in [0, 1). Glyphs without a
+- **`RasterizeGlyph(font, glyph, size, scale, subpixelX, subpixelY)`** returns an 8-bit coverage mask (`GlyphBitmap`: tight
+  bounds, tightly packed rows) at a device scale, with its origin at a fraction of a pixel in [0, 1) across and down. Glyphs without a
   mask return an empty bitmap. A colour glyph returns `GlyphBitmap.ColorGlyph` (`IsColor`, no mask).
-- **`RasterizeColorGlyph(font, glyph, size, scale, subpixelX, foreground)`** (a default member returning an empty
+- **`RasterizeColorGlyph(font, glyph, size, scale, subpixelX, subpixelY, foreground)`** (a default member returning an empty
   `ColorGlyphBitmap`) rasterises a glyph that `RasterizeGlyph` reported as a colour glyph: premultiplied sRGB RGBA,
   tight bounds and offsets as for masks, and `UsesForeground` when any part of it is drawn in the text colour (COLR's
   foreground palette entry). A platform that implements nothing gets blank emoji with correct advances (see
@@ -70,11 +70,12 @@ UI thread.
   baseline, through a transform, every contour closed; it returns false for a glyph without an outline (a colour glyph,
   one drawn from a source without outlines). See "Style names, outlines and strokes".
 - **Glyph placement.** For a glyph whose origin falls at device x position `X`, the caller rasterises with
-  `subpixelX = X - floor(X)` and puts the mask's left edge at `floor(X) + Left`. There is no vertical subpixel
-  position: the baseline plus the glyph's `Y` is rounded to a whole device pixel `B`, and the mask's top edge goes at
-  `B + Top`. The glyph atlas quantises `subpixelX` to quarter pixels (`GlyphAtlas.SubpixelSteps`), and
-  `ScenePaintTarget.FillGlyphs` applies the rule to the quantised position, carrying a fourth quarter into the next
-  pixel (see [graphics.md](graphics.md) for the atlas).
+  `subpixelX = X - floor(X)` and puts the mask's left edge at `floor(X) + Left`; down, the baseline plus the glyph's `Y`
+  gives `subpixelY` and the top edge the same way. The glyph atlas takes the nearest of four positions on each axis
+  (`GlyphAtlas.SubpixelSteps`, `StepOf`), the one past the last being the next pixel's first, so a mask is at most an
+  eighth of a pixel from where the glyph falls. No system fits outlines to pixels: grid fitting is off on Windows, and
+  Core Text, which fits small glyphs whose baseline is on a whole pixel, is given a baseline 1/256 of a pixel off it
+  (see [graphics.md](graphics.md) for the atlas).
 - **Paragraph direction** reaches the text system only through each run's level: the core resolves it per
   paragraph (see "Paragraph layout"). `CoreTextSystem.ShapeLine` and `DirectWriteTextSystem.ShapeLine`, which shape a
   whole line with the system's own reordering, are outside the contract, for tests and diagnostics.
@@ -119,21 +120,16 @@ nodes use (justification's internals, inline objects, padding, effects) stays in
   cut the same way (`ALineLimitAcrossParagraphsCutsTheLastShownOne`). `TextNode.IsTrimmed` and `LineCount` report the result.
 - **Line height** is each line's natural height (ascent, descent and line gap of every face on it, fallback faces
   included) or a fixed height whose extra space is shared above and below (`LineOptions.LineHeight`).
-- **Lines on the device pixel grid.** Laid out for a node (`LineOptions.Scale`, the window's scale; zero for text a
-  canvas draws), a line's extent above and below its baseline is whole device pixels, as browsers make a font's ascent
-  and descent: the largest ascent and descent are each rounded to the nearest device pixel, a fixed line height too,
-  and the half-leading between them; a line with inline objects rounds what they need above and below up. Line heights,
-  line tops and baselines, and so `TextNode.FirstLine`, are then on the grid, and a text's baseline lands on the same
-  device pixel row wherever the text is placed (see "Layout" in [`layout-and-input.md`](layout-and-input.md)). The lazy
-  layout's estimate is a line's rounded height, and a change of scale or of the fixed line height takes the paragraphs
-  afresh (`TextLayout.Lazy`), so estimated paragraph tops stay on the grid; the editor's caret, selection and inline
-  object boxes come from the same line tops and heights. `TextNode` rounds its measured width up, and the editor its
-  field's size and the offset that centres a single line.
+- **Lines are not rounded.** A line's extent is its faces' ascent and descent, a fixed line height and its half-leading as
+  they are, so line tops, heights and baselines (`TextNode.FirstLine`) are fractions, the same at every scale, and layout
+  does not run when the scale changes. Whether text fits a width allows for float error (`Fit`), so a text given the
+  width it asked for fits it. The lazy layout's estimate is a line's height, and a change of the fixed line height takes
+  the paragraphs afresh (`TextLayout.Lazy`).
 - **The box's edges** (`.TextEdges(...)`, `LineOptions.TopEdge` and `BottomEdge`, inherited through `TextInheritance`)
   move only where the layout's height starts and ends. `TextLayout` puts the first paragraph's top at minus the part of the
   first line above the edge and takes the part of the last line below its edge off `TotalHeight`; every line, and so
   the painter, the carets, the selection and the semantic text, follows from the paragraph tops unchanged. An edge is
-  a metric of the default font (`ParagraphLayout.Trim`), rounded to the device pixel grid. The lazy layout ignores them.
+  a metric of the default font (`ParagraphLayout.Trim`), not rounded. The lazy layout ignores them.
   The Fluent styles do as WinUI's templates: its text styles say `TextLineBounds="Full"`, and a button makes up for the
   font's uneven space with its padding (`ButtonPadding` 11,5,11,6), so text keeps whole lines; the initials of a
   `PersonPicture` are `Tight` there and have the letters' edges here. `TextEdgesTests`.
@@ -396,7 +392,7 @@ The conclusions:
 - **Pay for use.** Text without a stroke runs none of it: `ScenePaintTarget.DrawGlyphs` strokes only a run whose stroke is
   visible, through `StrokeGlyphs` (`ScenePaintTarget.TextStroke.cs`), which builds the run's outlines into one reused
   `PathBuilder` and strokes it with the path primitives, under the atlas's masks or over them. Each glyph's outline is
-  placed where the mask is drawn (its origin on the same quarter pixel across, its baseline on the same whole pixel),
+  placed where the mask is drawn (its origin on the same quarter pixel, across and down),
   so the stroke meets the fill. Strokes are rebuilt when the text is painted again, not every frame: a retained node
   replays them. A text node draws a line that has strokes in three passes (the strokes under the fill, every run's
   fill, the strokes over it), neighbouring runs of one stroke as one path (`TextNode.PaintGlyphs`): a run's halo never
@@ -882,7 +878,7 @@ system (Linux, Android and the web) uses it for every glyph; macOS, iOS and Wind
 | System | Fonts | Shaping and fallback | Rasterisation |
 |---|---|---|---|
 | macOS and iOS (`CoreTextSystem`) | Core Text; interface font San Francisco | One `CTTypesetter` per run with `kCTTypesetterOptionForcedEmbeddingLevel` set to the run's level; Core Text itemises, falls back, kerns and forms ligatures | Core Graphics into an alpha-only context, with font smoothing (`GlyphRendering.cs`) |
-| Windows (`DirectWriteTextSystem`) | the system font collection; interface font from `SPI_GETNONCLIENTMETRICS` | One `IDWriteTextLayout` per run, with LRO or RLO in front of the run so DirectWrite does not resolve directions again (the override's own cluster is dropped); DirectWrite itemises and falls back, steered by the run's language or the user's locale | `IDWriteGlyphRunAnalysis` at the requested subpixel origin (`GlyphRasterizer.cs`), with DirectWrite's enhanced contrast and gamma |
+| Windows (`DirectWriteTextSystem`) | the system font collection; interface font from `SPI_GETNONCLIENTMETRICS` | One `IDWriteTextLayout` per run, with LRO or RLO in front of the run so DirectWrite does not resolve directions again (the override's own cluster is dropped); DirectWrite itemises and falls back, steered by the run's language or the user's locale | `IDWriteGlyphRunAnalysis` at the requested subpixel origin on both axes (`GlyphRasterizer.cs`), symmetric rendering without grid fitting, with DirectWrite's enhanced contrast and gamma |
 | Linux (`LinuxTextSystem`) | fontconfig, loaded at run time; interface font the desktop's (GNOME's or KDE's setting) when fontconfig has it, else `sans-serif` | HarfRust from the native library, per script piece, with the whole paragraph as context; fallback per cluster through fontconfig's sorted lists | Skrifa's outlines, through HarfRust's draw callbacks, into `OutlineRasterizer`; no hinting |
 | Android (`AndroidTextSystem`) | the system's `font_fallback.xml` or `fonts.xml` (`AndroidFontCatalog`); interface font `sans-serif` | as on Linux, with the fallback lists of the system's font configuration | as on Linux |
 | Web (`WebTextSystem`) | only fonts given to `AddFont`: the bundled `default.ttf` (`FujuWebDefaultFont`) and the application's `FujuWebFont` items (`WebFontCatalog`) | as on Linux among those fonts; text none of them covers is measured and drawn by the browser in the user's fonts (`BrowserFallbackGlyphs`, a 2D canvas) | as on Linux; the browser's pixels for fallback text |
@@ -954,10 +950,10 @@ application loaded has them). The path, from shaping to the screen:
   window without emoji has none): an `Rgba8Premultiplied` `AtlasAllocator` of its own, with pages of 1024 texels and
   a budget of 8 MiB (`DefaultBudgetBytes`); a glyph too large for a page gets a texture of its own. The key is face,
   glyph, font size and rasterisation scale, plus the text colour only for a glyph whose `UsesForeground` is set. There
-  are no subpixel variants: colour glyphs are placed on the nearest whole device pixel, as GPUI does, which is a
-  quarter of the memory and rasterisations of four positions. The palette is not in the key: every system draws CPAL
+  are no variants for positions inside a pixel: one picture is drawn where the glyph falls, filtered, which a picture
+  bears and which is a sixteenth of the memory and rasterisations of a mask's positions. The palette is not in the key: every system draws CPAL
   palette 0 in light and dark themes alike (see below).
-- **The scale ladder.** At the window's own scale a glyph is rasterised at exactly the drawn size, so Metal shows
+- **The scale ladder.** At the window's own scale a glyph is rasterised at exactly the drawn size, so on a whole pixel Metal shows
   Core Text's pixels exactly and Direct3D and wgpu within one step per channel. Under a paint-time scale
   (the painted scale of `.Scale(...)`, a zoom, a text effect that scales) the rasterisation scale is rounded up to a
   quarter octave (`ColorGlyphAtlas.RasterScale`, `LadderStepsPerOctave` = 4) and the sprite is drawn filtered, at most
