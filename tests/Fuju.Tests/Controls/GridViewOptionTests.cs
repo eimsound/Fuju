@@ -447,6 +447,35 @@ public sealed class GridViewOptionTests
     }
 
     [TestMethod]
+    public void TheGridGoesOnScrollingWhileADragRestsNearItsEdge()
+    {
+        List<Photo> photos = Photos(60);
+        var (ui, grid) = Open(() => photos, g => g.OnReorder(_ => { }));
+        using (ui)
+        {
+            Point at = Tile(ui, "P0").PointToWindow(new Point(50, 30));
+            ui.Window.Move(at);
+            ui.Window.Down(at);
+            ui.Window.Move(new Point(at.X + ui.Window.DragThreshold + 4, at.Y));
+            Finish(ui);
+            IPlatformDragSource drag = ui.Window.ActiveDrag!;
+            ui.Window.DragEnter(new TestDragData(drag), at, drag.AllowedEffects);
+            ui.Window.DragOver(new Point(50, 195), drag.AllowedEffects);
+            Tick(ui, 10);
+            float after = grid.Scroll.CurrentOffsetUntracked.Y;
+            Tick(ui, 10);
+            Assert.IsGreaterThan(after + 20, grid.Scroll.CurrentOffsetUntracked.Y, "the pointer has not moved since");
+
+            ui.Window.DragLeave();
+            Tick(ui, 2);
+            after = grid.Scroll.CurrentOffsetUntracked.Y;
+            Tick(ui, 10);
+            Assert.AreEqual(after, grid.Scroll.CurrentOffsetUntracked.Y, "the drag is elsewhere");
+            ui.Window.EndDrag(DragEffects.None);
+        }
+    }
+
+    [TestMethod]
     public void TilesThatCanBeDraggedAreClickedAndTakeTheSelectionAlong()
     {
         List<Photo> photos = Photos(6);

@@ -18,25 +18,25 @@ public sealed partial class GridViewNode<T, TKey>
     /// <summary>Drags tiles to other places in the grid, as a list view does its rows: the application moves the item.</summary>
     private sealed class GridReorder
     {
-        private const float EdgeScrollZone = 24; // Ours: as a list view's.
-        private const float EdgeScrollStep = 12; // Ours: as a list view's.
-
         private readonly GridViewNode<T, TKey> _grid;
         private readonly GridDragPayload _payload;
         private readonly ListViewReorderEventArgs<T> _hover = new();
+        private readonly DragScroller _scroller;
+        private Point _at; // Where the drag is, in the viewport.
 
         public GridReorder(GridViewNode<T, TKey> grid)
         {
             _grid = grid;
             _payload = new GridDragPayload(grid);
+            _scroller = new DragScroller(grid._scroll, vertical: true) { Scrolled = () => MarkPlace() };
             grid._scroll
                 .DropTarget(DragEffects.Move, GridDragPayload.Format)
                 .OnDragEnter(e => e.Effect = IsOwn(e) ? DragEffects.Move : DragEffects.None) // The grid is the target; each move says where in it.
                 .OnDragOver(OnDragOver)
-                .OnDragLeave(() => _grid._surface.Mark(null))
+                .OnDragLeave(End)
                 .OnDrop(OnDrop);
             grid.Drag.Reorder = Payload;
-            grid.Drag.ReorderEnded = () => _grid._surface.Mark(null);
+            grid.Drag.ReorderEnded = End;
         }
 
         public Action<ListViewReorderEventArgs<T>> Reorder { get; set; } = null!;
@@ -62,27 +62,33 @@ public sealed partial class GridViewNode<T, TKey>
             if (!IsOwn(e))
             {
                 e.Effect = DragEffects.None;
-                _grid._surface.Mark(null);
+                End();
                 return;
             }
 
-            float viewport = _grid._scroll.ViewportSizeUntracked.Height;
-            if (viewport > EdgeScrollZone * 2)
-            {
-                if (e.LocalPosition.Y < EdgeScrollZone)
-                    _grid._scroll.ScrollBy(0, -EdgeScrollStep);
-                else if (e.LocalPosition.Y > viewport - EdgeScrollZone)
-                    _grid._scroll.ScrollBy(0, EdgeScrollStep);
-            }
+            _at = e.LocalPosition;
+            _scroller.Track(_at);
+            e.Effect = MarkPlace() ? DragEffects.Move : DragEffects.None;
+        }
 
-            bool allowed = TryPlace(e.LocalPosition, out Rect line);
+        /// <summary>Marks the place under the drag, which a scroll changes too.</summary>
+        /// <returns>Whether the tile may go there.</returns>
+        private bool MarkPlace()
+        {
+            bool allowed = TryPlace(_at, out Rect line);
             _grid._surface.Mark(allowed ? line : null);
-            e.Effect = allowed ? DragEffects.Move : DragEffects.None;
+            return allowed;
+        }
+
+        private void End()
+        {
+            _scroller.Stop();
+            _grid._surface.Mark(null);
         }
 
         private void OnDrop(DropEventArgs e)
         {
-            _grid._surface.Mark(null);
+            End();
             if (!IsOwn(e) || !TryPlace(e.LocalPosition, out _))
                 return;
             var dropped = new ListViewReorderEventArgs<T>();
