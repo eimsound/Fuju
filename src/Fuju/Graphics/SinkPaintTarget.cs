@@ -6,19 +6,15 @@ using TransformState = Fuju.Graphics.PaintContext.TransformState;
 namespace Fuju.Graphics;
 
 /// <summary>
-/// The paint target of a window that paints into an <see cref="IPaintSink"/>: moves each command to the coordinates of the
-/// node being painted, in logical pixels with nothing snapped, sends it on as it is, grouped by node, and keeps count of
-/// what the sink holds (SinkPaintTarget.Images.cs).
+/// The paint target of a window that paints into an <see cref="IPaintSink"/>: sends each command on as it is, in logical pixels of
+/// the node being painted, grouped by node, and keeps count of what the sink holds (SinkPaintTarget.Images.cs).
 /// </summary>
 internal sealed partial class SinkPaintTarget : PaintTarget
 {
     private readonly IPaintSink _sink;
     private readonly WindowHost? _sinkHost;
 
-    // The origin in logical pixels relative to the node being painted into the sink, summed from the positions below that
-    // node only, so that a node sends the same coordinates wherever it is in the window.
-    private float _ix;
-    private float _iy;
+    private Point _entered; // Where the node entered last is in its parent, until it is retained or begun.
     private ulong _versions = SinkVersions;
     private float _lastScale;
     private bool _lastReducesTransparency;
@@ -47,8 +43,8 @@ internal sealed partial class SinkPaintTarget : PaintTarget
     internal void Paint(PaintContext context, Node root, WindowLayers? layers, Size size, float scale, Color clear, bool reuse)
     {
         Scale = scale;
+        context.BeginFrame();
         _x = _y = 0;
-        _ix = _iy = 0;
         _clipDepth = 0;
         _layerDepth = 0;
         _nodeOriginDepth = 0;
@@ -91,7 +87,9 @@ internal sealed partial class SinkPaintTarget : PaintTarget
     {
         var entry = new NodeEntry { Outside = CurrentTransform() };
         _nodeTransforms = false;
-        Translate(position.X, position.Y);
+        _x += position.X;
+        _y += position.Y;
+        _entered = position;
         return entry;
     }
 
@@ -110,8 +108,7 @@ internal sealed partial class SinkPaintTarget : PaintTarget
         if (!_sinkReuse)
             return false;
         ref PaintRecord record = ref node.PaintRecordRef;
-        var origin = new Point(_ix, _iy);
-        if (!_sink.RetainNode(node, origin))
+        if (!_sink.RetainNode(node, _entered))
         {
             record.Version = 0; // Not held: it is begun next as new to the sink, and so is everything inside it.
             return false;
@@ -124,17 +121,15 @@ internal sealed partial class SinkPaintTarget : PaintTarget
 
     internal override void BeginNode(Node node, bool anew)
     {
-        var origin = new Point(_ix, _iy);
         if (_nodeOriginDepth == _nodeOrigins.Length)
             Array.Resize(ref _nodeOrigins, _nodeOrigins.Length * 2);
         ref SinkEnclosing outer = ref _nodeOrigins[_nodeOriginDepth++];
         outer = new SinkEnclosing
         {
-            Origin = origin, Node = _sinkNode, Version = _sinkVersion, Held = _sinkHeld, LastVersion = _sinkLastVersion,
+            Node = _sinkNode, Version = _sinkVersion, Held = _sinkHeld, LastVersion = _sinkLastVersion,
         };
-        _ix = _iy = 0;
         bool held = BeginSinkNode(node, ref node.PaintRecordRef);
-        _sink.BeginNode(node, origin, node.Size, anew || !held);
+        _sink.BeginNode(node, _entered, node.Size, anew || !held);
         PaintedNodes++;
         if (_nodeTransforms && TryMap(in _nodeTransform, out PaintTransform shown))
         {
@@ -149,8 +144,6 @@ internal sealed partial class SinkPaintTarget : PaintTarget
         if (outer.Transformed)
             _sink.PopTransform();
         EndSinkNode();
-        _ix = outer.Origin.X;
-        _iy = outer.Origin.Y;
         _sinkNode = outer.Node;
         _sinkVersion = outer.Version;
         _sinkHeld = outer.Held;
@@ -161,18 +154,10 @@ internal sealed partial class SinkPaintTarget : PaintTarget
 
     internal override void LeaveNode(in NodeEntry entry) => PopTransform(in entry.Outside);
 
-    // ---- The origin and transforms ----
+    // ---- Transforms ----
 
-    /// <summary>The origin now. Nothing is painted at another scale or snapped, so the rest of the state stays as it starts.</summary>
-    internal override TransformState CurrentTransform() => new(_x, _y, 1, _ix, _iy);
-
-    internal override void Translate(float dx, float dy)
-    {
-        _x += dx;
-        _y += dy;
-        _ix += dx;
-        _iy += dy;
-    }
+    /// <summary>Where the node is. Nothing is painted at another scale, so the rest of the state stays as it starts.</summary>
+    internal override TransformState CurrentTransform() => new(_x, _y, 1, 0, 0);
 
     internal override TransformState PushTransform(in TransformPair transform)
     {
@@ -193,15 +178,16 @@ internal sealed partial class SinkPaintTarget : PaintTarget
             float scale = shown.M11;
             if (shown.OffsetX == 0 && shown.OffsetY == 0 && scale == 1 || !transform.IsSettled && !(float.IsFinite(scale) && scale > 0))
                 return false;
-            map = new PaintTransform(new Point(shown.OffsetX, shown.OffsetY), scale, new Point(transform.Pivot.X + _ix, transform.Pivot.Y + _iy));
+            map = new PaintTransform(new Point(shown.OffsetX, shown.OffsetY), scale, transform.Pivot);
             return true;
         }
 
         if (shown.IsIdentity || !shown.IsInvertible)
             return false;
+        Point pivot = transform.Pivot;
         map = new PaintTransform(new AffineTransform(shown.M11, shown.M12, shown.M21, shown.M22,
-            _ix + shown.OffsetX - (shown.M11 * _ix) - (shown.M21 * _iy),
-            _iy + shown.OffsetY - (shown.M12 * _ix) - (shown.M22 * _iy)));
+            pivot.X + shown.OffsetX - (shown.M11 * pivot.X) - (shown.M21 * pivot.Y),
+            pivot.Y + shown.OffsetY - (shown.M12 * pivot.X) - (shown.M22 * pivot.Y)));
         return true;
     }
 
@@ -209,8 +195,6 @@ internal sealed partial class SinkPaintTarget : PaintTarget
     {
         _x = saved.X;
         _y = saved.Y;
-        _ix = (float)saved.OriginX;
-        _iy = (float)saved.OriginY;
         if (saved.Pushed)
             _sink.PopTransform();
     }
@@ -218,23 +202,19 @@ internal sealed partial class SinkPaintTarget : PaintTarget
     // ---- Drawing ----
 
     internal override void FillQuad(Rect bounds, Color background, Color borderColor, Edges borderWidths, CornerRadii cornerRadii) =>
-        _sink.FillQuad(bounds.Offset(_ix, _iy), background, borderColor, borderWidths, cornerRadii);
+        _sink.FillQuad(bounds, background, borderColor, borderWidths, cornerRadii);
 
     internal override void DrawShadow(Rect bounds, CornerRadii cornerRadii, in BoxShadow shadow) =>
-        _sink.DrawShadow(bounds.Offset(_ix, _iy), cornerRadii, in shadow);
+        _sink.DrawShadow(bounds, cornerRadii, in shadow);
 
     internal override void DrawUnderline(Rect bounds, Color color, bool wavy) =>
-        _sink.DrawUnderline(bounds.Offset(_ix, _iy), color, wavy);
+        _sink.DrawUnderline(bounds, color, wavy);
 
-    internal override void DrawGlyphs(in PaintGlyphRun run)
-    {
-        PaintGlyphRun placed = run with { BaselineOrigin = new Point(run.BaselineOrigin.X + _ix, run.BaselineOrigin.Y + _iy) };
-        _sink.DrawGlyphs(in placed);
-    }
+    internal override void DrawGlyphs(in PaintGlyphRun run) => _sink.DrawGlyphs(in run);
 
     internal override bool TryDrawGradientGlyphs(in PaintGlyphRun run)
     {
-        DrawGlyphs(in run);
+        _sink.DrawGlyphs(in run);
         return true;
     }
 
@@ -245,14 +225,10 @@ internal sealed partial class SinkPaintTarget : PaintTarget
         if (clippedSource.IsEmpty)
             return;
         NoteDrawn(bitmap);
-        _sink.DrawImage(bitmap, clippedSource, bounds.Offset(_ix, _iy), cornerRadii, tint, nearest);
+        _sink.DrawImage(bitmap, clippedSource, bounds, cornerRadii, tint, nearest);
     }
 
-    internal override void DrawPath(in PaintPath path, in PaintBrush brush)
-    {
-        PaintPath placed = Placed(in path);
-        _sink.DrawPath(in placed, in brush);
-    }
+    internal override void DrawPath(in PaintPath path, in PaintBrush brush) => _sink.DrawPath(in path, in brush);
 
     internal override void DrawPaintedPath(in PaintPath path, in PaintBrush brush)
     {
@@ -261,11 +237,8 @@ internal sealed partial class SinkPaintTarget : PaintTarget
         DrawPath(in path, in brush);
     }
 
-    /// <summary>A path where it is in the node being painted.</summary>
-    private PaintPath Placed(in PaintPath path) => path with { Origin = new Point(path.Origin.X + _ix, path.Origin.Y + _iy) };
-
     internal override void PlaceTextField(Platform.IPlatformNativeTextField field, Rect bounds) =>
-        _sink.PlaceTextField(field, bounds.Offset(_ix, _iy));
+        _sink.PlaceTextField(field, bounds);
 
     // ---- Clips and layers ----
 
@@ -273,15 +246,14 @@ internal sealed partial class SinkPaintTarget : PaintTarget
     {
         if (bounds.IsEmpty)
             return false;
-        _sink.PushClip(bounds.Offset(_ix, _iy), cornerRadii);
+        _sink.PushClip(bounds, cornerRadii);
         _clipDepth++;
         return true;
     }
 
     internal override bool PushClip(in PaintPath path)
     {
-        PaintPath placed = Placed(in path);
-        _sink.PushClip(in placed);
+        _sink.PushClip(in path);
         _clipDepth++;
         return true;
     }
@@ -293,14 +265,6 @@ internal sealed partial class SinkPaintTarget : PaintTarget
     }
 
     internal override void PushLayer(in PaintLayer layer)
-    {
-        if (layer.HasBounds)
-            PushPlaced(layer with { Bounds = layer.Bounds.Offset(_ix, _iy) });
-        else
-            PushPlaced(in layer);
-    }
-
-    private void PushPlaced(in PaintLayer layer)
     {
         _sink.PushLayer(in layer);
         _layerDepth++;

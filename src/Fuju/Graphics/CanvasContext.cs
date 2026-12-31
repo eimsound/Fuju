@@ -143,7 +143,7 @@ public sealed class CanvasContext
 
     /// <summary>
     /// Draws a straight line of a width centred on the segment. A horizontal or vertical line with butt ends is a
-    /// rectangle snapped to device pixels (a crisp grid line); any other is a stroke.
+    /// rectangle; any other is a stroke.
     /// </summary>
     public void DrawLine(Point from, Point to, Color color, float width = 1, StrokeCap cap = StrokeCap.Butt)
     {

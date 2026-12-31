@@ -5,7 +5,7 @@ namespace Fuju.Graphics;
 /// it to a <see cref="PaintTarget"/>: the value it is painted at (laid out, rasterised) and the one it is shown at.
 /// </summary>
 /// <remarks>
-/// Both maps apply about the pivot, in the current logical coordinates: a point <c>p</c> goes to
+/// Both maps apply about the pivot, in the coordinates of the node being painted: a point <c>p</c> goes to
 /// <c>pivot + L (p − pivot) + offset</c>. A translation with a positive uniform scale is kept apart from any other map
 /// (<see cref="IsScaleTranslate"/>), since a scene paints it in place instead of drawing through it.
 /// </remarks>
@@ -26,7 +26,10 @@ internal readonly struct TransformPair
     /// <summary>The map what follows is shown under.</summary>
     public AffineTransform Shown { get; }
 
-    /// <summary>The point both maps apply about; the origin unless <see cref="IsScaleTranslate"/>.</summary>
+    /// <summary>
+    /// The point both maps apply about: the node's coordinates that are the maps' zero, and for a translation and scale
+    /// (<see cref="IsScaleTranslate"/>) the point that stays where it is.
+    /// </summary>
     public Point Pivot { get; }
 
     /// <summary>Whether both maps are a translation (the offset) and one scale for both axes (<c>M11</c>).</summary>
@@ -55,6 +58,9 @@ internal readonly struct TransformPair
         bool isScaleTranslate = IsPositiveScaleTranslate(painted) && IsPositiveScaleTranslate(shown);
         return new(painted, shown, default, isScaleTranslate, isSettled: painted == shown);
     }
+
+    /// <summary>The transform about its pivot moved, as the coordinates it was given in start there.</summary>
+    public TransformPair Placed(float x, float y) => new(Painted, Shown, new Point(Pivot.X + x, Pivot.Y + y), IsScaleTranslate, IsSettled);
 
     private static bool IsPositiveScaleTranslate(in AffineTransform t) =>
         t.M12 == 0 && t.M21 == 0 && t.M11 == t.M22 && t.M11 > 0 && float.IsFinite(t.M11);

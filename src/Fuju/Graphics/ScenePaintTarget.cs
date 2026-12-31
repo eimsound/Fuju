@@ -74,7 +74,6 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     private IPathStroker? _stroker;
     private ClipState[] _clips = new ClipState[8];
     private ClipState _clip;
-    private float _k = 1; // Paint-time scale of the current node's coordinates (styling transforms).
 
     // The current origin in device pixels: a multiple of 1/256, as everything placed is (Quantize), and exact, since a double
     // adds such numbers without error. A node's origin is its parent's and its position's nearest place, and what it paints is
@@ -133,6 +132,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     internal void Paint(PaintContext context, Node root, WindowLayers? layers, Scene scene, Scene? previous, float scale, bool reuse)
     {
         _environment = context.Environment;
+        context.BeginFrame();
         _scene = scene;
         Scale = scale;
         _x = _y = 0;
@@ -317,7 +317,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         }
 
         // The wave swings by its thickness about its centre. Its bounds hold it with a pixel to spare for its anti-aliased
-        // edge, on the grid places are on (Place), so that their centre is the wave's to the bit.
+        // edge, a multiple of what places are held to (Place), so that their centre is the wave's to the bit.
         float amplitude = t;
         float half = MathF.Ceiling((amplitude + t * 0.5f + 1) * Scene.PlaceSteps) / Scene.PlaceSteps;
         _scene.Add(new Underline
@@ -815,7 +815,8 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         _scene.PopLayer();
     }
 
-    internal override void Translate(float dx, float dy)
+    /// <summary>Moves the origin by an amount in the node's logical pixels.</summary>
+    private void Translate(float dx, float dy)
     {
         _x += dx * _k;
         _y += dy * _k;
@@ -872,7 +873,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     internal override TransformState PushTransform(in TransformPair transform)
     {
         if (!transform.IsScaleTranslate)
-            return PushMap(transform.Painted, transform.Shown);
+            return PushMap(transform.Painted, transform.Shown, transform.Pivot);
 
         float scale = transform.Painted.M11;
         float translateX = transform.Painted.OffsetX, translateY = transform.Painted.OffsetY;
@@ -910,26 +911,31 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     }
 
     /// <summary>Maps of which at least one is not a translation with a positive uniform scale: painted upright, drawn through the map shown.</summary>
-    private TransformState PushMap(in AffineTransform painted, in AffineTransform shown)
+    private TransformState PushMap(in AffineTransform painted, in AffineTransform shown, Point pivot)
     {
         TransformState saved = CurrentTransform();
         if (!shown.IsInvertible || !painted.IsInvertible)
             return saved;
 
-        // Painted upright at sigma times the current scale, about the node's origin O; shown through the map R from what is
-        // painted to the coordinates around: a node point q is painted at O + s·sigma·q and shown at O + s·M(q), so
+        // Painted upright at sigma times the current scale, about the pivot's place O; shown through the map R from what is
+        // painted to the coordinates around: a point q from the pivot is painted at O + s·sigma·q and shown at O + s·M(q), so
         // R(y) = O + (L / sigma)(y − O) + s·m for the shown map M(q) = L·q + m.
         float sigma = PaintContext.PaintedScaleOf(painted);
         if (!(sigma > 0) || !float.IsFinite(sigma))
             return saved;
         float s = Scale * _k;
         saved = new TransformState(_x, _y, _k, _ox, _oy, _clip, _transform, pushed: false);
+        bool pivoted = pivot.X != 0 || pivot.Y != 0;
+        if (pivoted)
+            Translate(pivot.X, pivot.Y);
         var record = new TransformRecord
         {
             M11 = shown.M11 / sigma, M12 = shown.M12 / sigma, M21 = shown.M21 / sigma, M22 = shown.M22 / sigma,
             OriginX = _ox, OriginY = _oy, ShiftX = s * shown.OffsetX, ShiftY = s * shown.OffsetY,
         };
         _k *= sigma;
+        if (pivoted)
+            Translate(-pivot.X, -pivot.Y);
         if (!record.Relative.IsIdentity)
         {
             PushSceneTransform(record);

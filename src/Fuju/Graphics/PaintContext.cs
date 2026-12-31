@@ -49,6 +49,11 @@ public sealed class PaintContext
     private PathBuilder? _borderPath;
     private bool _reducesTransparency;
 
+    // Where the coordinates painted in start in the node being painted (Translate): added here to everything that is painted, so
+    // that a target knows one origin, the node's top-left corner. Children are painted, and nodes entered, at zero.
+    private float _ox;
+    private float _oy;
+
     /// <summary>Creates a context that paints into <paramref name="target"/>.</summary>
     internal PaintContext(PaintTarget target)
     {
@@ -73,7 +78,18 @@ public sealed class PaintContext
     public float Scale => _target.Scale;
 
     /// <summary>The current translation: where the painting node's top-left corner is, in logical window coordinates.</summary>
-    public Point Origin => new(_target.X, _target.Y);
+    public Point Origin => new(_target.X + _ox * _target.PaintedScale, _target.Y + _oy * _target.PaintedScale);
+
+    /// <summary>A target starts a frame: what is painted is relative to the node painted first.</summary>
+    internal void BeginFrame() => _ox = _oy = 0;
+
+    /// <summary>Where a point of the coordinates painted in is in the node being painted.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private Point Placed(Point point) => new(point.X + _ox, point.Y + _oy);
+
+    /// <inheritdoc cref="Placed(Point)"/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private Rect Placed(Rect bounds) => bounds.Offset(_ox, _oy);
 
     /// <summary>The number of nodes whose paint code ran in the last frame.</summary>
     internal int PaintedNodes => _target.PaintedNodes;
@@ -150,7 +166,7 @@ public sealed class PaintContext
         if (background.A <= 0 && !hasBorder)
             return;
 
-        _target.FillQuad(bounds, background, hasBorder ? borderColor : default, hasBorder ? borderWidths : default, cornerRadii);
+        _target.FillQuad(Placed(bounds), background, hasBorder ? borderColor : default, hasBorder ? borderWidths : default, cornerRadii);
     }
 
     /// <summary>Fills a rectangle with one colour.</summary>
@@ -174,8 +190,8 @@ public sealed class PaintContext
     /// rectangle from its left edge to its right is <c>LinearGradient(new Point(bounds.X, 0), new Point(bounds.Right, 0), ...)</c>.
     /// </param>
     /// <remarks>
-    /// A solid, unstroked brush is drawn as <see cref="FillQuad"/> draws a colour, snapped to device pixels. A gradient is
-    /// drawn as a path, anti-aliased, and not snapped. Nothing is allocated once the context's buffers have grown.
+    /// A solid, unstroked brush is drawn as <see cref="FillQuad"/> draws a colour. A gradient is drawn as a path. Nothing is
+    /// allocated once the context's buffers have grown.
     /// </remarks>
     public void FillRect(Rect bounds, CornerRadii cornerRadii, in PaintBrush brush)
     {
@@ -219,7 +235,7 @@ public sealed class PaintContext
     /// </summary>
     public void FillRectKeepingPlace(Rect bounds, Color color)
     {
-        _target.FillQuad(bounds, color, default, default, default);
+        _target.FillQuad(Placed(bounds), color, default, default, default);
     }
 
     /// <summary>Draws a shaped line of text.</summary>
@@ -296,7 +312,8 @@ public sealed class PaintContext
             return;
         Color first = brush.Stops[0].Color;
         first = first.WithAlpha(first.A * brush.Opacity);
-        if (_target.TryDrawGradientGlyphs(new PaintGlyphRun(glyphs, baselineOrigin, fontSize, in brush, first)))
+        PaintBrush placed = _ox == 0 && _oy == 0 ? brush : brush.Moved(_ox, _oy); // In the same coordinates as the baseline.
+        if (_target.TryDrawGradientGlyphs(new PaintGlyphRun(glyphs, Placed(baselineOrigin), fontSize, in placed, first)))
             return;
 
         // The run's ink lies within a generous box about its glyphs: a tall mark above the line or a descender below it.
@@ -321,7 +338,23 @@ public sealed class PaintContext
     internal void DrawGlyphs(in PaintGlyphRun run)
     {
         if (!run.Glyphs.IsEmpty && run.Color.A > 0 && run.Opacity > 0)
+            DrawPlaced(in run);
+    }
+
+    /// <summary>Hands a run over where it is in the node: as it is, uncopied, where that is what it says.</summary>
+    private void DrawPlaced(in PaintGlyphRun run)
+    {
+        Point at = Placed(run.BaselineOrigin);
+        if (BitConverter.SingleToInt32Bits(at.X) == BitConverter.SingleToInt32Bits(run.BaselineOrigin.X) &&
+            BitConverter.SingleToInt32Bits(at.Y) == BitConverter.SingleToInt32Bits(run.BaselineOrigin.Y))
+        {
             _target.DrawGlyphs(in run);
+        }
+        else
+        {
+            PaintGlyphRun placed = run with { BaselineOrigin = at };
+            _target.DrawGlyphs(in placed);
+        }
     }
 
     /// <summary>Draws a run of glyphs in its colour and strokes their outlines, if the stroke (its colour resolved) shows.</summary>
@@ -330,7 +363,7 @@ public sealed class PaintContext
         if (!stroke.IsVisible || stroke.Color.A <= 0)
             DrawGlyphs(in run);
         else if (!run.Glyphs.IsEmpty && run.Opacity > 0)
-            _target.DrawGlyphs(new PaintGlyphRun(in run, in stroke));
+            DrawPlaced(new PaintGlyphRun(in run, in stroke));
     }
 
     /// <summary>Draws the shadow of a rounded box, as CSS <c>box-shadow</c> does.</summary>
@@ -345,7 +378,7 @@ public sealed class PaintContext
     {
         if (shadow.Color.A <= 0)
             return;
-        _target.DrawShadow(bounds, cornerRadii, in shadow);
+        _target.DrawShadow(Placed(bounds), cornerRadii, in shadow);
     }
 
     /// <summary>Draws a straight or wavy line, such as an underline, a strikethrough or a spelling squiggle.</summary>
@@ -362,7 +395,7 @@ public sealed class PaintContext
     {
         if (color.A <= 0 || width <= 0)
             return;
-        _target.DrawUnderline(new Rect(x, y, width, thickness), color, wavy);
+        _target.DrawUnderline(Placed(new Rect(x, y, width, thickness)), color, wavy);
     }
 
     /// <summary>Draws a bitmap scaled to a rectangle.</summary>
@@ -390,7 +423,7 @@ public sealed class PaintContext
     {
         ArgumentNullException.ThrowIfNull(bitmap);
         if (tint.A > 0)
-            _target.DrawImage(bitmap, source, bounds, cornerRadii, tint, nearest);
+            _target.DrawImage(bitmap, source, Placed(bounds), cornerRadii, tint, nearest);
     }
 
     /// <summary>Draws an external zero-copy GPU texture scaled into a rectangle, optionally rounded, translucent and turned.</summary>
@@ -426,7 +459,7 @@ public sealed class PaintContext
     {
         ArgumentNullException.ThrowIfNull(texture);
         if (tint.A > 0 && source.Width > 0 && source.Height > 0)
-            _target.DrawExternalTexture(texture, source, bounds, cornerRadii, tint, nearest, orientation);
+            _target.DrawExternalTexture(texture, source, Placed(bounds), cornerRadii, tint, nearest, orientation);
     }
 
     /// <summary>Draws the last frame written to a video texture, scaled into a rectangle, optionally rounded, translucent and turned.</summary>
@@ -460,7 +493,7 @@ public sealed class PaintContext
     {
         ArgumentNullException.ThrowIfNull(texture);
         if (tint.A > 0 && source.Width > 0 && source.Height > 0)
-            _target.DrawVideoTexture(texture, source, bounds, cornerRadii, tint, orientation);
+            _target.DrawVideoTexture(texture, source, Placed(bounds), cornerRadii, tint, orientation);
     }
 
     /// <summary>Fills a path with one colour, under the path's <see cref="VectorPath.FillRule"/>.</summary>
@@ -519,7 +552,7 @@ public sealed class PaintContext
         ArgumentNullException.ThrowIfNull(path);
         if (!(width > 0))
             return;
-        Stroke(new PaintPath(path, origin, scale, stroked: true),
+        Stroke(new PaintPath(path, Placed(origin), scale, stroked: true),
             new PaintBrush(color, new StrokeStyle(width, join, cap, MathF.Max(1, miterLimit), dash, nonScaling)));
     }
 
@@ -539,7 +572,7 @@ public sealed class PaintContext
     public void FillPath(PathBuilder path, Point origin, float scale, Color color)
     {
         ArgumentNullException.ThrowIfNull(path);
-        Fill(new PaintPath(path, origin, scale), color);
+        Fill(new PaintPath(path, Placed(origin), scale), color);
     }
 
     /// <summary>
@@ -562,7 +595,7 @@ public sealed class PaintContext
         ArgumentNullException.ThrowIfNull(path);
         if (!(width > 0))
             return;
-        Stroke(new PaintPath(path, origin, scale, stroked: true),
+        Stroke(new PaintPath(path, Placed(origin), scale, stroked: true),
             new PaintBrush(color, new StrokeStyle(width, join, cap, MathF.Max(1, miterLimit), dash, nonScaling)));
     }
 
@@ -578,7 +611,7 @@ public sealed class PaintContext
             return;
         }
 
-        var whole = new PaintPath(path, origin, scale, mirrorAxis);
+        var whole = new PaintPath(path, Placed(origin), scale, mirrorAxis);
         if (path.HasLayers)
             FillLayers(path, in whole, color);
         else
@@ -603,7 +636,7 @@ public sealed class PaintContext
     /// are patched in place (ScenePaintTarget.Patch.cs).
     /// </summary>
     public void FillPath(PathBuilder path, Point origin, float scale, Color color, Rect extent) =>
-        Fill(new PaintPath(path, origin, scale, extent: extent), color);
+        Fill(new PaintPath(path, Placed(origin), scale, extent: extent), color);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool CanDraw(in PaintPath path) => !path.IsEmpty && path.Scale > 0 && float.IsFinite(path.Scale);
@@ -640,7 +673,7 @@ public sealed class PaintContext
         ArgumentNullException.ThrowIfNull(path);
         if (brush.IsStroke && !(brush.StrokeWidth > 0))
             return;
-        var painted = new PaintPath(path, origin, scale, stroked: brush.IsStroke);
+        var painted = new PaintPath(path, Placed(origin), scale, stroked: brush.IsStroke);
         bool solid = brush.Kind == PaintBrushKind.Solid;
         Color color = solid ? brush.SolidColor : default;
         if (solid && !(brush.Blur > 0))
@@ -666,8 +699,9 @@ public sealed class PaintContext
     /// Paints a colour path with the paints of its shapes, at <paramref name="alpha"/>. Only <see cref="ColorPath.Draw"/> calls
     /// this, so that an application without colour paths does not link them.
     /// </summary>
-    internal void DrawColorPath(in PaintPath path, ColorPath colors, float alpha)
+    internal void DrawColorPath(VectorPath source, Point origin, float scale, float mirrorAxis, ColorPath colors, float alpha)
     {
+        var path = new PaintPath(source, Placed(origin), scale, mirrorAxis);
         if (_target.TryDrawColorPath(in path, colors, alpha))
             return;
         for (int i = 0; i < colors.Shapes.Length; i++)
@@ -707,7 +741,7 @@ public sealed class PaintContext
     /// <param name="opacity">The opacity of the whole group, from 0 to 1.</param>
     public void PushLayer(Rect bounds, CornerRadii cornerRadii, float opacity = 1)
     {
-        _target.PushLayer(new PaintLayer(hasBounds: true, bounds, cornerRadii, opacity, default, default));
+        _target.PushLayer(new PaintLayer(hasBounds: true, Placed(bounds), cornerRadii, opacity, default, default));
     }
 
     /// <summary>
@@ -752,13 +786,13 @@ public sealed class PaintContext
 
     private void PushBlendLayer(Rect bounds, CornerRadii cornerRadii, BlendMode mode, float opacity)
     {
-        if (!_target.TryPushBlendLayer(new PaintLayer(hasBounds: true, bounds, cornerRadii, opacity, default, default, mode)))
+        if (!_target.TryPushBlendLayer(new PaintLayer(hasBounds: true, Placed(bounds), cornerRadii, opacity, default, default, mode)))
             PushLayer(bounds, cornerRadii, opacity);
     }
 
     private void PushOperatorLayer(Rect bounds, CornerRadii cornerRadii, BlendMode mode, LayerOperator? op, float opacity)
     {
-        if (!_target.TryPushOperatorLayer(new PaintLayer(hasBounds: true, bounds, cornerRadii, opacity, default, default, mode, op)))
+        if (!_target.TryPushOperatorLayer(new PaintLayer(hasBounds: true, Placed(bounds), cornerRadii, opacity, default, default, mode, op)))
             PushLayer(bounds, cornerRadii, opacity);
     }
 
@@ -819,7 +853,7 @@ public sealed class PaintContext
         if (passes.IsEmpty || passes.Length > EffectPass.MaxPasses)
             throw new ArgumentException("Effect chains require between 1 and EffectPass.MaxPasses passes.", nameof(passes));
         EffectPass.ValidateChain(passes, parameters);
-        _target.PushLayer(new PaintLayer(hasBounds: true, bounds, cornerRadii, opacity, passes, parameters));
+        _target.PushLayer(new PaintLayer(hasBounds: true, Placed(bounds), cornerRadii, opacity, passes, parameters));
     }
 
     /// <summary>
@@ -834,8 +868,17 @@ public sealed class PaintContext
         _target.PopLayer();
     }
 
-    /// <summary>Moves the origin by an amount in logical pixels.</summary>
-    internal void Translate(float dx, float dy) => _target.Translate(dx, dy);
+    /// <summary>
+    /// Moves the coordinates painted in, inside the node being painted, by an amount in logical pixels. What moves them moves
+    /// them back before a child is painted: a node is entered at the coordinates its parent started with.
+    /// </summary>
+    internal void Translate(float dx, float dy)
+    {
+        _ox += dx;
+        _oy += dy;
+    }
+
+    private TransformState Push(in TransformPair transform) => _target.PushTransform(transform.Placed(_ox, _oy));
 
     /// <summary>
     /// Applies a paint-time transform to what follows, for styling: a translation, then a uniform scale about a
@@ -847,7 +890,7 @@ public sealed class PaintContext
     /// </remarks>
     public TransformState PushTransform(float translateX, float translateY, float scale, float pivotX, float pivotY)
     {
-        return _target.PushTransform(TransformPair.Settled(translateX, translateY, scale, new Point(pivotX, pivotY)));
+        return Push(TransformPair.Settled(translateX, translateY, scale, new Point(pivotX, pivotY)));
     }
 
     /// <summary>
@@ -864,7 +907,7 @@ public sealed class PaintContext
     public TransformState PushTransform(float translateX, float translateY, float scale, float pivotX, float pivotY,
         float shownTranslateX, float shownTranslateY, float shownScale)
     {
-        return _target.PushTransform(TransformPair.Shifting(translateX, translateY, scale, new Point(pivotX, pivotY), shownTranslateX, shownTranslateY, shownScale));
+        return Push(TransformPair.Shifting(translateX, translateY, scale, new Point(pivotX, pivotY), shownTranslateX, shownTranslateY, shownScale));
     }
 
     /// <summary>
@@ -892,7 +935,7 @@ public sealed class PaintContext
     /// </summary>
     /// <remarks>Both maps are of the current node's logical coordinates.</remarks>
     public TransformState PushTransform(in AffineTransform painted, in AffineTransform shown) =>
-        _target.PushTransform(TransformPair.Of(painted, shown));
+        Push(TransformPair.Of(painted, shown));
 
     /// <summary>
     /// The scale what is drawn through a map is painted at, upright: the map's largest scale, twice that when the map turns
@@ -949,7 +992,7 @@ public sealed class PaintContext
     /// </returns>
     public bool PushClip(Rect bounds, CornerRadii cornerRadii)
     {
-        return _target.PushClip(bounds, cornerRadii);
+        return _target.PushClip(Placed(bounds), cornerRadii);
     }
 
     /// <summary>
@@ -977,7 +1020,7 @@ public sealed class PaintContext
     /// the caller should skip what it would have clipped.
     /// </returns>
     public bool PushClip(PathBuilder path, Point origin = default, float scale = 1) =>
-        PushClip(new PaintPath(path ?? throw new ArgumentNullException(nameof(path)), origin, scale));
+        PushClip(new PaintPath(path ?? throw new ArgumentNullException(nameof(path)), Placed(origin), scale));
 
     /// <summary>
     /// Confines what follows to a resolved <see cref="IShape"/> for <paramref name="size"/>, intersected with the current clip.
@@ -1003,7 +1046,7 @@ public sealed class PaintContext
             case ShapeOutlineKind.VectorPath:
                 return outline.Path is { } path && PushClipPath(path, outline.Origin, outline.Scale, outline.MirrorAxis);
             case ShapeOutlineKind.PathBuilder:
-                return builder is not null && PushClip(new PaintPath(builder, outline.Origin, outline.Scale));
+                return builder is not null && PushClip(new PaintPath(builder, Placed(outline.Origin), outline.Scale));
             default:
                 return MarkClipVanished();
         }
@@ -1015,7 +1058,7 @@ public sealed class PaintContext
         bool union = path.HasLayers || path.IsColor;
         if (union && PaintPath.CountLayers(path) == 0)
             return MarkClipVanished();
-        return PushClip(new PaintPath(path, origin, scale, mirrorAxis, union: union));
+        return PushClip(new PaintPath(path, Placed(origin), scale, mirrorAxis, union: union));
     }
 
     private bool PushClip(in PaintPath path) => CanDraw(in path) ? _target.PushClip(in path) : MarkClipVanished();
@@ -1038,13 +1081,17 @@ public sealed class PaintContext
     internal void PlaceTextField(Platform.IPlatformNativeTextField field, Rect bounds)
     {
         ArgumentNullException.ThrowIfNull(field);
-        _target.PlaceTextField(field, bounds);
+        _target.PlaceTextField(field, Placed(bounds));
     }
 
     // ---- Nodes: what Node.PaintTree brackets each node with; see PaintTarget ----
 
     /// <inheritdoc cref="PaintTarget.EnterNode"/>
-    internal NodeEntry EnterNode(Node node, Point position) => _target.EnterNode(node, position);
+    internal NodeEntry EnterNode(Node node, Point position)
+    {
+        System.Diagnostics.Debug.Assert(_ox == 0 && _oy == 0, "A node is entered with the coordinates its parent started with.");
+        return _target.EnterNode(node, Placed(position));
+    }
 
     /// <inheritdoc cref="PaintTarget.TransformNode"/>
     internal void TransformNode(ref NodeEntry entry, in TransformPair transform) => _target.TransformNode(ref entry, in transform);
@@ -1065,7 +1112,7 @@ public sealed class PaintContext
 
     /// <summary>
     /// Draws the border <see cref="FillQuad"/> draws inside a rectangle, cut into the dashes of <paramref name="style"/>: one
-    /// path that holds a contour for each dash, snapped to device pixels as the quad is where the target snaps.
+    /// path that holds a contour for each dash.
     /// </summary>
     internal void DrawBorder(Rect bounds, Color color, Edges widths, CornerRadii cornerRadii, BorderStyle style)
     {
@@ -1075,13 +1122,13 @@ public sealed class PaintContext
             return;
         }
 
-        if (color.A <= 0 || _target.TryDrawBorder(bounds, color, widths, cornerRadii, style))
+        if (color.A <= 0 || _target.TryDrawBorder(Placed(bounds), color, widths, cornerRadii, style))
             return;
         PathBuilder path = (_borderPath ??= new PathBuilder()).Clear();
         if ((_borderDasher ??= new BorderDasher()).Append(path, new Size(bounds.Width, bounds.Height), widths,
             cornerRadii.Clamp(bounds.Width, bounds.Height), style, 1, Scale))
         {
-            Fill(new PaintPath(path, new Point(bounds.X, bounds.Y), 1), color);
+            Fill(new PaintPath(path, Placed(new Point(bounds.X, bounds.Y)), 1), color);
         }
         else
         {
@@ -1127,12 +1174,12 @@ public sealed class PaintContext
     {
         if (transforms.Length < glyphs.Length)
             throw new ArgumentException("There must be a transform for every glyph.", nameof(transforms));
-        if (glyphs.IsEmpty || color.A <= 0 || _target.TryDrawGlyphs(glyphs, transforms, fontSize, color))
+        if (glyphs.IsEmpty || color.A <= 0 || _target.TryDrawGlyphs(glyphs, transforms, new Point(_ox, _oy), fontSize, color))
             return;
         for (int i = 0; i < glyphs.Length; i++)
         {
             if (transforms[i].IsFinite)
-                _target.DrawGlyph(in glyphs[i], in transforms[i], fontSize, color);
+                _target.DrawGlyph(in glyphs[i], in transforms[i], new Point(_ox, _oy), fontSize, color);
         }
     }
 
@@ -1147,7 +1194,7 @@ public sealed class PaintContext
 
     /// <summary>Adds the outlines of a run's glyphs to the path <see cref="StrokeGlyphOutlines"/> strokes.</summary>
     internal void AddGlyphOutlines(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize) =>
-        _target.AddGlyphOutlines(glyphs, baselineOrigin, fontSize);
+        _target.AddGlyphOutlines(glyphs, Placed(baselineOrigin), fontSize);
 
     /// <summary>Strokes the outlines added since the last call as one path, and empties it.</summary>
     internal void StrokeGlyphOutlines(in TextStroke stroke, float opacity) => _target.StrokeGlyphOutlines(in stroke, opacity);
@@ -1172,7 +1219,7 @@ public sealed class PaintContext
         bool layer = opacity < 1;
         if (layer)
             PushLayer(opacity);
-        if (!_target.TryDrawRecording(this, recording, in transform))
+        if (!TryDrawRecording(recording, in transform))
         {
             TransformState saved = PushTransform(in transform);
             recording.Paint(this);
@@ -1181,6 +1228,22 @@ public sealed class PaintContext
 
         if (layer)
             PopLayer();
+    }
+
+    private bool TryDrawRecording(PaintRecording recording, in AffineTransform transform)
+    {
+        // Recorded, if it must be, as a node of its own, whose coordinates start at its corner.
+        (float x, float y) = (_ox, _oy);
+        _ox = _oy = 0;
+        try
+        {
+            return _target.TryDrawRecording(this, recording,
+                new AffineTransform(transform.M11, transform.M12, transform.M21, transform.M22, transform.OffsetX + x, transform.OffsetY + y));
+        }
+        finally
+        {
+            (_ox, _oy) = (x, y);
+        }
     }
 }
 

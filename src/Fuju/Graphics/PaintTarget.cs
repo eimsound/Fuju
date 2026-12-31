@@ -19,14 +19,13 @@ namespace Fuju.Graphics;
 /// what it keeps from one frame to the next.
 /// </para>
 /// <para>
-/// <b>Coordinates.</b> Every command is in logical pixels relative to the current origin, which is the painting node's
-/// top-left corner moved by what <see cref="Translate"/> added since. The target keeps the origin in the form it needs
-/// (device pixels for a scene, logical pixels from the enclosing node for a sink) and
-/// gives the state back through <see cref="TransformState"/>, which only it reads.
+/// <b>Coordinates.</b> Every command is in logical pixels relative to the painting node's top-left corner, under the
+/// transforms pushed since; the context has added wherever inside the node it paints. A target that draws keeps where that
+/// corner is in its own pixels, and gives the state back through <see cref="TransformState"/>, which only it reads.
 /// </para>
 /// <para>
 /// <b>Commands.</b> A command has one description, the one a sink receives (<see cref="PaintGlyphRun"/>,
-/// <see cref="PaintPath"/> with <see cref="PaintBrush"/>, <see cref="PaintLayer"/>), relative to the current origin. Every
+/// <see cref="PaintPath"/> with <see cref="PaintBrush"/>, <see cref="PaintLayer"/>), in the node's coordinates. Every
 /// target draws the abstract ones. A richer one is a <c>Try</c> method, which a target that draws it better as a whole takes;
 /// where it returns <see langword="false"/> the context makes the command of simpler ones, as the method says, and no target
 /// does so itself: a target never calls the context back.
@@ -60,6 +59,7 @@ internal abstract class PaintTarget
     // The origin in logical window coordinates, and the clips and layers open: kept the same way by every target.
     private protected float _x;
     private protected float _y;
+    private protected float _k = 1; // Paint-time scale of the current node's coordinates (styling transforms); a sink keeps one.
     private protected int _clipDepth;
     private protected int _layerDepth;
 
@@ -71,6 +71,9 @@ internal abstract class PaintTarget
 
     /// <inheritdoc cref="X"/>
     internal float Y => _y;
+
+    /// <summary>The scale the current node's coordinates are painted at, beside <see cref="Scale"/>.</summary>
+    internal float PaintedScale => _k;
 
     /// <summary>The number of clips open.</summary>
     internal int ClipDepth => _clipDepth;
@@ -158,10 +161,7 @@ internal abstract class PaintTarget
     /// <summary>Leaves the node <see cref="EnterNode"/> moved into: the state it found comes back exactly.</summary>
     internal abstract void LeaveNode(in NodeEntry entry);
 
-    // ---- The origin and transforms ----
-
-    /// <summary>Moves the origin by an amount in logical pixels.</summary>
-    internal abstract void Translate(float dx, float dy);
+    // ---- Transforms ----
 
     /// <summary>
     /// Applies a transform to what follows, painted at one value and shown at the same or another; see the overloads of
@@ -207,19 +207,20 @@ internal abstract class PaintTarget
     internal virtual bool TryDrawGradientGlyphs(in PaintGlyphRun run) => false;
 
     /// <summary>
-    /// Draws glyphs that each have a transform of their own, of which there is one for every glyph. Not taken, it is
+    /// Draws glyphs that each have a transform of their own, of which there is one for every glyph, to coordinates that start
+    /// at <paramref name="origin"/>. Not taken, it is
     /// <see cref="DrawGlyph"/> for each whose transform is finite.
     /// </summary>
-    internal virtual bool TryDrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, ReadOnlySpan<AffineTransform> transforms, float fontSize, Color color) => false;
+    internal virtual bool TryDrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, ReadOnlySpan<AffineTransform> transforms, Point origin, float fontSize, Color color) => false;
 
     /// <summary>Draws one glyph between a push and a pop of a transform of its own; its horizontal position is the transform's to give.</summary>
-    internal void DrawGlyph(in ShapedGlyph glyph, in AffineTransform t, float fontSize, Color color)
+    internal void DrawGlyph(in ShapedGlyph glyph, in AffineTransform t, Point origin, float fontSize, Color color)
     {
         var upright = new ShapedGlyph { Font = glyph.Font, Glyph = glyph.Glyph, Cluster = glyph.Cluster };
         var own = new AffineTransform(t.M11, t.M12, t.M21, t.M22,
             t.OffsetX + t.M21 * glyph.Y, t.OffsetY + t.M22 * glyph.Y);
-        TransformState saved = PushTransform(TransformPair.Of(own, own));
-        DrawGlyphs(new PaintGlyphRun(new ReadOnlySpan<ShapedGlyph>(in upright), default, fontSize, color));
+        TransformState saved = PushTransform(TransformPair.Of(own, own).Placed(origin.X, origin.Y));
+        DrawGlyphs(new PaintGlyphRun(new ReadOnlySpan<ShapedGlyph>(in upright), origin, fontSize, color));
         PopTransform(in saved);
     }
 

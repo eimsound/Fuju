@@ -390,7 +390,7 @@ public readonly ref struct PaintPath
     public FillRule FillRule { get; }
 
     /// <summary>Where the path's origin <c>(0, 0)</c> maps, relative to the enclosing node in logical pixels.</summary>
-    public Point Origin { get; internal init; }
+    public Point Origin { get; }
 
     /// <summary>Logical pixels per path unit.</summary>
     public float Scale { get; }
@@ -567,6 +567,21 @@ public readonly ref struct PaintBrush
         _isStroke = isStroke;
         _stroke = stroke;
         _blur = blur;
+    }
+
+    /// <summary>The brush with its geometry moved: a gradient's points or centre, or a picture's place.</summary>
+    internal PaintBrush Moved(float dx, float dy)
+    {
+        AffineTransform m = _map;
+        return new(in this, _kind == PaintBrushKind.LinearGradient
+            ? new AffineTransform(m.M11 + dx, m.M12 + dy, m.M21 + dx, m.M22 + dy, 0, 0)
+            : new AffineTransform(m.M11, m.M12, m.M21, m.M22, m.OffsetX + dx, m.OffsetY + dy));
+    }
+
+    private PaintBrush(scoped in PaintBrush paint, AffineTransform map)
+    {
+        this = paint;
+        _map = map;
     }
 
     /// <summary>A fill with one colour.</summary>
@@ -1075,7 +1090,7 @@ public readonly ref struct PaintLayer
     public bool HasBounds { get; }
 
     /// <summary>When <see cref="HasBounds"/> is <see langword="true"/>, the layer bounds relative to the enclosing node in logical pixels.</summary>
-    public Rect Bounds { get; internal init; }
+    public Rect Bounds { get; }
 
     /// <summary>When <see cref="HasBounds"/> is <see langword="true"/>, the corner radii confining the layer.</summary>
     public CornerRadii CornerRadii { get; }

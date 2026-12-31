@@ -31,12 +31,11 @@ internal sealed partial class SinkPaintTarget
     private bool _imageNodesStale; // A listed node may draw none now.
 
     /// <summary>
-    /// What encloses a node being painted into a sink: where the enclosing node starts, which painting it is, and whether
+    /// What encloses a node being painted into a sink: which painting of the enclosing node it is, and whether
     /// the sink holds its last painting, numbered <see cref="LastVersion"/>.
     /// </summary>
     private struct SinkEnclosing
     {
-        public Point Origin;
         public Node? Node;
         public ulong Version;
         public bool Held;

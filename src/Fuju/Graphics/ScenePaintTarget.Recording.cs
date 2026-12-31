@@ -24,17 +24,28 @@ internal sealed partial class ScenePaintTarget
 
         // The recording's coordinates are device pixels from its own origin; here they sit at the node's whole-pixel origin
         // (Replay moves them by it) and are mapped about the node's origin O: R(y) = O + L (y - O) + shift (TransformRecord).
+        // Where the map is no more than a translation, they sit at the whole pixel it leads to, and only what is left of it is
+        // mapped: on whole pixels, nothing.
         _pixelBound++;
-        (float wholeX, float insideX) = PixelOf(_ox);
-        (float wholeY, float insideY) = PixelOf(_oy);
         float f = s / recording.Scale;
         float m11 = transform.M11 * f, m12 = transform.M12 * f, m21 = transform.M21 * f, m22 = transform.M22 * f;
+        float shiftX = s * transform.OffsetX, shiftY = s * transform.OffsetY;
+        double x = _ox, y = _oy;
+        if (m11 == 1 && m22 == 1 && m12 == 0 && m21 == 0)
+        {
+            x += Quantize(shiftX);
+            y += Quantize(shiftY);
+            shiftX = shiftY = 0;
+        }
+
+        (float wholeX, float insideX) = PixelOf(x);
+        (float wholeY, float insideY) = PixelOf(y);
         var record = new TransformRecord
         {
             M11 = m11, M12 = m12, M21 = m21, M22 = m22,
             OriginX = _ox, OriginY = _oy,
-            ShiftX = (s * transform.OffsetX) + (m11 * insideX) + (m21 * insideY),
-            ShiftY = (s * transform.OffsetY) + (m12 * insideX) + (m22 * insideY),
+            ShiftX = shiftX + (m11 * insideX) + (m21 * insideY),
+            ShiftY = shiftY + (m12 * insideX) + (m22 * insideY),
         };
         bool mapped = !record.Relative.IsIdentity;
         if (mapped)

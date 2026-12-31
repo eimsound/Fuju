@@ -221,6 +221,7 @@ internal sealed partial class ScenePaintTarget
     internal bool TryPatch(PaintContext context, Node root, WindowLayers? layers, Scene scene, Scene scratch, float scale, PatchDamage damage)
     {
         _environment = context.Environment;
+        context.BeginFrame();
         if (_environment is null || !ReferenceEquals(scene, _lastScene) || scale != _lastScale || Surface != _lastSurface ||
             _environment.ReducesTransparency != _lastReducesTransparency || _lastFrameVersion == 0)
             return RefusePatch("not the last scene, scale or surface");

@@ -12,7 +12,7 @@ internal sealed partial class ScenePaintTarget
     /// other is filled from its outline, its cached triangles moved by the transform; one without an outline is drawn under
     /// its own pushed transform.
     /// </summary>
-    internal override bool TryDrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, ReadOnlySpan<AffineTransform> transforms, float fontSize, Color color)
+    internal override bool TryDrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, ReadOnlySpan<AffineTransform> transforms, Point origin, float fontSize, Color color)
     {
         float s = Scale * _k;
         for (int i = 0; i < glyphs.Length; i++)
@@ -20,15 +20,16 @@ internal sealed partial class ScenePaintTarget
             AffineTransform t = transforms[i];
             if (!t.IsFinite)
                 continue;
+            var placed = new AffineTransform(t.M11, t.M12, t.M21, t.M22, t.OffsetX + origin.X, t.OffsetY + origin.Y);
             ref readonly ShapedGlyph glyph = ref glyphs[i];
             if (t.M12 == 0 && t.M21 == 0 && t.M11 > 0 && t.M11 == t.M22)
             {
-                FillScaledGlyph(in glyph, t, fontSize, s, color);
+                FillScaledGlyph(in glyph, placed, fontSize, s, color);
                 continue;
             }
 
-            if (!FillMappedGlyphOutline(in glyph, t, fontSize, s, color))
-                DrawGlyph(in glyph, in t, fontSize, color);
+            if (!FillMappedGlyphOutline(in glyph, placed, fontSize, s, color))
+                DrawGlyph(in glyph, in t, origin, fontSize, color);
         }
 
         return true;

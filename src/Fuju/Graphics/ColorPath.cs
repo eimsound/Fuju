@@ -43,7 +43,7 @@ internal sealed class ColorPath : VectorPath.IColorPath
     {
         if (color.A <= 0 || path.IsEmpty || Shapes.Length == 0 || !(scale > 0) || !float.IsFinite(scale))
             return;
-        context.DrawColorPath(new PaintPath(path, origin, scale, mirrorAxis), this, color.A);
+        context.DrawColorPath(path, origin, scale, mirrorAxis, this, color.A);
     }
 
     internal void GetShape(VectorPath path, int index, out ReadOnlySpan<byte> verbs, out ReadOnlySpan<float> coordinates)

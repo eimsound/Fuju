@@ -240,6 +240,24 @@ public sealed class PaintSinkTests
     }
 
     [TestMethod]
+    public void AGradientMovesWithTheTextItFills()
+    {
+        var sink = new KeepingNothingSink();
+        using var ui = Harness.Open(new TestOptions { PaintsIntoSink = true }, () => new TestCanvas(80, 40, c =>
+        {
+            c.Translate(7, 11);
+            c.DrawGlyphs([new ShapedGlyph { Glyph = 'a' }], new Point(2, 20), 14,
+                PaintBrush.LinearGradient(new Point(2, 0), new Point(30, 5), [new GradientStop(0, Red), new GradientStop(1, Green)]));
+            c.Translate(-7, -11);
+        }));
+        ui.Host.AttachSink(sink);
+        ui.Host.InvalidatePaint();
+        ui.Settle();
+
+        Assert.AreEqual((new Point(9, 31), new Point(9, 11), new Point(37, 16)), sink.GradientRuns.Single());
+    }
+
+    [TestMethod]
     public void GlyphRunsCarryTheFeaturesTheyWereShapedWith()
     {
         TextNode text = null!;
@@ -647,6 +665,9 @@ public sealed class PaintSinkTests
         /// <summary>The fill rule and number of coordinates of each layer of the paths clipped to.</summary>
         public List<(FillRule Rule, int Coordinates)> ClipLayers { get; } = [];
 
+        /// <summary>Where the baseline and the ends of the linear gradient of each run filled with one are.</summary>
+        public List<(Point Baseline, Point Start, Point End)> GradientRuns { get; } = [];
+
         public int MaxImageSize => 8192;
 
         public void BeginFrame(in PaintFrame frame) { }
@@ -665,7 +686,11 @@ public sealed class PaintSinkTests
 
         public void DrawUnderline(Rect bounds, Color color, bool wavy) { }
 
-        public void DrawGlyphs(in PaintGlyphRun run) { }
+        public void DrawGlyphs(in PaintGlyphRun run)
+        {
+            if (run.HasBrush)
+                GradientRuns.Add((run.BaselineOrigin, run.Brush.GradientStart, run.Brush.GradientEnd));
+        }
 
         public void DrawImage(Bitmap bitmap, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest) { }
 
