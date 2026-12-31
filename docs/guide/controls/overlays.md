@@ -110,7 +110,7 @@ public sealed partial class Toolbar : Component
 
 ## ComboBox
 
-`ComboBox(...)` is a drop-down selection: WinUI's `ComboBox`, not editable. The box shows the selected item's text, or
+`ComboBox(...)` is a drop-down selection: WinUI's `ComboBox`. The box shows the selected item's text, or
 the placeholder while nothing is selected.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsOverlays/Popups.cs#combobox -->
@@ -158,7 +158,7 @@ public sealed partial class PlanPicker : Component
 The function also runs for a row that is never shown, to learn whether an item without one (while the list is closed, or
 out of view) is enabled, so let it change nothing but the row.
 
-The list opens over the box with the selected item on it, as WinUI's does, at least as wide as the box; a list taller
+The list opens over the box with the selected item on it and grows from there, as WinUI's does, at least as wide as the box; a list taller
 than 504 px (about 14 items; `MaxDropDownHeight` on the node changes it) opens below and scrolls. Only the rows in view
 are built, so a list of every time zone opens as fast as one of three colours, and it widens when a wider row scrolls in.
 While it is open it follows its items: those that load late fill in, and focus stays on its item.
@@ -185,6 +185,31 @@ public sealed partial class Delivery : Component
 }
 ```
 <!-- endsnippet -->
+
+### A box to type in
+
+`EditableComboBox(...)` is WinUI's `ComboBox` with `IsEditable`: the user chooses from the list or types. Typing fills in
+the rest of the first item that starts with the text. Over strings it takes any other text too:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsOverlays/Popups.cs#combobox-editable -->
+```csharp
+public sealed partial class FontSizePicker : Component
+{
+    [State] public partial string? Size { get; set; } = "14";
+
+    protected override Node Build() =>
+        EditableComboBox(() => Size, v => Size = v, ["10", "12", "14", "18", "24"]).Header("Font size");
+}
+```
+<!-- endsnippet -->
+
+What the box says is written on `Enter` or `Tab`, and when the box loses focus or the list closes; `Escape` takes back
+what was typed. `Up`, `Down`, `F4` and the arrow open the list, below the box, and the arrows then move through it.
+
+For your own items, `EditableComboBox(selected, select, items, key, text, customText, submitText)` calls `submitText`
+with a text that no item has: keep it for `customText`, which the box says while no item is selected, or add an item and
+select it. Without `submitText` only items can be chosen, and another text is taken back. `.ItemTemplate`,
+`.ItemContainer`, `.Validation`, `.Header` and `.HelpText` work as for a `ComboBox`, and `Field` is the text box.
 
 ## Menus and context menus
 

@@ -2,6 +2,7 @@ using Fuju.Accessibility;
 using Fuju.Controls;
 using Fuju.Input;
 using Fuju.Platform;
+using Fuju.Styling;
 using Fuju.Theming;
 
 namespace Fuju.Fluent;
@@ -12,6 +13,8 @@ namespace Fuju.Fluent;
 /// </summary>
 internal sealed class SuggestionList<T>
 {
+    private readonly TextEditorNode _field;
+    private readonly bool _asDropDown;
     private readonly Func<IEnumerable<T>> _suggestions;
     private readonly Action<T> _choose;
     private readonly DropDownItems<T, object> _items;
@@ -29,9 +32,12 @@ internal sealed class SuggestionList<T>
     /// <param name="choose">Takes the suggestion the user chose; the list has closed.</param>
     /// <param name="dismissed">Called when the user dismissed the list.</param>
     /// <param name="atCaret">Whether the list opens at the caret, as wide as its rows, instead of under the whole box and at least as wide.</param>
+    /// <param name="asDropDown">Whether it opens as a combo box's list does: against the box, growing from it, and shrinking back.</param>
     public SuggestionList(TextEditorNode field, Func<IEnumerable<T>> suggestions, Func<T, object> key, Func<T, string> text,
-        Action<T> choose, Action? dismissed = null, bool atCaret = false)
+        Action<T> choose, Action? dismissed = null, bool atCaret = false, bool asDropDown = false)
     {
+        _field = field;
+        _asDropDown = asDropDown;
         _suggestions = suggestions;
         _choose = choose;
         _items = new DropDownItems<T, object>(key, text);
@@ -40,7 +46,7 @@ internal sealed class SuggestionList<T>
         {
             Direction = PopupDirection.Below,
             Align = PopupAlign.Start,
-            Gap = look.TargetGap,
+            Gap = asDropDown ? 0 : look.TargetGap,
             Margin = look.ShadowMargin,
             Anchor = field,
             AnchorRect = atCaret ? () => field.CaretBoundsInWindow : null,
@@ -161,7 +167,14 @@ internal sealed class SuggestionList<T>
     {
         _list = new DropDownListNode<T, object>(_items, () => _ = _version.Value, IsHighlighted, Choose, null, _maxHeight);
         _list.Reveal(_highlighted.Peek());
-        return _list;
+        if (!_asDropDown)
+            return _list;
+        _list.SplitFrom(() =>
+        {
+            Rect frame = _field.FrameArea;
+            return _field.PointToWindow(new Point(0, frame.Y + (frame.Height / 2))).Y - Popup.Placement.Y;
+        }, _open);
+        return _list.Exit(static s => s.Opacity(0)).ExitTiming(StyleProperties.Opacity, ComboBoxStyles.CloseFade, ComboBoxStyles.CloseFadeDelay);
     }
 
     private bool IsHighlighted(DropDownKey<object> key) => _highlighted.Value >= 0 && _highlightedKey.Equals(key);

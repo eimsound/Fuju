@@ -464,7 +464,7 @@ public sealed partial class ComboBoxNode<T, TKey> : Layout, IHeaderedControl
 public static partial class FluentUI
 {
     /// <summary>
-    /// A drop-down selection: WinUI's <c>ComboBox</c> (not editable). The box shows the selected item's text, or the
+    /// A drop-down selection: WinUI's <c>ComboBox</c>. The box shows the selected item's text, or the
     /// placeholder; a click, <c>Enter</c>, <c>Space</c>, <c>F4</c> or <c>Alt</c>+<c>Down</c> opens the list.
     /// </summary>
     /// <param name="selected">The selected item, or <see langword="null"/> for none; tracked.</param>
@@ -488,7 +488,8 @@ public static partial class FluentUI
     /// Closed, the up and down arrows, <c>Home</c> and <c>End</c> change the selection without opening; open, they move
     /// focus, <c>Enter</c> or <c>Space</c> selects and closes, <c>Escape</c> closes, <c>Tab</c> closes and moves on.
     /// Typing selects the next item that starts with what was typed within a second, open or closed. While the list is
-    /// open it follows its items, matched by key: one that loads late fills in. The editable form is not built.
+    /// open it follows its items, matched by key: one that loads late fills in. A box that can be typed in is
+    /// <see cref="EditableComboBox{T, TKey}"/>.
     /// </para>
     /// <para>
     /// <c>.ItemTemplate(...)</c> shows any content for an item, <c>.SelectionTemplate(...)</c> something else in the box, and

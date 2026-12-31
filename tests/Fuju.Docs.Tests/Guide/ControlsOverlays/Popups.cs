@@ -34,6 +34,16 @@ public sealed partial class FruitPicker : Component
 }
 // endsnippet: combobox
 
+// snippet: combobox-editable
+public sealed partial class FontSizePicker : Component
+{
+    [State] public partial string? Size { get; set; } = "14";
+
+    protected override Node Build() =>
+        EditableComboBox(() => Size, v => Size = v, ["10", "12", "14", "18", "24"]).Header("Font size");
+}
+// endsnippet: combobox-editable
+
 // snippet: combobox-items
 public sealed record Plan(string Name, string Price, bool IsAvailable = true);
 

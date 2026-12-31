@@ -18,7 +18,7 @@ code for each.
 | [Basic controls](basic.md) | `Button`, `AccentButton`, `SubtleButton`, `HyperlinkButton`, `RepeatButton`, `ToggleButton`, `CheckBox` (two and three states), `RadioButton` and `RadioButtons`, `ToggleSwitch`, `Slider`, `NumberBox`, `CalendarView`, `CalendarDatePicker`, `DatePicker`, `TimePicker`, `PickerColumn`, `Field` (a title, a message and a description around any control), `ColorPicker`, `ProgressBar`, `ProgressRing`, `Separator`, `.ToolTip` |
 | [Text input](text-input.md) | `TextField`, `TextArea`, `PasswordBox`, `.Suggestions`, and the document binding for large texts |
 | [Containers](containers.md) | `ScrollView`, the lazy `List` as a control, `TabView` (fixed, keyed over a data source, and tab tear-out into windows), `SplitPanel`, `Expander`, `Collapsible`, `SettingsCard` and `SettingsExpander`, `SelectorBar`, `NavigationView`, `SelectionIndicator` and `FocusGroup` for a sidebar of your own, `SplitView`, `PagerControl`, `AnnotatedScrollBar`, `CommandBar`, `BreadcrumbBar` |
-| [Popups, menus and dialogs](overlays.md) | `ShowPopup`, `.Flyout`, `ComboBox`, `.MenuFlyout` and `.ContextMenu` with their items, `.CommandBarFlyout` and `.CommandBarContextFlyout`, `Dialog.Show` with `ContentDialog`, `Toast`, `InfoBar` |
+| [Popups, menus and dialogs](overlays.md) | `ShowPopup`, `.Flyout`, `ComboBox`, `EditableComboBox`, `.MenuFlyout` and `.ContextMenu` with their items, `.CommandBarFlyout` and `.CommandBarContextFlyout`, `Dialog.Show` with `ContentDialog`, `Toast`, `InfoBar` |
 | [Tables and trees](data.md) | `TableView`, `GridView`, `ListView`, `TreeView`, `HierarchyList`, `SemanticZoom`, selection and keyboard navigation |
 
 The other controls are described by their factories' API documentation: `AutoSuggestBox`,
