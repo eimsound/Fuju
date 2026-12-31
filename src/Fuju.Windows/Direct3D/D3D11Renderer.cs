@@ -16,14 +16,13 @@ namespace Fuju.Windows.Direct3D;
 /// </para>
 /// <para>
 /// Each frame copies the scene's instance arrays (quads, monochrome and colour sprites, shadows,
-/// underlines, layer composites, paths) and its clip table into dynamic structured buffers with
-/// <c>D3D11_MAP_WRITE_DISCARD</c> and issues one instanced draw per batch. Discarding hands the
-/// driver a fresh region while the GPU may still read the previous frame's, so no frame waits for
-/// another; the buffers grow to the next power of two when a scene needs more and are reused
-/// otherwise, so after warm-up a frame allocates neither managed memory nor GPU buffers. Texture
-/// updates go through <c>UpdateSubresource</c> on the immediate context, which copies the pixels when
-/// called and applies them on the GPU timeline in call order: frames submitted earlier still see the
-/// old contents, every later frame sees the new ones.
+/// underlines, layer composites, paths) and its clip table into structured buffers with
+/// <c>UpdateSubresource</c> and issues one instanced draw per batch; of a patched frame it copies only what
+/// changed since each buffer was last written (<see cref="Scene.GetChanges"/>). The immediate context copies
+/// the bytes, or a texture update's pixels, when called and applies them on the GPU timeline in call order:
+/// frames submitted earlier still see the old contents, every later frame sees the new ones, and no frame
+/// waits for another. The buffers grow to the next power of two when a scene needs more and are reused
+/// otherwise, so after warm-up a frame allocates neither managed memory nor GPU buffers.
 /// </para>
 /// <para>
 /// <b>Layers</b> follow <c>shaders/metal/PORTING.md</c>, as the Metal renderer does: each layer is drawn into
@@ -248,6 +247,7 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
         public void* Buffer;
         public void* View;
         public int Capacity;
+        public long Version; // The Scene.Version whose array it holds; zero for none.
     }
 
     private struct TextureEntry
@@ -1428,18 +1428,21 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
         context->RSSetScissorRects(1, &scissor);
     }
 
-    /// <summary>Copies every instance array of the scene into its buffer and makes enough instance indices.</summary>
+    /// <summary>
+    /// Copies every instance array of the scene into its buffer (of a patched frame, only what changed since the buffer was
+    /// last written) and makes enough instance indices.
+    /// </summary>
     private void UploadScene(Scene scene)
     {
         if (scene.Batches.Length == 0)
             return;
-        Upload(ref _quads, MemoryMarshal.AsBytes(scene.Quads), scene.Quads.Length, QuadStride);
-        Upload(ref _sprites, MemoryMarshal.AsBytes(scene.MonoSprites), scene.MonoSprites.Length, MonoSpriteStride);
-        Upload(ref _shadows, MemoryMarshal.AsBytes(scene.Shadows), scene.Shadows.Length, ShadowStride);
-        Upload(ref _underlines, MemoryMarshal.AsBytes(scene.Underlines), scene.Underlines.Length, UnderlineStride);
-        Upload(ref _polySprites, MemoryMarshal.AsBytes(scene.PolySprites), scene.PolySprites.Length, PolySpriteStride);
-        Upload(ref _composites, MemoryMarshal.AsBytes(scene.LayerComposites), scene.LayerComposites.Length, CompositeStride);
-        Upload(ref _clips, MemoryMarshal.AsBytes(scene.Clips), scene.Clips.Length, ClipStride);
+        Upload(ref _quads, MemoryMarshal.AsBytes(scene.Quads), scene.Quads.Length, QuadStride, scene.GetChanges(_quads.Version, PrimitiveKind.Quad), scene.Version);
+        Upload(ref _sprites, MemoryMarshal.AsBytes(scene.MonoSprites), scene.MonoSprites.Length, MonoSpriteStride, scene.GetChanges(_sprites.Version, PrimitiveKind.MonoSprite), scene.Version);
+        Upload(ref _shadows, MemoryMarshal.AsBytes(scene.Shadows), scene.Shadows.Length, ShadowStride, scene.GetChanges(_shadows.Version, PrimitiveKind.Shadow), scene.Version);
+        Upload(ref _underlines, MemoryMarshal.AsBytes(scene.Underlines), scene.Underlines.Length, UnderlineStride, scene.GetChanges(_underlines.Version, PrimitiveKind.Underline), scene.Version);
+        Upload(ref _polySprites, MemoryMarshal.AsBytes(scene.PolySprites), scene.PolySprites.Length, PolySpriteStride, scene.GetChanges(_polySprites.Version, PrimitiveKind.PolySprite), scene.Version);
+        Upload(ref _composites, MemoryMarshal.AsBytes(scene.LayerComposites), scene.LayerComposites.Length, CompositeStride, scene.GetChanges(_composites.Version, PrimitiveKind.Layer), scene.Version);
+        Upload(ref _clips, MemoryMarshal.AsBytes(scene.Clips), scene.Clips.Length, ClipStride, scene.GetClipChanges(_clips.Version), scene.Version);
         int most = Math.Max(Math.Max(scene.Quads.Length, scene.MonoSprites.Length), Math.Max(scene.Shadows.Length, scene.Underlines.Length));
         most = Math.Max(most, Math.Max(scene.PolySprites.Length, Math.Max(scene.LayerComposites.Length, scene.PathFills.Length)));
         _context.EnsureInstanceIndices(most);
@@ -2639,18 +2642,29 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
     /// </summary>
     internal bool TreatsOffscreenTargetAsUnreadable { get; set; }
 
-    /// <summary>Copies one of the scene's arrays into its buffer, growing the buffer first if it is too small.</summary>
-    private void Upload(ref InstanceBuffer buffer, ReadOnlySpan<byte> bytes, int count, int stride)
+    /// <summary>
+    /// Copies <paramref name="ranges"/> of one of the scene's arrays into its buffer, or all of it after growing the buffer if
+    /// it is too small. The context applies the copies in call order, so a frame the GPU still draws reads the old contents.
+    /// </summary>
+    private void Upload(ref InstanceBuffer buffer, ReadOnlySpan<byte> bytes, int count, int stride, SceneRanges ranges, long version)
     {
         if (count == 0)
             return;
         if (buffer.Buffer == null || buffer.Capacity < count)
+        {
             Grow(ref buffer, count, stride);
+            ranges = SceneRanges.All(count);
+        }
 
-        D3D11_MAPPED_SUBRESOURCE mapped;
-        CheckDevice(_context.Context->Map(buffer.Buffer, 0, D3D.D3D11_MAP_WRITE_DISCARD, 0, &mapped), "Map(instances)");
-        bytes.CopyTo(new Span<byte>(mapped.Data, bytes.Length));
-        _context.Context->Unmap(buffer.Buffer, 0);
+        fixed (byte* data = bytes)
+        {
+            foreach ((int start, int length) in ranges)
+            {
+                D3D11_BOX box = new() { Left = (uint)(start * stride), Right = (uint)((start + length) * stride), Bottom = 1, Back = 1 };
+                _context.Context->UpdateSubresource(buffer.Buffer, 0, &box, data + (nint)start * stride, 0, 0);
+            }
+        }
+        buffer.Version = version;
     }
 
     /// <summary>Replaces a buffer with one of at least <paramref name="count"/> elements, rounded up to a power of two.</summary>
@@ -2660,9 +2674,8 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
         D3D11_BUFFER_DESC desc = new()
         {
             ByteWidth = (uint)(capacity * stride),
-            Usage = D3D.D3D11_USAGE_DYNAMIC,
+            Usage = D3D.D3D11_USAGE_DEFAULT,
             BindFlags = D3D.D3D11_BIND_SHADER_RESOURCE,
-            CPUAccessFlags = D3D.D3D11_CPU_ACCESS_WRITE,
             MiscFlags = D3D.D3D11_RESOURCE_MISC_BUFFER_STRUCTURED,
             StructureByteStride = (uint)stride,
         };
@@ -2695,6 +2708,7 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
         Com.Release(ref buffer.View);
         Com.Release(ref buffer.Buffer);
         buffer.Capacity = 0;
+        buffer.Version = 0;
     }
 
     private void EnsureOffscreenTarget(PixelSize size)

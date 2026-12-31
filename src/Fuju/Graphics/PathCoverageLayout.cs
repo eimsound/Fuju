@@ -544,6 +544,43 @@ public sealed class PathCoverageLayout
             copy[i].SetCoverage(_colors[i], _layers[i], _offsets[i]);
     }
 
+    /// <summary>
+    /// Brings a renderer's copy of <see cref="Scene.PathFills"/> up to the scene laid out, the layers and offsets written in
+    /// as <see cref="WriteOffsets"/> does, and tells which paths differ from what the copy held: those to send to a buffer on
+    /// the GPU that holds what the copy did.
+    /// </summary>
+    /// <param name="scene">The scene last given to <see cref="Build"/>.</param>
+    /// <param name="paths">The copy, 64 bytes a path; made larger if it is too small.</param>
+    /// <param name="isHeld">
+    /// Whether the buffer holds what the copy does. A buffer made anew, after a lost device for one, does not: the copy
+    /// starts over with it.
+    /// </param>
+    /// <returns>The paths to send.</returns>
+    public SceneRanges UpdateCopy(Scene scene, ref byte[] paths, bool isHeld)
+    {
+        ArgumentNullException.ThrowIfNull(scene);
+        ArgumentNullException.ThrowIfNull(paths);
+        ReadOnlySpan<PathFill> fills = scene.PathFills;
+        int bytes = MemoryMarshal.AsBytes(fills).Length;
+        if (paths.Length < bytes)
+            Array.Resize(ref paths, (int)BitOperations.RoundUpToPowerOf2((uint)bytes));
+        if (!isHeld)
+            Array.Clear(paths); // Past this scene's paths too: a later one with more is compared with them.
+        Span<PathFill> copy = MemoryMarshal.Cast<byte, PathFill>(paths.AsSpan(0, bytes));
+        ulong parts = 0;
+        for (int i = 0; i < fills.Length; i++)
+        {
+            PathFill next = fills[i];
+            next.SetCoverage(_colors[i], _layers[i], _offsets[i]);
+            if (MemoryMarshal.AsBytes(new ReadOnlySpan<PathFill>(in next)).SequenceEqual(MemoryMarshal.AsBytes(new ReadOnlySpan<PathFill>(in copy[i]))))
+                continue;
+            copy[i] = next;
+            parts |= SceneRanges.PartOf(i, fills.Length);
+        }
+
+        return isHeld ? new SceneRanges(fills.Length, parts) : SceneRanges.All(fills.Length);
+    }
+
     private void EnsureVertices(int count)
     {
         if (_vertices.Length - _vertexCount < count)

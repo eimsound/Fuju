@@ -1341,6 +1341,7 @@ public sealed partial class Scene
         if (_depth != 0)
             throw new InvalidOperationException("A layer is still open; every PushLayer needs a PopLayer.");
         _finished = true;
+        BeginVersions();
         _finishedPathVertexCount = _pathVertexCount;
         if (_spaceCount > 1)
             ResolveOrders();

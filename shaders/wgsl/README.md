@@ -113,5 +113,5 @@ decides where `clip_coverage` follows the chain of shapes. What differs from Met
   platform packs its data the same way.
 
 The renderer uploads both kinds with `wgpuQueueWriteBuffer` / `wgpuQueueWriteTexture` from the scene's arrays without
-conversion (the paths from its copy of the array, which holds whether each path is a colour path, its layer and its offset). Both kinds of
+conversion, of a patched frame only the ranges that changed (the paths from its copy of the array, which holds whether each path is a colour path, its layer and its offset). Both kinds of
 access produce identical images (`ScaleConsistencyTests.TheConfigurationsAgree`).

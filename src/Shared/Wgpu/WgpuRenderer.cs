@@ -18,7 +18,7 @@ namespace Fuju.Wgpu;
 /// <para>
 /// Each frame copies the scene's arrays (quads, sprites, shadows, underlines, colour sprites, layer composites, paths and
 /// the clip table) into buffers (or data textures, on devices whose vertex stage has no storage buffers) with
-/// <c>wgpuQueueWriteBuffer</c>, which copies the bytes at once and applies them in queue order, so a frame never waits
+/// <c>wgpuQueueWriteBuffer</c> (of a patched frame, only what changed; <see cref="Scene.GetChanges"/>), which copies the bytes at once and applies them in queue order, so a frame never waits
 /// for the previous one to finish reading. The arrays grow to the next power of two when a scene needs more and are
 /// reused otherwise, and the bind groups that refer to them are created only when they grow. The values of each pass
 /// (and of each composite and blur pass) take one slot of a per-frame uniform buffer, reached with dynamic offsets and
@@ -166,6 +166,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
         public WGPUTexture Texture;
         public WGPUTextureView View;
         public int Capacity;
+        public long Version; // The Scene.Version whose array it holds; zero for none.
     }
 
     private struct TextureEntry
@@ -2206,21 +2207,23 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
     // ---- Instance arrays ----
 
     /// <summary>
-    /// Copies the scene's arrays to the GPU, growing those that are too small and remaking their bind groups; the paths
-    /// as laid out for a frame of <paramref name="size"/> drawn inside <paramref name="damage"/> (see
+    /// Copies the scene's arrays to the GPU (of a patched frame, only what changed since each was last written), growing
+    /// those that are too small and remaking their bind groups; the paths as laid out for a frame of <paramref name="size"/> drawn inside <paramref name="damage"/> (see
     /// <see cref="LayOutPaths"/>).
     /// </summary>
     private void UploadScene(Scene scene, PixelSize size, ReadOnlySpan<PixelRect> damage)
     {
-        ReadOnlySpan<byte> paths = LayOutPaths(scene, size, damage);
+        ReadOnlySpan<byte> paths = LayOutPaths(scene, size, damage, out SceneRanges pathRanges);
         int grown = 0;
         for (int kind = 0; kind < WgpuContext.KindCount; kind++)
         {
-            ReadOnlySpan<byte> bytes = kind == (int)PrimitiveKind.Path ? paths : KindBytes(scene, (PrimitiveKind)kind);
-            if (Upload(ref _arrays[kind], bytes, bytes.Length / Stride(kind), Stride(kind)))
+            bool isPath = kind == (int)PrimitiveKind.Path;
+            ReadOnlySpan<byte> bytes = isPath ? paths : KindBytes(scene, (PrimitiveKind)kind);
+            ref InstanceArray array = ref _arrays[kind];
+            if (Upload(ref array, bytes, bytes.Length / Stride(kind), Stride(kind), isPath ? pathRanges : scene.GetChanges(array.Version, (PrimitiveKind)kind), scene.Version))
                 grown |= 1 << kind;
         }
-        bool clipsGrown = Upload(ref _clips, MemoryMarshal.AsBytes(scene.Clips), scene.Clips.Length, ClipStride);
+        bool clipsGrown = Upload(ref _clips, MemoryMarshal.AsBytes(scene.Clips), scene.Clips.Length, ClipStride, scene.GetClipChanges(_clips.Version), scene.Version);
         if (clipsGrown || grown != 0)
             CreateBindGroups(clipsGrown, grown);
     }
@@ -2237,8 +2240,11 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
         _ => MemoryMarshal.AsBytes(scene.PathFills),
     };
 
-    /// <summary>Copies one of the scene's arrays to the GPU, growing it first if it is too small; returns whether it grew.</summary>
-    private bool Upload(ref InstanceArray array, ReadOnlySpan<byte> bytes, int count, int stride)
+    /// <summary>
+    /// Copies <paramref name="ranges"/> of one of the scene's arrays to the GPU, or all of it after growing it if it is too
+    /// small; returns whether it grew.
+    /// </summary>
+    private bool Upload(ref InstanceArray array, ReadOnlySpan<byte> bytes, int count, int stride, SceneRanges ranges, long version)
     {
         if (count == 0)
             return false;
@@ -2246,40 +2252,63 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
         if (array.Capacity < count)
         {
             Grow(ref array, count, stride);
+            ranges = SceneRanges.All(count);
             grown = true;
         }
 
         fixed (byte* data = bytes)
         {
-            if (!array.Buffer.IsNull)
+            foreach ((int start, int length) in ranges)
             {
-                wgpuQueueWriteBuffer(_context.Queue, array.Buffer, 0, data, (nuint)bytes.Length);
-                return grown;
-            }
-
-            // Data texture: whole rows first, then what is left of the last row (every element is a whole number of
-            // 16-byte texels, so the remainder is too).
-            int texels = bytes.Length / 16;
-            int rows = texels / TexelsPerRow;
-            int rest = texels - rows * TexelsPerRow;
-            WGPUTexelCopyTextureInfo destination = default;
-            destination.Texture = array.Texture;
-            destination.Aspect = WGPUTextureAspect.All;
-            WGPUTexelCopyBufferLayout layout = new() { BytesPerRow = TexelsPerRow * 16, RowsPerImage = (uint)Math.Max(rows, 1) };
-            if (rows > 0)
-            {
-                WGPUExtent3D extent = new() { Width = TexelsPerRow, Height = (uint)rows, DepthOrArrayLayers = 1 };
-                wgpuQueueWriteTexture(_context.Queue, &destination, data, (nuint)rows * TexelsPerRow * 16, &layout, &extent);
-            }
-            if (rest > 0)
-            {
-                destination.Origin = new WGPUOrigin3D { X = 0, Y = (uint)rows };
-                layout.RowsPerImage = 1;
-                WGPUExtent3D extent = new() { Width = (uint)rest, Height = 1, DepthOrArrayLayers = 1 };
-                wgpuQueueWriteTexture(_context.Queue, &destination, data + (nuint)rows * TexelsPerRow * 16, (nuint)rest * 16, &layout, &extent);
+                if (!array.Buffer.IsNull)
+                    wgpuQueueWriteBuffer(_context.Queue, array.Buffer, (ulong)start * (ulong)stride, data + (nint)start * stride, (nuint)length * (nuint)stride);
+                else
+                    WriteTexels(array.Texture, data, start * (stride / 16), (start + length) * (stride / 16), bytes.Length / 16);
             }
         }
+        array.Version = version;
         return grown;
+    }
+
+    /// <summary>
+    /// Writes into a data texture the texels from <paramref name="start"/> to <paramref name="end"/> of
+    /// <paramref name="data"/>, which has <paramref name="texels"/>: only those if they are in one row, otherwise all of the
+    /// rows that hold them, whole rows first, then what is left of its last row
+    /// (every element is a whole number of 16-byte texels, so the remainder is too).
+    /// </summary>
+    private void WriteTexels(WGPUTexture texture, byte* data, int start, int end, int texels)
+    {
+        int row = start / TexelsPerRow;
+        WGPUTexelCopyTextureInfo destination = default;
+        destination.Texture = texture;
+        destination.Aspect = WGPUTextureAspect.All;
+        WGPUTexelCopyBufferLayout layout = new() { BytesPerRow = TexelsPerRow * 16, RowsPerImage = 1 };
+        if ((end - 1) / TexelsPerRow == row)
+        {
+            destination.Origin = new WGPUOrigin3D { X = (uint)(start % TexelsPerRow), Y = (uint)row };
+            WGPUExtent3D part = new() { Width = (uint)(end - start), Height = 1, DepthOrArrayLayers = 1 };
+            wgpuQueueWriteTexture(_context.Queue, &destination, data + (nint)start * 16, (nuint)(end - start) * 16, &layout, &part);
+            return;
+        }
+
+        end = Math.Min(texels, (end + TexelsPerRow - 1) / TexelsPerRow * TexelsPerRow);
+        int rows = end / TexelsPerRow - row;
+        int rest = end % TexelsPerRow;
+        data += (nint)row * TexelsPerRow * 16;
+        layout.RowsPerImage = (uint)Math.Max(rows, 1);
+        if (rows > 0)
+        {
+            destination.Origin = new WGPUOrigin3D { X = 0, Y = (uint)row };
+            WGPUExtent3D extent = new() { Width = TexelsPerRow, Height = (uint)rows, DepthOrArrayLayers = 1 };
+            wgpuQueueWriteTexture(_context.Queue, &destination, data, (nuint)rows * TexelsPerRow * 16, &layout, &extent);
+        }
+        if (rest > 0)
+        {
+            destination.Origin = new WGPUOrigin3D { X = 0, Y = (uint)(row + rows) };
+            layout.RowsPerImage = 1;
+            WGPUExtent3D extent = new() { Width = (uint)rest, Height = 1, DepthOrArrayLayers = 1 };
+            wgpuQueueWriteTexture(_context.Queue, &destination, data + (nint)rows * TexelsPerRow * 16, (nuint)rest * 16, &layout, &extent);
+        }
     }
 
     /// <summary>Replaces an array with one of at least <paramref name="count"/> elements, rounded up to a power of two.</summary>

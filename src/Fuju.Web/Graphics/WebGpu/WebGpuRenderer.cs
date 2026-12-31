@@ -17,7 +17,8 @@ namespace Fuju.Web.Graphics.WebGpu;
 /// only into offscreen targets through <see cref="RenderToPixels"/>.
 /// </para>
 /// <para>
-/// Each frame writes the scene's eight arrays into storage buffers with <c>wgpuQueueWriteBuffer</c> and issues one
+/// Each frame writes the scene's eight arrays into storage buffers with <c>wgpuQueueWriteBuffer</c> (of a patched frame,
+/// only what changed; <see cref="Scene.GetChanges"/>) and issues one
 /// instanced draw per batch. The buffers grow to the next power of two when a scene needs more and are reused
 /// otherwise, and every descriptor lives on the stack, so after warm-up a frame allocates no managed memory. The
 /// browser presents the canvas when the animation frame callback returns; nothing calls <c>wgpuSurfacePresent</c>.
@@ -123,6 +124,7 @@ internal sealed unsafe partial class WebGpuRenderer : IRenderer
     {
         public WGPUBuffer Buffer;
         public int Capacity;
+        public long Version; // The Scene.Version whose array it holds; zero for none.
     }
 
     /// <summary>A uniform buffer of fixed-size slots, filled in memory during a frame and written once before it is submitted.</summary>
@@ -1100,13 +1102,13 @@ internal sealed unsafe partial class WebGpuRenderer : IRenderer
             CreateEffectGroup();
         if (batches.Length > 0)
         {
-            grown |= Upload(ref _quads, MemoryMarshal.AsBytes(scene.Quads), scene.Quads.Length, Shaders.QuadStride);
-            grown |= Upload(ref _sprites, MemoryMarshal.AsBytes(scene.MonoSprites), scene.MonoSprites.Length, Shaders.MonoSpriteStride);
-            grown |= Upload(ref _clips, MemoryMarshal.AsBytes(scene.Clips), scene.Clips.Length, Shaders.ClipStride);
-            grown |= Upload(ref _shadows, MemoryMarshal.AsBytes(scene.Shadows), scene.Shadows.Length, Shaders.ShadowStride);
-            grown |= Upload(ref _underlines, MemoryMarshal.AsBytes(scene.Underlines), scene.Underlines.Length, Shaders.UnderlineStride);
-            grown |= Upload(ref _polySprites, MemoryMarshal.AsBytes(scene.PolySprites), scene.PolySprites.Length, Shaders.PolySpriteStride);
-            grown |= Upload(ref _composites, MemoryMarshal.AsBytes(scene.LayerComposites), compositeCount, Shaders.CompositeStride);
+            grown |= Upload(ref _quads, MemoryMarshal.AsBytes(scene.Quads), scene.Quads.Length, Shaders.QuadStride, scene.GetChanges(_quads.Version, PrimitiveKind.Quad), scene.Version);
+            grown |= Upload(ref _sprites, MemoryMarshal.AsBytes(scene.MonoSprites), scene.MonoSprites.Length, Shaders.MonoSpriteStride, scene.GetChanges(_sprites.Version, PrimitiveKind.MonoSprite), scene.Version);
+            grown |= Upload(ref _clips, MemoryMarshal.AsBytes(scene.Clips), scene.Clips.Length, Shaders.ClipStride, scene.GetClipChanges(_clips.Version), scene.Version);
+            grown |= Upload(ref _shadows, MemoryMarshal.AsBytes(scene.Shadows), scene.Shadows.Length, Shaders.ShadowStride, scene.GetChanges(_shadows.Version, PrimitiveKind.Shadow), scene.Version);
+            grown |= Upload(ref _underlines, MemoryMarshal.AsBytes(scene.Underlines), scene.Underlines.Length, Shaders.UnderlineStride, scene.GetChanges(_underlines.Version, PrimitiveKind.Underline), scene.Version);
+            grown |= Upload(ref _polySprites, MemoryMarshal.AsBytes(scene.PolySprites), scene.PolySprites.Length, Shaders.PolySpriteStride, scene.GetChanges(_polySprites.Version, PrimitiveKind.PolySprite), scene.Version);
+            grown |= Upload(ref _composites, MemoryMarshal.AsBytes(scene.LayerComposites), compositeCount, Shaders.CompositeStride, scene.GetChanges(_composites.Version, PrimitiveKind.Layer), scene.Version);
             grown |= UploadPaths(scene, size);
         }
         if (grown)
@@ -2235,20 +2237,28 @@ internal sealed unsafe partial class WebGpuRenderer : IRenderer
         _targetCount = kept;
     }
 
-    /// <summary>Copies one of the scene's arrays into its buffer, replacing the buffer first if it is too small. Returns whether it was replaced.</summary>
-    private bool Upload(ref InstanceBuffer buffer, ReadOnlySpan<byte> bytes, int count, int stride)
+    /// <summary>
+    /// Copies <paramref name="ranges"/> of one of the scene's arrays into its buffer, or all of it after replacing the
+    /// buffer if it is too small. Returns whether it was replaced.
+    /// </summary>
+    private bool Upload(ref InstanceBuffer buffer, ReadOnlySpan<byte> bytes, int count, int stride, SceneRanges ranges, long version)
     {
         bool grown = false;
         if (buffer.Capacity < count)
         {
             ReleaseBuffer(ref buffer.Buffer);
             buffer = CreateInstanceBuffer(count, stride);
+            ranges = SceneRanges.All(count);
             grown = true;
         }
         if (count > 0)
         {
             fixed (byte* data = bytes)
-                wgpuQueueWriteBuffer(_gpu.Queue, buffer.Buffer, 0, data, (nuint)bytes.Length);
+            {
+                foreach ((int start, int length) in ranges)
+                    wgpuQueueWriteBuffer(_gpu.Queue, buffer.Buffer, (ulong)start * (ulong)stride, data + (nint)start * stride, (nuint)length * (nuint)stride);
+            }
+            buffer.Version = version;
         }
         return grown;
     }

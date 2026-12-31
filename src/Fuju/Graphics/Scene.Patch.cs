@@ -120,7 +120,7 @@ public sealed partial class Scene
                 case 0:
                     if (!PatchItem(ref drawn ? ref _quads[oi] : ref _culledQuads[oi], ref drawn ? ref _quadIds[oi] : ref _culledQuadIds[oi],
                         source.RecordedQuad(n), source.RecordedQuadId(n), drawn,
-                        SortedSlot(drawn, _quadsPermuted, _quadsByKeys, _quadSortedAt, oi), _quadsSorted, _quadIdsSorted,
+                        PrimitiveKind.Quad, oi, SortedSlot(drawn, _quadsPermuted, _quadsByKeys, _quadSortedAt, oi), _quadsSorted, _quadIdsSorted,
                         delta, ref clips[depth], this, damage))
                     {
                         return false;
@@ -131,7 +131,7 @@ public sealed partial class Scene
                 case 1:
                     if (!PatchItem(ref drawn ? ref _sprites[oi] : ref _culledSprites[oi], ref drawn ? ref _spriteIds[oi] : ref _culledSpriteIds[oi],
                         source.RecordedMonoSprite(n), source.RecordedMonoSpriteId(n), drawn,
-                        SortedSlot(drawn, _spritesPermuted, _spritesByKeys, _spriteSortedAt, oi), _spritesSorted, _spriteIdsSorted,
+                        PrimitiveKind.MonoSprite, oi, SortedSlot(drawn, _spritesPermuted, _spritesByKeys, _spriteSortedAt, oi), _spritesSorted, _spriteIdsSorted,
                         delta, ref clips[depth], this, damage))
                     {
                         return false;
@@ -142,7 +142,7 @@ public sealed partial class Scene
                 case 2:
                     if (!PatchItem(ref drawn ? ref _shadows[oi] : ref _culledShadows[oi], ref drawn ? ref _shadowIds[oi] : ref _culledShadowIds[oi],
                         source.RecordedShadow(n), source.RecordedShadowId(n), drawn,
-                        SortedSlot(drawn, _shadowsPermuted, _shadowsByKeys, _shadowSortedAt, oi), _shadowsSorted, _shadowIdsSorted,
+                        PrimitiveKind.Shadow, oi, SortedSlot(drawn, _shadowsPermuted, _shadowsByKeys, _shadowSortedAt, oi), _shadowsSorted, _shadowIdsSorted,
                         delta, ref clips[depth], this, damage))
                     {
                         return false;
@@ -153,7 +153,7 @@ public sealed partial class Scene
                 case 3:
                     if (!PatchItem(ref drawn ? ref _underlines[oi] : ref _culledUnderlines[oi], ref drawn ? ref _underlineIds[oi] : ref _culledUnderlineIds[oi],
                         source.RecordedUnderline(n), source.RecordedUnderlineId(n), drawn,
-                        SortedSlot(drawn, _underlinesPermuted, _underlinesByKeys, _underlineSortedAt, oi), _underlinesSorted, _underlineIdsSorted,
+                        PrimitiveKind.Underline, oi, SortedSlot(drawn, _underlinesPermuted, _underlinesByKeys, _underlineSortedAt, oi), _underlinesSorted, _underlineIdsSorted,
                         delta, ref clips[depth], this, damage))
                     {
                         return false;
@@ -164,7 +164,7 @@ public sealed partial class Scene
                 case 4:
                     if (!PatchItem(ref drawn ? ref _polySprites[oi] : ref _culledPolySprites[oi], ref drawn ? ref _polySpriteIds[oi] : ref _culledPolySpriteIds[oi],
                         source.RecordedPolySprite(n), source.RecordedPolySpriteId(n), drawn,
-                        SortedSlot(drawn, _polySpritesPermuted, _polySpritesByKeys, _polySpriteSortedAt, oi), _polySpritesSorted, _polySpriteIdsSorted,
+                        PrimitiveKind.PolySprite, oi, SortedSlot(drawn, _polySpritesPermuted, _polySpritesByKeys, _polySpriteSortedAt, oi), _polySpritesSorted, _polySpriteIdsSorted,
                         delta, ref clips[depth], this, damage))
                     {
                         return false;
@@ -196,7 +196,7 @@ public sealed partial class Scene
 
                     if (!PatchItem(ref old, ref drawn ? ref _pathIds[oi] : ref _culledPathIds[oi],
                         next, nextId, drawn,
-                        SortedSlot(drawn, _pathsPermuted, _pathsByKeys, _pathSortedAt, oi), _pathsSorted, _pathIdsSorted,
+                        PrimitiveKind.Path, oi, SortedSlot(drawn, _pathsPermuted, _pathsByKeys, _pathSortedAt, oi), _pathsSorted, _pathIdsSorted,
                         delta, ref clips[depth], this, damage))
                     {
                         return false;
@@ -230,6 +230,7 @@ public sealed partial class Scene
                     if (damage is not null)
                     {
                         _clips[oldIndex] = now;
+                        MarkPatched(ClipArray, (int)oldIndex);
                         _clipRecords[oi] = source._clipRecords[ni];
                     }
 
@@ -277,7 +278,7 @@ public sealed partial class Scene
         !drawn || !permuted ? -1 : byKeys ? sortedAt[index] : index;
 
     /// <summary>Checks a primitive of the new range against the old one and, with <paramref name="damage"/>, writes it over it.</summary>
-    private static bool PatchItem<T>(ref T old, ref ulong oldId, in T next, ulong nextId, bool drawn, int sortedSlot, T[] sorted, ulong[] sortedIds,
+    private static bool PatchItem<T>(ref T old, ref ulong oldId, in T next, ulong nextId, bool drawn, PrimitiveKind kind, int index, int sortedSlot, T[] sorted, ulong[] sortedIds,
         uint delta, ref PatchClip clip, Scene scene, PatchDamage? damage)
         where T : struct, IScenePrimitive
     {
@@ -335,6 +336,9 @@ public sealed partial class Scene
             sorted[sortedSlot] = item;
             sortedIds[sortedSlot] = nextId;
         }
+
+        if (drawn)
+            scene.MarkPatched((int)kind, sortedSlot >= 0 ? sortedSlot : index);
 
         return true;
     }

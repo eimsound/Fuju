@@ -55,23 +55,20 @@ internal sealed unsafe partial class WebGpuRenderer
 
     /// <summary>
     /// Lays out the scene's paths and uploads the renderer's copy of them, with each path's coverage layer and offset
-    /// written in (<see cref="PathCoverageLayout.WriteOffsets"/>). Returns whether the buffer was replaced.
+    /// written in (<see cref="PathCoverageLayout.UpdateCopy"/>). Returns whether the buffer was replaced.
     /// </summary>
     private bool UploadPaths(Scene scene, PixelSize size)
     {
         ReadOnlySpan<byte> paths = MemoryMarshal.AsBytes(scene.PathFills);
         if (paths.IsEmpty && scene.LayerMasks.IsEmpty)
-            return Upload(ref _paths, paths, 0, Shaders.PathStride);
+            return Upload(ref _paths, paths, 0, Shaders.PathStride, default, 0);
 
         _pathLayout.Build(scene, size, MaxTextureSize);
         if (paths.IsEmpty)
-            return Upload(ref _paths, paths, 0, Shaders.PathStride);
-        if (_pathCopy.Length < paths.Length)
-            _pathCopy = new byte[(int)BitOperations.RoundUpToPowerOf2((uint)paths.Length)];
-        Span<byte> copy = _pathCopy.AsSpan(0, paths.Length);
-        paths.CopyTo(copy);
-        _pathLayout.WriteOffsets(copy);
-        return Upload(ref _paths, copy, scene.PathFills.Length, Shaders.PathStride);
+            return Upload(ref _paths, paths, 0, Shaders.PathStride, default, 0);
+        SceneRanges changed = _pathLayout.UpdateCopy(scene, ref _pathCopy, isHeld: _paths.Version != 0);
+        ReadOnlySpan<byte> copy = _pathCopy.AsSpan(0, paths.Length);
+        return Upload(ref _paths, copy, scene.PathFills.Length, Shaders.PathStride, changed, scene.Version);
     }
 
     /// <summary>

@@ -42,6 +42,36 @@ public sealed class PathPaintTests
     }
 
     [TestMethod]
+    public void ARenderersCopyOfThePathsSendsThoseThatDifferAndStartsOverWithANewBuffer()
+    {
+        static Harness Draw(int count) => Harness.Open(() => new TestCanvas(80, 20, c =>
+        {
+            for (int i = 0; i < count; i++)
+                c.FillPath(Square, new Point(20 * i, 4), 1, Red);
+        }));
+
+        using Harness two = Draw(2), three = Draw(3);
+        var layout = new PathCoverageLayout();
+        byte[] copy = [];
+        List<(int, int)> Sent(Scene scene, bool isHeld)
+        {
+            layout.Build(scene, new PixelSize(400, 300), 8192);
+            var sent = new List<(int, int)>();
+            foreach ((int, int) range in layout.UpdateCopy(scene, ref copy, isHeld))
+                sent.Add(range);
+            return sent;
+        }
+
+        CollectionAssert.AreEqual(new[] { (0, 3) }, Sent(three.Scene, isHeld: false));
+        Assert.IsEmpty(Sent(three.Scene, isHeld: true));
+        Assert.IsEmpty(Sent(two.Scene, isHeld: true));
+        Assert.IsEmpty(Sent(three.Scene, isHeld: true), "the third path is still in the buffer, after those drawn");
+
+        CollectionAssert.AreEqual(new[] { (0, 2) }, Sent(two.Scene, isHeld: false));
+        CollectionAssert.AreEqual(new[] { (2, 1) }, Sent(three.Scene, isHeld: true), "the new buffer never had the third path");
+    }
+
+    [TestMethod]
     public void DirectionalGlyphsMirrorInARightToLeftLayoutAndOthersDoNot()
     {
         var host = Row(Icon(Glyphs.ChevronEnd), Icon(Glyphs.ChevronStart), Icon(Glyphs.Checkmark));

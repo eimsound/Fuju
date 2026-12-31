@@ -22,7 +22,7 @@ namespace Fuju.Web.Graphics.WebGl;
 /// </para>
 /// <para>
 /// Each frame uploads the arrays with <c>texSubImage2D</c> straight from the scene (whole rows, then the partial
-/// last row), grows a texture to the next power of two of rows only when a scene needs more, and issues one
+/// last row; of a patched frame, only what changed, see <see cref="Scene.GetChanges"/>), grows a texture to the next power of two of rows only when a scene needs more, and issues one
 /// instanced draw per batch; GLSL ES has no base instance, so naga's <c>naga_vs_first_instance</c> uniform carries
 /// the batch's start. After warm-up a frame allocates no managed memory.
 /// </para>
@@ -135,6 +135,7 @@ internal sealed unsafe partial class WebGlRenderer : IRenderer
     {
         public uint Handle;
         public int Rows;
+        public long Version; // The Scene.Version whose array it holds; zero for none.
     }
 
     private struct VideoObjects
@@ -1057,13 +1058,13 @@ internal sealed unsafe partial class WebGlRenderer : IRenderer
         ReadOnlySpan<Batch> batches = scene.Batches;
         if (batches.Length > 0)
         {
-            Upload(ref _quads, UnitQuads, MemoryMarshal.AsBytes(scene.Quads), scene.Quads.Length * Shaders.QuadTexels);
-            Upload(ref _sprites, UnitSprites, MemoryMarshal.AsBytes(scene.MonoSprites), scene.MonoSprites.Length * Shaders.MonoSpriteTexels);
-            Upload(ref _clips, UnitClips, MemoryMarshal.AsBytes(scene.Clips), scene.Clips.Length * Shaders.ClipTexels);
-            Upload(ref _shadows, UnitShadows, MemoryMarshal.AsBytes(scene.Shadows), scene.Shadows.Length * Shaders.ShadowTexels);
-            Upload(ref _underlines, UnitUnderlines, MemoryMarshal.AsBytes(scene.Underlines), scene.Underlines.Length * Shaders.UnderlineTexels);
-            Upload(ref _polySprites, UnitPolySprites, MemoryMarshal.AsBytes(scene.PolySprites), scene.PolySprites.Length * Shaders.PolySpriteTexels);
-            Upload(ref _composites, UnitComposites, MemoryMarshal.AsBytes(scene.LayerComposites), scene.LayerComposites.Length * Shaders.CompositeTexels);
+            Upload(ref _quads, UnitQuads, MemoryMarshal.AsBytes(scene.Quads), scene.Quads.Length, Shaders.QuadTexels, scene.GetChanges(_quads.Version, PrimitiveKind.Quad), scene.Version);
+            Upload(ref _sprites, UnitSprites, MemoryMarshal.AsBytes(scene.MonoSprites), scene.MonoSprites.Length, Shaders.MonoSpriteTexels, scene.GetChanges(_sprites.Version, PrimitiveKind.MonoSprite), scene.Version);
+            Upload(ref _clips, UnitClips, MemoryMarshal.AsBytes(scene.Clips), scene.Clips.Length, Shaders.ClipTexels, scene.GetClipChanges(_clips.Version), scene.Version);
+            Upload(ref _shadows, UnitShadows, MemoryMarshal.AsBytes(scene.Shadows), scene.Shadows.Length, Shaders.ShadowTexels, scene.GetChanges(_shadows.Version, PrimitiveKind.Shadow), scene.Version);
+            Upload(ref _underlines, UnitUnderlines, MemoryMarshal.AsBytes(scene.Underlines), scene.Underlines.Length, Shaders.UnderlineTexels, scene.GetChanges(_underlines.Version, PrimitiveKind.Underline), scene.Version);
+            Upload(ref _polySprites, UnitPolySprites, MemoryMarshal.AsBytes(scene.PolySprites), scene.PolySprites.Length, Shaders.PolySpriteTexels, scene.GetChanges(_polySprites.Version, PrimitiveKind.PolySprite), scene.Version);
+            Upload(ref _composites, UnitComposites, MemoryMarshal.AsBytes(scene.LayerComposites), scene.LayerComposites.Length, Shaders.CompositeTexels, scene.GetChanges(_composites.Version, PrimitiveKind.Layer), scene.Version);
             UploadPaths(scene, size);
         }
 
@@ -1446,17 +1447,20 @@ internal sealed unsafe partial class WebGlRenderer : IRenderer
     }
 
     /// <summary>
-    /// Uploads <paramref name="texels"/> texels of instance data: whole rows in one call, then the partial last
-    /// row. Grows the texture first when it has too few rows.
+    /// Binds the texture of one of the scene's arrays to its unit and uploads <paramref name="ranges"/>, in
+    /// whole rows where one spans several, of the array's <paramref name="count"/> elements, each of <paramref name="elementTexels"/> texels; all of it after growing
+    /// the texture when it has too few rows.
     /// </summary>
-    private void Upload(ref InstanceTexture texture, uint unit, ReadOnlySpan<byte> bytes, int texels)
+    private void Upload(ref InstanceTexture texture, uint unit, ReadOnlySpan<byte> bytes, int count, int elementTexels, SceneRanges ranges, long version)
     {
         int width = Shaders.InstanceTextureWidth;
+        int texels = count * elementTexels;
         int rows = (texels + width - 1) / width;
         if (rows > texture.Rows)
         {
             DeleteTexture(ref texture.Handle);
             texture = CreateInstanceTexture(unit, rows);
+            ranges = SceneRanges.All(count);
         }
         glActiveTexture(TEXTURE0 + unit);
         glBindTexture(TEXTURE_2D, texture.Handle);
@@ -1464,15 +1468,29 @@ internal sealed unsafe partial class WebGlRenderer : IRenderer
             return;
 
         glPixelStorei(UNPACK_ALIGNMENT, 4);
-        int fullRows = texels / width;
-        int rest = texels - fullRows * width;
         fixed (byte* data = bytes)
         {
-            if (fullRows > 0)
-                glTexSubImage2D(TEXTURE_2D, 0, 0, 0, width, fullRows, RGBA_INTEGER, UNSIGNED_INT, data);
-            if (rest > 0)
-                glTexSubImage2D(TEXTURE_2D, 0, 0, fullRows, rest, 1, RGBA_INTEGER, UNSIGNED_INT, data + (long)fullRows * width * 16);
+            foreach ((int start, int length) in ranges)
+            {
+                int first = start * elementTexels, end = first + length * elementTexels;
+                int row = first / width;
+                if ((end - 1) / width == row)
+                {
+                    glTexSubImage2D(TEXTURE_2D, 0, first % width, row, end - first, 1, RGBA_INTEGER, UNSIGNED_INT, data + (long)first * 16);
+                    continue;
+                }
+
+                // Whole rows in one call, then the partial last row of the array.
+                end = Math.Min(texels, (end + width - 1) / width * width);
+                int fullRows = end / width - row;
+                int rest = end % width;
+                if (fullRows > 0)
+                    glTexSubImage2D(TEXTURE_2D, 0, 0, row, width, fullRows, RGBA_INTEGER, UNSIGNED_INT, data + (long)row * width * 16);
+                if (rest > 0)
+                    glTexSubImage2D(TEXTURE_2D, 0, 0, row + fullRows, rest, 1, RGBA_INTEGER, UNSIGNED_INT, data + (long)(row + fullRows) * width * 16);
+            }
         }
+        texture.Version = version;
     }
 
     /// <summary>Reverses the order of rows in place, with a small stack buffer.</summary>

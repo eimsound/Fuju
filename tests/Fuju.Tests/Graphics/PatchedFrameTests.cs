@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Fuju.Controls;
 using Fuju.Graphics;
 using Fuju.Testing;
@@ -78,6 +80,53 @@ public sealed class PatchedFrameTests
         ui.Settle();
         Assert.AreEqual(patched + 3, ui.Host.PatchedFrames);
         AssertSameAsFullRepaint(ui);
+    }
+
+    [TestMethod]
+    public void AScenesChangesAreThePartsWrittenSinceTheVersionAsked()
+    {
+        (ColumnLayout root, List<StackLayout> boxes, _) = Grid(10, 20);
+        using var ui = Harness.Open(() => root);
+        ui.Host.InvalidatePaint();
+        ui.Settle();
+        Scene scene = ui.Scene;
+        int count = scene.Quads.Length;
+        long first = scene.Version;
+        Assert.IsTrue(scene.GetChanges(first, PrimitiveKind.Quad).IsEmpty);
+        CollectionAssert.AreEqual(new[] { (0, count) }, Ranges(scene.GetChanges(0, PrimitiveKind.Quad)), "a buffer that holds nothing");
+
+        boxes[0].Background(Blue);
+        ui.Settle();
+        Assert.AreSame(scene, ui.Scene);
+        long second = scene.Version;
+        (int Start, int Count)[] one = Ranges(scene.GetChanges(first, PrimitiveKind.Quad));
+        Assert.HasCount(1, one);
+        Assert.IsLessThan(count / 10, one[0].Count);
+
+        // The buffer behind by two frames needs what both wrote; the one behind by one, only the last.
+        boxes[199].Background(Green);
+        ui.Settle();
+        Assert.HasCount(2, Ranges(scene.GetChanges(first, PrimitiveKind.Quad)));
+        (int Start, int Count)[] last = Ranges(scene.GetChanges(second, PrimitiveKind.Quad));
+        Assert.HasCount(1, last);
+        Assert.AreEqual(count, last[0].Start + last[0].Count, "the last box is the last quad");
+
+        // Further behind than the scene remembers: all of it.
+        for (int i = 0; i < 20; i++)
+        {
+            boxes[1].Background(i % 2 == 0 ? Red : Blue);
+            ui.Settle();
+        }
+
+        CollectionAssert.AreEqual(new[] { (0, count) }, Ranges(scene.GetChanges(first, PrimitiveKind.Quad)));
+
+        static (int Start, int Count)[] Ranges(SceneRanges ranges)
+        {
+            var list = new List<(int, int)>();
+            foreach ((int Start, int Count) range in ranges)
+                list.Add(range);
+            return [.. list];
+        }
     }
 
     [TestMethod]
@@ -312,6 +361,9 @@ public sealed class PatchedFrameTests
         using Harness full = Harness.Open(() => fullRoot = Build(fullWorld), 320, 240, scale);
         full.Host.PatchesFrames = false;
         var check = new DamageCheck(patched);
+        // As a renderer with three frames in flight keeps the scene's arrays: a copy each, written in turn.
+        SceneCopy[] copies = [new(), new(), new()];
+        int frames = 0;
 
         bool turned = false;
         for (int step = 0; step < 40; step++)
@@ -332,6 +384,7 @@ public sealed class PatchedFrameTests
                 Assert.IsLessThan(60, frame, what + "the window kept asking for frames");
                 patched.Window.Frame();
                 check.Frame(patched, what + "frame " + frame);
+                copies[frames++ % copies.Length].Update(patched.Scene, what + "frame " + frame);
             }
 
             full.Settle();
@@ -339,6 +392,38 @@ public sealed class PatchedFrameTests
         }
 
         Assert.IsTrue(turned, "at least one change must turn a node");
+    }
+
+    /// <summary>A renderer's copy of a scene's arrays, brought up to date by the ranges the scene tells.</summary>
+    private sealed class SceneCopy
+    {
+        private readonly byte[][] _arrays = new byte[8][];
+        private long _version;
+
+        public void Update(Scene scene, string what)
+        {
+            Copy(0, scene.Quads, scene.GetChanges(_version, PrimitiveKind.Quad), what + ": quads");
+            Copy(1, scene.MonoSprites, scene.GetChanges(_version, PrimitiveKind.MonoSprite), what + ": sprites");
+            Copy(2, scene.Shadows, scene.GetChanges(_version, PrimitiveKind.Shadow), what + ": shadows");
+            Copy(3, scene.Underlines, scene.GetChanges(_version, PrimitiveKind.Underline), what + ": underlines");
+            Copy(4, scene.PolySprites, scene.GetChanges(_version, PrimitiveKind.PolySprite), what + ": colour sprites");
+            Copy(5, scene.LayerComposites, scene.GetChanges(_version, PrimitiveKind.Layer), what + ": composites");
+            Copy(6, scene.PathFills, scene.GetChanges(_version, PrimitiveKind.Path), what + ": paths");
+            Copy(7, scene.Clips, scene.GetClipChanges(_version), what + ": clips");
+            _version = scene.Version;
+        }
+
+        private void Copy<T>(int array, ReadOnlySpan<T> items, SceneRanges ranges, string what)
+            where T : unmanaged
+        {
+            ReadOnlySpan<byte> bytes = MemoryMarshal.AsBytes(items);
+            int stride = Unsafe.SizeOf<T>();
+            if (_arrays[array]?.Length != bytes.Length)
+                _arrays[array] = new byte[bytes.Length];
+            foreach ((int start, int count) in ranges)
+                bytes.Slice(start * stride, count * stride).CopyTo(_arrays[array].AsSpan(start * stride));
+            Assert.IsTrue(bytes.SequenceEqual(_arrays[array]), what);
+        }
     }
 
     private static Board Build(World world)

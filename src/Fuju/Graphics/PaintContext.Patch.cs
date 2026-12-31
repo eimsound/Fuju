@@ -467,6 +467,7 @@ public sealed partial class PaintContext
             }
         }
 
+        scene.BeginPatch();
         for (int c = 0; c < _candidateCount; c++)
         {
             ref readonly Candidate candidate = ref _candidates[c];

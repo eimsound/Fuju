@@ -14,8 +14,8 @@ namespace Fuju.Apple.Metal;
 /// <see cref="RenderToPixels"/>. It depends on Metal and QuartzCore only, never on AppKit or UIKit.
 /// </para>
 /// <para>
-/// Each frame copies the scene's quads, sprites and clip table into one shared buffer and issues one
-/// instanced draw per batch. Up to three frames are in flight; each has its own buffers, which grow
+/// Each frame copies the scene's quads, sprites and clip table into one shared buffer (of a patched frame, only
+/// what changed since that buffer was last written; <see cref="Scene.GetChanges"/>) and issues one instanced draw per batch. Up to three frames are in flight; each has its own buffers, which grow
 /// as needed and are reused, so after warm-up a frame allocates neither managed memory nor Metal
 /// buffers. Texture updates are staged in the same per-frame memory and copied on the GPU timeline
 /// at the start of the next frame, so they never race with a frame that is still reading the texture.
@@ -217,6 +217,7 @@ public sealed unsafe partial class MetalRenderer : IRenderer
     {
         public nint Instances;
         public nuint InstanceCapacity;
+        public long InstanceVersion; // The Scene.Version whose arrays Instances holds; zero for none.
         public nint Staging;
         public nuint StagingCapacity;
         public nuint StagingUsed;
@@ -1089,7 +1090,10 @@ public sealed unsafe partial class MetalRenderer : IRenderer
         FinishSlot(ref slot, commandBuffer);
     }
 
-    /// <summary>Copies the scene's arrays into the slot's instance buffer.</summary>
+    /// <summary>
+    /// Copies the scene's arrays into the slot's instance buffer: all of them, or, if it holds an earlier version of the same
+    /// scene, what patched frames changed since. <see cref="EncodePaths"/> writes the paths' last words after it each time.
+    /// </summary>
     private FrameLayout UploadInstances(ref FrameSlot slot, Scene scene)
     {
         ReadOnlySpan<byte> quads = MemoryMarshal.AsBytes(scene.Quads);
@@ -1112,23 +1116,28 @@ public sealed unsafe partial class MetalRenderer : IRenderer
         layout.ClipCount = (uint)scene.Clips.Length;
         nuint total = layout.ClipOffset + (nuint)clips.Length;
 
+        // The arrays of one version of a scene, and of those patched frames made of it, are at the same places.
+        long held = slot.InstanceCapacity >= total ? slot.InstanceVersion : 0;
+        slot.InstanceVersion = 0;
         EnsureBuffer(ref slot.Instances, ref slot.InstanceCapacity, total, MTL.ResourceSharedWriteCombined, preserve: 0);
 
         byte* contents = (byte*)Msg.Id(slot.Instances, Sel.Contents);
-        quads.CopyTo(new Span<byte>(contents, quads.Length));
-        sprites.CopyTo(new Span<byte>(contents + layout.SpriteOffset, sprites.Length));
-        if (shadows.Length > 0)
-            shadows.CopyTo(new Span<byte>(contents + layout.ShadowOffset, shadows.Length));
-        if (underlines.Length > 0)
-            underlines.CopyTo(new Span<byte>(contents + layout.UnderlineOffset, underlines.Length));
-        if (polySprites.Length > 0)
-            polySprites.CopyTo(new Span<byte>(contents + layout.PolySpriteOffset, polySprites.Length));
-        if (composites.Length > 0)
-            composites.CopyTo(new Span<byte>(contents + layout.CompositeOffset, composites.Length));
-        if (paths.Length > 0)
-            paths.CopyTo(new Span<byte>(contents + layout.PathOffset, paths.Length));
-        clips.CopyTo(new Span<byte>(contents + layout.ClipOffset, clips.Length));
+        CopyRanges(quads, contents, QuadStride, scene.GetChanges(held, PrimitiveKind.Quad));
+        CopyRanges(sprites, contents + layout.SpriteOffset, MonoSpriteStride, scene.GetChanges(held, PrimitiveKind.MonoSprite));
+        CopyRanges(shadows, contents + layout.ShadowOffset, ShadowStride, scene.GetChanges(held, PrimitiveKind.Shadow));
+        CopyRanges(underlines, contents + layout.UnderlineOffset, UnderlineStride, scene.GetChanges(held, PrimitiveKind.Underline));
+        CopyRanges(polySprites, contents + layout.PolySpriteOffset, PolySpriteStride, scene.GetChanges(held, PrimitiveKind.PolySprite));
+        CopyRanges(composites, contents + layout.CompositeOffset, CompositeStride, scene.GetChanges(held, PrimitiveKind.Layer));
+        CopyRanges(paths, contents + layout.PathOffset, PathStride, scene.GetChanges(held, PrimitiveKind.Path));
+        CopyRanges(clips, contents + layout.ClipOffset, ClipStride, scene.GetClipChanges(held));
+        slot.InstanceVersion = scene.Version;
         return layout;
+    }
+
+    private static void CopyRanges(ReadOnlySpan<byte> array, byte* target, int stride, SceneRanges ranges)
+    {
+        foreach ((int start, int count) in ranges)
+            array.Slice(start * stride, count * stride).CopyTo(new Span<byte>(target + start * stride, count * stride));
     }
 
     /// <summary>Encodes the staged texture updates as one blit pass, then the conversions of the video frames written since the last.</summary>

@@ -312,15 +312,14 @@ meaning of its own:
 - **Layers that only fade** and hold nothing overlapping are not layers: their primitives come with their alpha
   multiplied by the group's opacity (in `Scene.Quads` etc.; the colours of a `Quad`'s border and background, a sprite's
   colour or tint). A renderer sees fewer `LayerComposite`s and offscreen passes, nothing else.
-- **What stays on the GPU between frames: textures only.** Every renderer uploads the frame's instance arrays and clip
-  table in full each frame. Copying them costs microseconds for a window of a couple of thousand primitives (on Apple
-  silicon it is the whole upload: a `memcpy` into a shared `MTLBuffer` of the frame in flight), against tens to
-  hundreds for the frame that produced them; keeping unchanged instances on the GPU would need the scene to report which
-  array spans changed since each of the three frames in flight (the arrays are rebuilt each frame, so even an unchanged
-  range moves in them when anything before it changes length), and comparing them costs what copying does. Direct3D 11
-  (`Map(WRITE_DISCARD)` into a dynamic buffer) and wgpu (`queue.writeBuffer`) are the same copy plus the transfer to
-  device memory on a discrete GPU, about 150 KB per frame, small against the bus. So no renderer retains instance data,
-  and `IRenderer` has no member for it; a renderer that wants to may compare the arrays with the last frame's itself.
+- **What stays on the GPU between frames: textures, and the instance arrays of a patched scene.** A full frame's scene is
+  built again and copied whole (even an unchanged range moves in the arrays when anything before it changes length). A
+  patched frame changes the last scene in place, and only what it wrote is copied: a renderer remembers the
+  `Scene.Version` each of its buffers holds (each of the frames in flight on Metal has one) and copies the ranges
+  `Scene.GetChanges(version, kind)` and `Scene.GetClipChanges(version)` give, which are all of the array when the version
+  is another scene's, too old or zero. A buffer that was grown, replaced or lost holds version zero. The buffers must
+  keep their contents: no discarding map on Direct3D 11. The paths go through `PathCoverageLayout.UpdateCopy`, since
+  their last words change with the layout; Metal rewrites those words with `WriteOffsets` each frame.
 
 # Partial frames: drawing only what changed, into the surface's own buffers
 

@@ -41,6 +41,9 @@ public sealed unsafe partial class D3D11Renderer
 
     private readonly PathCoverageLayout _pathLayout = new();
     private InstanceBuffer _paths;
+
+    // What _paths holds: the scene's paths with their layers and offsets.
+    private byte[] _pathCopy = [];
     private void* _pathVertices;
     private int _pathVertexCapacity;
     private void* _pathCoverage;
@@ -74,7 +77,7 @@ public sealed unsafe partial class D3D11Renderer
         PathCoverageLayout paths = _pathLayout;
         paths.Build(scene, size, MaxTextureSize, damage);
         if (!scene.PathFills.IsEmpty)
-            UploadPaths(scene.PathFills);
+            UploadPaths(scene);
         // The path batches read the coverage texture even when no path is drawn: it exists once a scene has a path.
         EnsurePathTargets(paths.Width, paths.Height, paths.LayerCount, paths.ColorLayerCount, paths.BlurLayerCount);
         ReadOnlySpan<PathCoverageDraw> draws = paths.Draws;
@@ -298,18 +301,11 @@ public sealed unsafe partial class D3D11Renderer
     /// Copies the scene's paths into their buffer, each with whether it is a colour path and the layer and offset of its
     /// coverage or picture.
     /// </summary>
-    private void UploadPaths(ReadOnlySpan<PathFill> fills)
+    private void UploadPaths(Scene scene)
     {
-        if (_paths.Buffer == null || _paths.Capacity < fills.Length)
-            Grow(ref _paths, fills.Length, PathStride);
-
-        ReadOnlySpan<byte> bytes = MemoryMarshal.AsBytes(fills);
-        D3D11_MAPPED_SUBRESOURCE mapped;
-        CheckDevice(_context.Context->Map(_paths.Buffer, 0, D3D.D3D11_MAP_WRITE_DISCARD, 0, &mapped), "Map(paths)");
-        var copy = new Span<byte>(mapped.Data, bytes.Length);
-        bytes.CopyTo(copy);
-        _pathLayout.WriteOffsets(copy);
-        _context.Context->Unmap(_paths.Buffer, 0);
+        int count = scene.PathFills.Length;
+        SceneRanges changed = _pathLayout.UpdateCopy(scene, ref _pathCopy, isHeld: _paths.Version != 0);
+        Upload(ref _paths, _pathCopy.AsSpan(0, count * PathStride), count, PathStride, changed, scene.Version);
     }
 
     /// <summary>Copies the coverage pass's points into its vertex buffer, growing it to the next power of two first if needed.</summary>

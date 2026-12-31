@@ -71,22 +71,19 @@ public sealed unsafe partial class WgpuRenderer
     /// Lays out the scene's paths and layer masks on the path textures for a frame of <paramref name="size"/> (only
     /// those touching <paramref name="damage"/> when only it is drawn) and returns the bytes of the renderer's copy of
     /// <see cref="Scene.PathFills"/>, which hold whether each path is a colour path, its layer and its offset; empty
-    /// without <see cref="Scene.PathFills"/>.
+    /// without <see cref="Scene.PathFills"/>. <paramref name="changed"/> are the paths to write to the GPU.
     /// </summary>
-    private ReadOnlySpan<byte> LayOutPaths(Scene scene, PixelSize size, ReadOnlySpan<PixelRect> damage)
+    private ReadOnlySpan<byte> LayOutPaths(Scene scene, PixelSize size, ReadOnlySpan<PixelRect> damage, out SceneRanges changed)
     {
+        changed = default;
         ReadOnlySpan<byte> paths = MemoryMarshal.AsBytes(scene.PathFills);
         if (paths.IsEmpty && scene.LayerMasks.IsEmpty)
             return default;
         _pathLayout.Build(scene, size, MaxTextureSize, damage);
         if (paths.IsEmpty)
             return default;
-        if (_pathCopy.Length < paths.Length)
-            _pathCopy = new byte[System.Numerics.BitOperations.RoundUpToPowerOf2((uint)paths.Length)];
-        Span<byte> copy = _pathCopy.AsSpan(0, paths.Length);
-        paths.CopyTo(copy);
-        _pathLayout.WriteOffsets(copy);
-        return copy;
+        changed = _pathLayout.UpdateCopy(scene, ref _pathCopy, isHeld: _arrays[(int)PrimitiveKind.Path].Version != 0);
+        return _pathCopy.AsSpan(0, paths.Length);
     }
 
     /// <summary>The number of <see cref="PathPaintUniforms"/> the paths <see cref="LayOutPaths"/> laid out for this scene use.</summary>
