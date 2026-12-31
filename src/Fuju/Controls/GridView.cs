@@ -195,7 +195,7 @@ public sealed partial class GridViewNode<T, TKey> : Layout
 
     private readonly List<T> _items = [];
     private readonly List<TKey> _keys = [];
-    private readonly Dictionary<TKey, int> _indexByKey = [];
+    private Dictionary<TKey, int> _indexByKey = [];
     private readonly Dictionary<TKey, GridViewTile> _tiles = [];
     private readonly List<TKey> _removeKeysBuffer = [];
     private readonly List<GridViewTile> _mountedOrderBuffer = [];
@@ -495,6 +495,7 @@ public sealed partial class GridViewNode<T, TKey> : Layout
         Node? focusedNode = Host?.FocusedNode;
         bool focusWasInGrid = focusedNode is not null && IsAncestorOrSelf(focusedNode);
 
+        NotePlaces();
         _items.Clear();
         _keys.Clear();
         _indexByKey.Clear();
@@ -537,6 +538,18 @@ public sealed partial class GridViewNode<T, TKey> : Layout
             TKey staleKey = _removeKeysBuffer[r];
             if (_tiles.Remove(staleKey, out GridViewTile? staleTile))
             {
+                if (_indexByKey.ContainsKey(staleKey))
+                {
+                    if (_slidePending && !float.IsNaN(staleTile.Shown.X))
+                        _rebuilt[staleKey] = staleTile.Shown;
+                }
+                else if (TryExit(staleTile))
+                {
+                    staleTile.DisposeScope();
+                    detachedAny = true;
+                    continue;
+                }
+
                 staleTile.DisposeScope();
                 int childIdx = _surface.IndexOfChild(staleTile);
                 if (childIdx >= 0)
@@ -646,14 +659,16 @@ public sealed partial class GridViewNode<T, TKey> : Layout
         return y;
     }
 
-    private int GroupOf(int index)
+    private int GroupOf(int index) => GroupOf(index, _groups);
+
+    private static int GroupOf(int index, List<GroupPlace> groups)
     {
         int lo = 0;
-        int hi = _groups.Count - 1;
+        int hi = groups.Count - 1;
         while (lo < hi)
         {
             int mid = (lo + hi + 1) >> 1;
-            if (_groups[mid].Start <= index)
+            if (groups[mid].Start <= index)
                 lo = mid;
             else
                 hi = mid - 1;
@@ -681,9 +696,11 @@ public sealed partial class GridViewNode<T, TKey> : Layout
 
     private int LaidOutColumns => Math.Max(1, _columnCount);
 
-    private (int Column, float Top) PlaceOf(int index)
+    private (int Column, float Top) PlaceOf(int index) => PlaceOf(index, _groups);
+
+    private (int Column, float Top) PlaceOf(int index, List<GroupPlace> groups)
     {
-        GroupPlace group = _groups[GroupOf(index)];
+        GroupPlace group = groups[GroupOf(index, groups)];
         int within = index - group.Start;
         int columns = LaidOutColumns;
         return (within % columns, group.RowsTop + (within / columns * (_itemHeight + _spacing)));
@@ -839,7 +856,7 @@ public sealed partial class GridViewNode<T, TKey> : Layout
             int idx = pair.Value.IndexUntracked;
             bool inWindow = idx >= firstIdx && idx <= lastIdx;
             bool holdsFocus = focusedNode is not null && pair.Value.IsAncestorOrSelf(focusedNode);
-            if (!inWindow && !holdsFocus)
+            if (!inWindow && !holdsFocus && !IsLeaving(pair.Value))
                 _removeKeysBuffer.Add(pair.Key);
         }
 
@@ -848,8 +865,10 @@ public sealed partial class GridViewNode<T, TKey> : Layout
         {
             if (_tiles.Remove(_removeKeysBuffer[i], out GridViewTile? tile))
             {
+                bool exits = _slidePending && TryExit(tile); // It went further away than it could slide.
                 tile.DisposeScope();
-                _surface.Detach(tile);
+                if (!exits)
+                    _surface.Detach(tile);
                 structureChanged = true;
             }
         }
@@ -862,6 +881,12 @@ public sealed partial class GridViewNode<T, TKey> : Layout
             if (_tiles.ContainsKey(itemKey))
                 continue;
             GridViewTile tile = CreateTile(idx);
+            if (_slidePending && _appearing && !TryComeFrom(itemKey, out _))
+            {
+                tile.Appears = true;
+                ItemTransitions.Appear(tile);
+            }
+
             _tiles.Add(itemKey, tile);
             structureChanged = true;
         }
@@ -893,7 +918,7 @@ public sealed partial class GridViewNode<T, TKey> : Layout
             structureChanged = true;
         }
 
-        if (!structureChanged && _surface.Children.Length == _tiles.Count + _groupHeaders.Count + (_header is null ? 0 : 1) + (_footer is null ? 0 : 1))
+        if (!structureChanged && _surface.Children.Length == _tiles.Count + _exiting.Count + _groupHeaders.Count + (_header is null ? 0 : 1) + (_footer is null ? 0 : 1))
             return;
         SyncChildren();
     }
@@ -901,7 +926,6 @@ public sealed partial class GridViewNode<T, TKey> : Layout
     /// <summary>Puts the surface's children in reading order: the header, each group's header before its tiles, the footer.</summary>
     private void SyncChildren()
     {
-
         _mountedOrderBuffer.Clear();
         foreach (GridViewTile tile in _tiles.Values)
             _mountedOrderBuffer.Add(tile);
@@ -923,6 +947,8 @@ public sealed partial class GridViewNode<T, TKey> : Layout
             _childrenBuffer.Add(_mountedOrderBuffer[next++]);
         if (_footer is not null)
             _childrenBuffer.Add(_footer);
+        foreach (GridViewTile tile in _exiting)
+            _childrenBuffer.Add(tile);
         _surface.ReplaceChildren(CollectionsMarshal.AsSpan(_childrenBuffer));
         _childrenBuffer.Clear();
         _mountedOrderBuffer.Clear();
@@ -1122,6 +1148,13 @@ public sealed partial class GridViewNode<T, TKey> : Layout
 
         public void RequestLayout() => InvalidateLayout();
 
+        /// <summary>Takes a tile out whose exit is over.</summary>
+        public void Remove(GridViewTile tile)
+        {
+            if (IndexOfChild(tile) is >= 0 and int index)
+                RemoveChildAt(index);
+        }
+
         /// <inheritdoc/>
         protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)
         {
@@ -1134,9 +1167,11 @@ public sealed partial class GridViewNode<T, TKey> : Layout
 
             owner.UpdateColumnCount(cols);
 
-            float strideX = itemWidth + spacing;
             float totalGridWidth = (cols * itemWidth) + (Math.Max(0, cols - 1) * spacing);
             float surfaceWidth = constraints.HasBoundedWidth ? MathF.Max(totalGridWidth, constraints.MaxWidth) : totalGridWidth;
+            _width = surfaceWidth;
+            _rtl = pass.RightToLeft;
+            _origin = new Point(padding.Left, padding.Top);
 
             var across = new Constraints(surfaceWidth, surfaceWidth, 0, float.PositiveInfinity);
             float top = 0;
@@ -1155,7 +1190,6 @@ public sealed partial class GridViewNode<T, TKey> : Layout
             owner._lastVisible = last;
             owner.SyncMountedInMeasure(first, last, firstGroup, endGroup);
 
-            bool rtl = pass.RightToLeft;
             Constraints tileConstraints = Constraints.Tight(new Size(itemWidth, owner._itemHeight));
             Constraints headerConstraints = Constraints.Tight(new Size(surfaceWidth, owner._groupHeaderHeight));
             ReadOnlySpan<Node> children = Children;
@@ -1164,9 +1198,11 @@ public sealed partial class GridViewNode<T, TKey> : Layout
                 if (children[i] is GridViewTile tile)
                 {
                     tile.Measure(pass, tileConstraints);
-                    (int col, float y) = owner.PlaceOf(tile.IndexUntracked);
-                    float flowX = col * strideX;
-                    tile.SetPosition(new Point(padding.Left + (rtl ? surfaceWidth - flowX - itemWidth : flowX), padding.Top + y));
+                    if (tile.IsExiting)
+                        continue; // It stays where it was.
+                    (int column, float y) = owner.PlaceOf(tile.IndexUntracked);
+                    tile.Place = PointOf(column, y);
+                    tile.IsPlaced = true;
                 }
                 else if (children[i] is GroupHeader group)
                 {
@@ -1175,6 +1211,8 @@ public sealed partial class GridViewNode<T, TKey> : Layout
             }
 
             PlacePinned();
+            PlaceTiles();
+            owner.BeginSlide();
             if (owner._footer is { } footer)
             {
                 Size size = footer.Measure(pass, across);
@@ -1186,6 +1224,30 @@ public sealed partial class GridViewNode<T, TKey> : Layout
             if (owner._scrollPending)
                 Set(ref owner._scrollVersion, owner._scrollVersion + 1); // Scrolled to once the extent is known, after this layout.
             return new Size(surfaceWidth, totalHeight);
+        }
+
+        private float _width;
+        private bool _rtl;
+        private Point _origin;
+
+        /// <summary>The place of a tile in a column, its row's top given.</summary>
+        public Point PointOf(int column, float top)
+        {
+            float along = column * (owner._itemWidth + owner._spacing);
+            return new Point(_origin.X + (_rtl ? _width - along - owner._itemWidth : along), _origin.Y + top);
+        }
+
+        /// <summary>Puts each tile and header at its place, or as far from it as it still has to slide.</summary>
+        public void PlaceTiles()
+        {
+            float remaining = owner.SlideRemaining;
+            foreach (GridViewTile tile in owner._tiles.Values)
+            {
+                if (tile.IsPlaced)
+                    tile.SetPosition(new Point(tile.Place.X + (tile.Slide.X * remaining), tile.Place.Y + (tile.Slide.Y * remaining)));
+            }
+
+            PlacePinned();
         }
 
         /// <summary>
@@ -1209,7 +1271,7 @@ public sealed partial class GridViewNode<T, TKey> : Layout
                     continue;
                 GroupPlace group = owner._groups[g];
                 float height = owner._groupHeaderHeight;
-                float y = group.Top;
+                float y = group.Top + (pair.Value.Slide * owner.SlideRemaining);
                 if (scrollY > group.Top && scrollY < group.Bottom)
                 {
                     y = MathF.Min(scrollY, group.Bottom - height);
@@ -1218,6 +1280,7 @@ public sealed partial class GridViewNode<T, TKey> : Layout
                 }
 
                 pair.Value.SetPosition(new Point(0, y));
+                pair.Value.IsPlaced = true;
             }
 
             if (pinned == _pinned && pinnedBottom == _pinnedBottom)
@@ -1289,6 +1352,14 @@ public sealed partial class GridViewNode<T, TKey> : Layout
                 Scope.Exit(activation);
             }
         }
+
+        /// <summary>Where it stood before a change of the items; NaN without one.</summary>
+        public float Shown { get; set; } = float.NaN;
+
+        /// <summary>How far from its place its slide starts.</summary>
+        public float Slide { get; set; }
+
+        public bool IsPlaced { get; set; }
 
         public void DisposeScope() => _scope.Dispose();
 
@@ -1385,6 +1456,20 @@ public sealed partial class GridViewNode<T, TKey> : Layout
         }
 
         internal int IndexUntracked => _index;
+
+        /// <summary>Where the tile goes, and whether a layout has said so yet.</summary>
+        public Point Place { get; set; }
+
+        public bool IsPlaced { get; set; }
+
+        /// <summary>Where the tile was shown before a change of the items; NaN without one.</summary>
+        public Point Shown { get; set; } = new(float.NaN, float.NaN);
+
+        /// <summary>How far from its place its slide starts.</summary>
+        public Point Slide { get; set; }
+
+        /// <summary>Whether it fades in at its place rather than sliding to it.</summary>
+        public bool Appears { get; set; }
 
         /// <inheritdoc/>
         protected internal override SemanticRole SemanticRoleHint => _owner.SelectionMode == SelectionMode.None ? SemanticRole.ListItem : SemanticRole.ListBoxOption;

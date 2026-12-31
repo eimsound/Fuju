@@ -1698,7 +1698,7 @@ public abstract partial class ListNode : Scroller
     }
 
     /// <summary>
-    /// Starts the exit animation of a removed item's node, if it has one: the item leaves the list's items at once (its
+    /// Starts the exit animation of a removed item's node, if it has one or the list moves its items: the item leaves the list's items at once (its
     /// scope is disposed, as with <c>For</c>), and the node stays, painted where it was and out of reach of input,
     /// after the scroll bars until the animation ends.
     /// </summary>
@@ -1706,6 +1706,8 @@ public abstract partial class ListNode : Scroller
     {
         Item item = _items[position];
         Node node = item.Node;
+        if (_slidePending && !float.IsNaN(item.Shown) && InView(item.Shown, item.Extent))
+            ItemTransitions.Leave(node);
         if (node.StyleDataOrNull is not { Exit: not null } || !node.TryBeginExit(_exited ??= OnExited))
             return false;
         if (item == _pinnedItem)

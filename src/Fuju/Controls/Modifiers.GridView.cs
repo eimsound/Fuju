@@ -202,6 +202,20 @@ public static partial class Modifiers
     }
 
     /// <summary>
+    /// Sets how the tiles in view slide to their new places when items are inserted, removed or put in another order, while
+    /// new tiles fade in and removed ones fade out; <see langword="null"/> has them there at once. WinUI's 400 ms by default.
+    /// </summary>
+    /// <param name="grid">The grid view.</param>
+    /// <param name="motion">The motion, or <see langword="null"/>.</param>
+    public static GridViewNode<T, TKey> ItemMotion<T, TKey>(this GridViewNode<T, TKey> grid, Animation.Motion? motion)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(grid);
+        grid.MoveMotion = motion;
+        return grid;
+    }
+
+    /// <summary>
     /// Lets the items of a grid be dragged out of it, to another control, window or application: every selected one when the
     /// tile under the pointer is one of several selected, else that one alone (WinUI's <c>DragItemsStarting</c>).
     /// </summary>

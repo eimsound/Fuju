@@ -4,12 +4,39 @@ using Fuju.Styling;
 
 namespace Fuju;
 
-public abstract partial class ListNode
+/// <summary>How the items of a list view and a grid view move, come and go when the items change: WinUI's <c>AddDeleteThemeTransition</c>.</summary>
+internal static class ItemTransitions
 {
+    /// <summary>The move of the items a change moves.</summary>
+    public static readonly Motion Move = Motion.Milliseconds(400, Easing.CubicBezier(0.1f, 0.9f, 0.2f, 1)); // Source: TAS_ADDTOGRID, affected items (FluentTokens.md, "Theme animations").
+
     // WinUI's added items wait 166 ms and fade in over 333 ms (TAS_ADDTOGRID), when the others have made room.
     // Ours: the same 499 ms as one curve that stays near nothing for its first third.
     private static readonly Motion s_appear = Motion.Milliseconds(499, Easing.CubicBezier(0.7f, 0, 1, 1));
 
+    private static readonly Motion s_leave = Motion.Milliseconds(100, Easing.CubicBezier(0.11f, 0.5f, 0.24f, 0.96f)); // Source: TAS_DELETEFROMGRID, deleted items.
+
+    /// <summary>Fades in the node of an item a change added, unless it enters in a way of its own.</summary>
+    public static void Appear(Node node)
+    {
+        if (node.StyleDataOrNull is { Enter: not null })
+            return;
+        node.Enter(static s => s.Opacity(0));
+        node.StyleData.EnterSpec = new TransitionSpec { Motion = s_appear };
+    }
+
+    /// <summary>Has the node of an item a change removed shrink a little and fade out, unless it exits in a way of its own.</summary>
+    public static void Leave(Node node)
+    {
+        if (node.StyleDataOrNull is { Exit: not null })
+            return;
+        node.Exit(static s => s.Opacity(0).Scale(0.9f)); // Source: TAS_DELETEFROMGRID, scale 1 to 0.9 and opacity 1 to 0.
+        node.StyleData.ExitSpec = new TransitionSpec { Motion = s_leave };
+    }
+}
+
+public abstract partial class ListNode
+{
     private Motion? _moveMotion;
     private ItemSlide? _slide;
     private bool _slidePending; // The source changed, and the next layout finds how far each item has moved.
@@ -19,7 +46,7 @@ public abstract partial class ListNode
 
     /// <summary>
     /// How items in view slide to their new places when a change of the source moves them (others are inserted, removed or
-    /// put in another order), while those it adds fade in; <see langword="null"/>, the default of a plain list, has every
+    /// put in another order), while those it adds fade in and those it removes fade out; <see langword="null"/>, the default of a plain list, has every
     /// item in its place at once. Nothing slides under reduced motion, or when the list scrolls at the same time.
     /// </summary>
     public Motion? MoveMotion
@@ -136,10 +163,8 @@ public abstract partial class ListNode
     /// <summary>Fades in the node of an item the change added, unless it enters in a way of its own.</summary>
     private void Appear(Node node)
     {
-        if (!_appearing || node.StyleDataOrNull is { Enter: not null })
-            return;
-        node.Enter(static s => s.Opacity(0));
-        node.StyleData.EnterSpec = new TransitionSpec { Motion = s_appear };
+        if (_appearing)
+            ItemTransitions.Appear(node);
     }
 
     /// <summary>Moves the items with one clock's animation, by the part of their way that remains.</summary>

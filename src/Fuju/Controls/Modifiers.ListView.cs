@@ -133,8 +133,8 @@ public static partial class Modifiers
     }
 
     /// <summary>
-    /// Sets how the rows in view slide to their new places when items are inserted, removed or put in another order;
-    /// <see langword="null"/> has them there at once. WinUI's 400 ms by default.
+    /// Sets how the rows in view slide to their new places when items are inserted, removed or put in another order, while
+    /// new rows fade in and removed ones fade out; <see langword="null"/> has them there at once. WinUI's 400 ms by default.
     /// </summary>
     public static ListViewNode<T, TKey> ItemMotion<T, TKey>(this ListViewNode<T, TKey> list, Animation.Motion? motion)
         where TKey : notnull

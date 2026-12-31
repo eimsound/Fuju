@@ -62,4 +62,24 @@ public sealed class ListAnimationTests
             Assert.AreNotSame(removed, list.Materialized.Single(m => m.Index == 2).Node, "the next item took its index");
         }
     }
+
+    [TestMethod]
+    public void ARowRemovedFromAListViewFadesOutWhileTheOthersCloseUp()
+    {
+        var items = new StateList<int>(Enumerable.Range(0, 10));
+        ListViewNode<int, int> list = null!;
+        using Fakes.Harness ui = Fakes.Harness.Open(() => Column((list = ListView(() => items, i => i, i => Text("row"))).Height(200)).AlignItems(Align.Stretch), width: 200, height: 300);
+        Node removed = list.Items.Materialized.Single(m => m.Index == 1).Node;
+        items.RemoveAt(1);
+        Step(ui, 3);
+        Assert.IsTrue(removed.IsExiting);
+        Assert.IsLessThan(1, removed.StyleDataOrNull!.Current.Opacity);
+        Finish(ui);
+        Assert.IsNull(removed.Parent);
+
+        list.ItemMotion(null);
+        items.RemoveAt(1);
+        ui.Window.Frame();
+        Assert.AreEqual(0, list.Items.ExitingCount);
+    }
 }

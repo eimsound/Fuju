@@ -285,8 +285,9 @@ public sealed partial class Contacts(StateList<Contact> contacts) : Component
 ```
 <!-- endsnippet -->
 
-Rows in view slide to their new places when items are inserted, removed or put in another order, and new ones fade in,
-as in WinUI. `.ItemMotion(...)` sets another motion, and `.ItemMotion(null)` has every row in its place at once; a plain
+Rows in view slide to their new places when items are inserted, removed or put in another order, new ones fade in and
+removed ones fade out, as in WinUI, and so do the tiles of a `GridView`. `.ItemMotion(...)` sets another motion, and
+`.ItemMotion(null)` has every item in its place at once; `.Enter(...)` and `.Exit(...)` on the item's container replace the fades. A plain
 `List` moves its rows only when given one. Nothing slides under reduced motion or while the list scrolls.
 
 ### Dragging items out and dropping between them

@@ -476,6 +476,45 @@ public sealed class GridViewOptionTests
     }
 
     [TestMethod]
+    public void TilesSlideToTheirNewPlacesAndThoseAddedAndRemovedFade()
+    {
+        var photos = new StateList<Photo>(Photos(12));
+        var (ui, grid) = Open(() => photos);
+        using (ui)
+        {
+            Point first = At(ui, "P0"), second = At(ui, "P1"), third = At(ui, "P2"), below = At(ui, "P3");
+            Node removed = Tile(ui, "P1");
+            photos.RemoveAt(1);
+            Assert.IsTrue(ui.Window.Frame());
+            Assert.AreEqual(1, grid.ExitingCount);
+            Assert.IsTrue(removed.IsExiting);
+            Assert.AreEqual(second, removed.PointToWindow(default), "it fades out where it was");
+            Step(ui, 3);
+            Assert.AreEqual(first, At(ui, "P0"));
+            Assert.IsTrue(At(ui, "P2").X is var x && x > second.X && x < third.X, "on its way");
+            Finish(ui);
+            Assert.AreEqual(0, grid.ExitingCount);
+            Assert.IsNull(removed.Parent);
+            Assert.AreEqual(second, At(ui, "P2"));
+            Assert.AreEqual(third, At(ui, "P3"), "from the next row");
+
+            photos.Insert(0, new Photo(100, "New", ""));
+            ui.Window.Frame();
+            Assert.IsLessThan(1, Tile(ui, "New").StyleDataOrNull!.Current.Opacity);
+            Assert.AreEqual(first, At(ui, "New"), "it is in its place, and appears");
+            Finish(ui);
+            Assert.AreEqual(1, Tile(ui, "New").StyleDataOrNull!.Current.Opacity);
+            Assert.AreEqual(below, At(ui, "P3"));
+
+            grid.ItemMotion(null);
+            photos.RemoveAt(0);
+            ui.Window.Frame();
+            Assert.AreEqual(0, grid.ExitingCount);
+            Assert.AreEqual(first, At(ui, "P0"));
+        }
+    }
+
+    [TestMethod]
     public void ATilesFillChangesAtOnceUnderThePointer()
     {
         List<Photo> photos = Photos(6);
