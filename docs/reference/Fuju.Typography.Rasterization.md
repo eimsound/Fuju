@@ -5,7 +5,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | Type | Summary |
 |---|---|
 | [`OutlineRasterizer`](#outlinerasterizer) | Turns a glyph outline into an anti-aliased 8-bit coverage mask under the non-zero fill rule, with exact area coverage and no hinting. Reusable: it keeps its scratch buffers between glyphs, so once they have grown to the largest glyph, rasterising allocates only the returned mask. |
-| [`OutlineTransform`](#outlinetransform) | An affine map from outline coordinates to the rasteriser's device space: x to the right and y down, in device pixels, with the glyph origin (on the baseline) at `(subpixelX, 0)`. |
+| [`OutlineTransform`](#outlinetransform) | An affine map from outline coordinates to the rasteriser's device space: x to the right and y down, in device pixels, with the glyph origin (on the baseline) at `(subpixelX, subpixelY)`. |
 | [`OutlineVerb`](#outlineverb) | One command of a glyph outline, as passed in bulk to `OutlineRasterizer.Append`. |
 
 ## OutlineRasterizer
@@ -44,7 +44,7 @@ Turns a glyph outline into an anti-aliased 8-bit coverage mask under the non-zer
 
 `readonly struct OutlineTransform : IEquatable<OutlineTransform>`
 
-An affine map from outline coordinates to the rasteriser's device space: x to the right and y down, in device pixels, with the glyph origin (on the baseline) at `(subpixelX, 0)`.
+An affine map from outline coordinates to the rasteriser's device space: x to the right and y down, in device pixels, with the glyph origin (on the baseline) at `(subpixelX, subpixelY)`.
 
 **Constructors**
 
@@ -64,8 +64,8 @@ An affine map from outline coordinates to the rasteriser's device space: x to th
 - `bool Equals(OutlineTransform other)`: (Inherited documentation.)
 - `override bool Equals(object? obj)`: (Inherited documentation.)
 - `override int GetHashCode()`: (Inherited documentation.)
-- `static OutlineTransform ForFontUnits(float unitsPerEm, float size, float scale, float subpixelX)`: The transform for an outline in font units (y up), drawn at a font size in logical pixels on a surface with `scale` device pixels per logical pixel.
-- `static OutlineTransform ForPixelsYUp(float subpixelX)`: The transform for an outline already scaled to device pixels with y up, as font outlines are.
+- `static OutlineTransform ForFontUnits(float unitsPerEm, float size, float scale, float subpixelX, float subpixelY)`: The transform for an outline in font units (y up), drawn at a font size in logical pixels on a surface with `scale` device pixels per logical pixel.
+- `static OutlineTransform ForPixelsYUp(float subpixelX, float subpixelY)`: The transform for an outline already scaled to device pixels with y up, as font outlines are.
 
 **Operators**
 
