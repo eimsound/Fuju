@@ -52,8 +52,8 @@ internal sealed partial class ScenePaintTarget
         if (entry.Width == 0)
             return;
 
-        // The pixels are those of the glyph with its origin on a whole pixel: where that is where it falls they are copied
-        // texel for texel, and elsewhere filtered to the fraction, as Core Text and Direct2D filter a bitmap glyph's strike.
+        // The pixels are those of the glyph with its origin on a whole pixel, or beside it by the fraction in Left and Top:
+        // where that puts them on whole pixels they are copied texel for texel, and elsewhere filtered to the fraction, as Core Text and Direct2D filter a bitmap glyph's strike.
         float f = scale / rasterScale * stretch;
         _scene.Add(new PolySprite
         {

@@ -16,6 +16,12 @@ namespace Fuju.Apple.Typography;
 /// that grows if ink touches its edge.
 /// </para>
 /// <para>
+/// <b>Placement.</b> Core Text draws a bitmap glyph into its bounds rounded to whole pixels, up to three quarters of a
+/// pixel beside where the glyph belongs. An sbix glyph is therefore drawn from an origin that puts the left and bottom
+/// edges of its bounds on whole pixels, where rounding moves neither, and that shift is taken off the offsets returned,
+/// with half of what rounding the size added. Outlines (COLR, SVG) are drawn where they fall.
+/// </para>
+/// <para>
 /// <b>Colour space.</b> sRGB, the space images are decoded into (<c>ImageIODecoder</c>) and colours are given in, so that
 /// an emoji and an image of it look the same; the Metal layer does no colour matching of its own. Bytes are R, G, B, A,
 /// premultiplied, which is <see cref="Fuju.Graphics.TextureFormat.Rgba8Premultiplied"/>.
@@ -38,6 +44,7 @@ internal sealed unsafe class ColorGlyphRasterizer : IDisposable
     private const int MaxSide = 8192;
     private const int InitialPadding = 2;
     private const uint ColrTag = 0x434F4C52; // 'COLR'
+    private const uint SbixTag = 0x73626978; // 'sbix'
 
     private void* _space;
     private byte* _buffer;
@@ -60,10 +67,24 @@ internal sealed unsafe class ColorGlyphRasterizer : IDisposable
             return default;
 
         bool usesForeground = HasTable(font, ColrTag);
-        double x0 = (bounds.Origin.X * scale) + subpixelX;
-        double x1 = ((bounds.Origin.X + bounds.Size.Width) * scale) + subpixelX;
-        double y0 = (bounds.Origin.Y * scale) - subpixelY;
-        double y1 = ((bounds.Origin.Y + bounds.Size.Height) * scale) - subpixelY;
+        double width0 = bounds.Size.Width * scale, height0 = bounds.Size.Height * scale;
+        double originX = subpixelX, originY = -(double)subpixelY; // Where the origin is drawn, y up.
+        double shiftX = 0, shiftY = 0; // What is drawn, less where it belongs.
+        if (HasTable(font, SbixTag))
+        {
+            double edgeX = (bounds.Origin.X * scale) + originX, edgeY = (bounds.Origin.Y * scale) + originY;
+            shiftX = Math.Round(edgeX) - edgeX;
+            shiftY = Math.Round(edgeY) - edgeY;
+            originX += shiftX;
+            originY += shiftY;
+            shiftX += (Math.Round(width0, MidpointRounding.AwayFromZero) - width0) / 2;
+            shiftY += (Math.Round(height0, MidpointRounding.AwayFromZero) - height0) / 2;
+        }
+
+        double x0 = (bounds.Origin.X * scale) + originX;
+        double x1 = x0 + width0;
+        double y0 = (bounds.Origin.Y * scale) + originY;
+        double y1 = y0 + height0;
         for (int padding = InitialPadding; ; padding *= 4)
         {
             int left = (int)Math.Floor(x0) - padding;
@@ -85,7 +106,7 @@ internal sealed unsafe class ColorGlyphRasterizer : IDisposable
                 CoreGraphics.CGContextSaveGState(context);
                 CoreGraphics.CGContextSetRGBFillColor(context, foreground.R, foreground.G, foreground.B, 1);
                 CoreGraphics.CGContextScaleCTM(context, scale, scale);
-                var origin = new CGPoint(((double)subpixelX - left) / scale, (-(double)subpixelY - bottom) / scale);
+                var origin = new CGPoint((originX - left) / scale, (originY - bottom) / scale);
                 CoreText.CTFontDrawGlyphs(font, &glyph, &origin, 1, context);
                 CoreGraphics.CGContextRestoreGState(context);
 
@@ -104,7 +125,7 @@ internal sealed unsafe class ColorGlyphRasterizer : IDisposable
                         .CopyTo(pixels.AsSpan(y * w * 4, w * 4));
                 }
 
-                return new ColorGlyphBitmap(w, h, left + minX, minY - top, pixels, usesForeground);
+                return new ColorGlyphBitmap(w, h, (float)(left + minX - shiftX), (float)(minY - top + shiftY), pixels, usesForeground);
             }
             finally
             {

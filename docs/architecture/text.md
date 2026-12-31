@@ -60,9 +60,9 @@ UI thread.
   mask return an empty bitmap. A colour glyph returns `GlyphBitmap.ColorGlyph` (`IsColor`, no mask).
 - **`RasterizeColorGlyph(font, glyph, size, scale, subpixelX, subpixelY, foreground)`** (a default member returning an empty
   `ColorGlyphBitmap`) rasterises a glyph that `RasterizeGlyph` reported as a colour glyph: premultiplied sRGB RGBA,
-  tight bounds and offsets as for masks, and `UsesForeground` when any part of it is drawn in the text colour (COLR's
-  foreground palette entry). A platform that implements nothing gets blank emoji with correct advances (see
-  "Colour emoji").
+  tight bounds, offsets as for masks but in fractions where the system drew the picture beside its place, and
+  `UsesForeground` when any part of it is drawn in the text colour (COLR's foreground palette entry). A platform that
+  implements nothing gets blank emoji with correct advances (see "Colour emoji").
 - **`RasterizeColorGlyphAsync(...)`** (a default member returning null) rasterises the same pixels on another thread, on
   a system where one glyph takes milliseconds; null means that `RasterizeColorGlyph` is quick enough for every glyph.
 - **`AppendGlyphOutline(font, glyph, size, path, transform)`** (a default member returning false) appends the outline
@@ -951,7 +951,11 @@ application loaded has them). The path, from shaping to the screen:
   a budget of 8 MiB (`DefaultBudgetBytes`); a glyph too large for a page gets a texture of its own. The key is face,
   glyph, font size and rasterisation scale, plus the text colour only for a glyph whose `UsesForeground` is set. There
   are no variants for positions inside a pixel: one picture is drawn where the glyph falls, filtered, which a picture
-  bears and which is a sixteenth of the memory and rasterisations of a mask's positions. The palette is not in the key: every system draws CPAL
+  bears and which is a sixteenth of the memory and rasterisations of a mask's positions. Core Text puts an emoji's
+  bitmap on whole pixels, up to three quarters of one beside its place; the rasteriser draws it with the edges of its
+  bounds there already and gives the shift back in the bitmap's offsets, so an emoji sits where its line puts it
+  (`ColorGlyphPlacementTests`). Direct2D's own snapping is switched off, and HarfRust's painter resamples a strike into its
+  exact box. Chromium's canvas draws a bitmap emoji on whole pixels and does not tell a page by how much it moved it. The palette is not in the key: every system draws CPAL
   palette 0 in light and dark themes alike (see below).
 - **The scale ladder.** At the window's own scale a glyph is rasterised at exactly the drawn size, so on a whole pixel Metal shows
   Core Text's pixels exactly and Direct3D and wgpu within one step per channel. Under a paint-time scale

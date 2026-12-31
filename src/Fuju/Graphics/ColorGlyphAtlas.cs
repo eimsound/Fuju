@@ -13,7 +13,7 @@ namespace Fuju.Graphics;
 /// <b>Keys.</b> A colour glyph is cached per face, glyph index, font size and rasterisation scale, and, only for a glyph
 /// whose pixels use the text colour (<see cref="ColorGlyphBitmap.UsesForeground"/>), per colour. It has no subpixel
 /// variants: its pixels are those of the glyph with its origin on a whole device pixel, and it is drawn where it falls,
-/// filtered to the fraction. What filtering softens shows in a mask's stems and not in a picture,
+/// filtered to the fraction, a bitmap the system drew beside its place moved back (<see cref="ColorGlyphBitmap.Left"/>). What filtering softens shows in a mask's stems and not in a picture,
 /// and one image takes a sixteenth of the memory of a mask's positions.
 /// </para>
 /// <para>

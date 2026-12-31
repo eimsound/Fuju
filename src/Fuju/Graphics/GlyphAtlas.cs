@@ -250,8 +250,8 @@ internal readonly struct GlyphKey(FontId font, ushort glyph, float size, float s
         value == 0 ? 0 : float.IsNaN(value) ? 0x7FC0_0000u : BitConverter.SingleToUInt32Bits(value);
 }
 
-/// <summary>Where a cached mask is and how it sits relative to its origin, in device pixels.</summary>
-internal readonly struct GlyphEntry(TextureId texture, Rect source, int left, int top, int width, int height, int slot)
+/// <summary>Where a cached mask or picture is and how it sits relative to its origin, in device pixels: a mask at whole ones, a picture at fractions where <see cref="ColorGlyphBitmap"/> says so.</summary>
+internal readonly struct GlyphEntry(TextureId texture, Rect source, float left, float top, int width, int height, int slot)
 {
     /// <summary>The entry of a colour glyph: no mask; it is drawn from <see cref="ColorGlyphAtlas"/>.</summary>
     public static GlyphEntry Color => new(default, default, 0, 0, 0, 0, -2);
@@ -260,9 +260,9 @@ internal readonly struct GlyphEntry(TextureId texture, Rect source, int left, in
 
     public Rect Source { get; } = source;
 
-    public int Left { get; } = left;
+    public float Left { get; } = left;
 
-    public int Top { get; } = top;
+    public float Top { get; } = top;
 
     public int Width { get; } = width;
 

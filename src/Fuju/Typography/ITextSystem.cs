@@ -245,11 +245,11 @@ public readonly struct ColorGlyphBitmap
     /// <summary>Creates a colour glyph bitmap.</summary>
     /// <param name="width">The width, in device pixels.</param>
     /// <param name="height">The height, in device pixels.</param>
-    /// <param name="left">The offset from the glyph origin to the left edge, in device pixels.</param>
-    /// <param name="top">The offset from the baseline to the top edge, in device pixels; negative is above.</param>
+    /// <param name="left">The offset from the glyph origin to the left edge, in device pixels; see <see cref="Left"/>.</param>
+    /// <param name="top">The offset from the baseline to the top edge, in device pixels; negative is above. See <see cref="Top"/>.</param>
     /// <param name="pixels">Tightly packed rows, top to bottom, of premultiplied sRGB red, green, blue and alpha bytes: <c>Width * Height * 4</c> bytes.</param>
     /// <param name="usesForeground">Whether the pixels depend on the foreground colour the glyph was rasterised with.</param>
-    public ColorGlyphBitmap(int width, int height, int left, int top, byte[] pixels, bool usesForeground = false)
+    public ColorGlyphBitmap(int width, int height, float left, float top, byte[] pixels, bool usesForeground = false)
     {
         Width = width;
         Height = height;
@@ -265,11 +265,15 @@ public readonly struct ColorGlyphBitmap
     /// <summary>The height, in device pixels.</summary>
     public int Height { get; }
 
-    /// <summary>The offset from the glyph origin to the left edge, in device pixels.</summary>
-    public int Left { get; }
+    /// <summary>
+    /// The offset from the glyph origin to the left edge, in device pixels. A fraction where the system drew the picture
+    /// beside where the glyph's origin puts it (Core Text draws a bitmap glyph on whole pixels): the caller draws the
+    /// pixels that far from the origin, and so the glyph where it belongs.
+    /// </summary>
+    public float Left { get; }
 
-    /// <summary>The offset from the baseline to the top edge, in device pixels; negative is above.</summary>
-    public int Top { get; }
+    /// <summary>The offset from the baseline to the top edge, in device pixels; negative is above. A fraction as <see cref="Left"/> may be.</summary>
+    public float Top { get; }
 
     /// <summary>
     /// Tightly packed rows, top to bottom, of premultiplied red, green, blue and alpha bytes in the sRGB transfer curve

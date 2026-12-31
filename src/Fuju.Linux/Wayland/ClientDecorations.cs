@@ -574,7 +574,8 @@ internal sealed unsafe class ClientDecorations : WaylandListener, IDisposable
                     srcPixels.Length >= colorBitmap.Width * colorBitmap.Height * 4)
                 {
                     BlitColorGlyph(pixels, stridePixels, clipLeft, clipTop, clipRight, clipBottom,
-                        originX + colorBitmap.Left, originY + colorBitmap.Top, colorBitmap.Width, colorBitmap.Height, srcPixels);
+                        originX + (int)colorBitmap.Left, originY + (int)colorBitmap.Top, // Whole: the glyph was drawn at its fraction.
+                        colorBitmap.Width, colorBitmap.Height, srcPixels);
                 }
             }
         }

@@ -50,6 +50,10 @@ internal sealed unsafe class BrowserFallbackGlyphs : IFallbackGlyphSource
         if (image.Width == 0)
             return default;
         FallbackGlyphImage.Premultiply(image.Pixels);
+
+        // Safari draws a coloured glyph where it falls (the slope of fuju_web_text_draw sees to it). Chromium draws its bitmap on
+        // whole pixels, up to three quarters of one beside, and measures it in whole pixels too: a page cannot tell by how much,
+        // so the offsets are the ones asked for.
         return new ColorGlyphBitmap(image.Width, image.Height, image.Left, image.Top, image.Pixels);
     }
 

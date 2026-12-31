@@ -45,15 +45,15 @@ A rasterised colour glyph: premultiplied RGBA pixels and where they sit relative
 
 **Constructors**
 
-- `ColorGlyphBitmap(int width, int height, int left, int top, byte[] pixels, bool usesForeground = false)`: Creates a colour glyph bitmap.
+- `ColorGlyphBitmap(int width, int height, float left, float top, byte[] pixels, bool usesForeground = false)`: Creates a colour glyph bitmap.
 
 **Properties**
 
 - `bool UsesForeground { get; }`: Whether the pixels depend on the foreground colour passed to `ITextSystem.RasterizeColorGlyph`: the glyph has a layer or a colour stop in "the text colour" (palette index `0xFFFF` of the COLR table). When it is false, the caller may draw the result in every text colour.
 - `byte[]? Pixels { get; }`: Tightly packed rows, top to bottom, of premultiplied red, green, blue and alpha bytes in the sRGB transfer curve (the layout of `TextureFormat.Rgba8Premultiplied`); `Width * Height * 4` bytes.
+- `float Left { get; }`: The offset from the glyph origin to the left edge, in device pixels. A fraction where the system drew the picture beside where the glyph's origin puts it (Core Text draws a bitmap glyph on whole pixels): the caller draws the pixels that far from the origin, and so the glyph where it belongs.
+- `float Top { get; }`: The offset from the baseline to the top edge, in device pixels; negative is above. A fraction as `ColorGlyphBitmap.Left` may be.
 - `int Height { get; }`: The height, in device pixels.
-- `int Left { get; }`: The offset from the glyph origin to the left edge, in device pixels.
-- `int Top { get; }`: The offset from the baseline to the top edge, in device pixels; negative is above.
 - `int Width { get; }`: The width, in device pixels. Zero for a glyph with nothing to draw.
 
 
