@@ -98,6 +98,44 @@ public sealed class RadioButtonTests
     }
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void AGroupInColumnsFillsThemDownwardsAndItsArrowsGoDownAndAcross(bool rtl)
+    {
+        var model = new Model { Choice = 0 };
+        RadioButtonsNode group = null!;
+        using var ui = Harness.Open(() => Column(group = RadioButtons(() => model.Choice, i => model.Choice = i,
+            ["A", "B", "C", "D", "E", "F", "G"], new RadioButtonsOptions { Header = "Grade", MaxColumns = 3 }, i => i != 4))
+            .Direction(rtl ? LayoutDirection.RightToLeft : LayoutDirection.LeftToRight), 600, 400);
+        Rect Of(string label) => Find<TextNode>(group, t => t.Content == label).Parent!.BoundsInWindow;
+        Assert.AreEqual(Of("A").X, Of("C").X, "three, then two and two");
+        Assert.AreEqual(Of("A").Y, Of("D").Y);
+        Assert.AreEqual(Of("A").Y, Of("F").Y);
+        Assert.AreEqual(127, Math.Abs(Of("D").X - Of("A").X), "120 wide, 7 apart");
+
+        ui.Window.Tab();
+        NamedKey across = rtl ? NamedKey.ArrowLeft : NamedKey.ArrowRight, back = rtl ? NamedKey.ArrowRight : NamedKey.ArrowLeft;
+        PressKey(ui, across);
+        Assert.AreEqual(3, model.Choice, "beside it");
+        PressKey(ui, NamedKey.ArrowUp);
+        Assert.AreEqual(2, model.Choice, "from the head of a column to the foot of the one before");
+        PressKey(ui, across, KeyModifiers.Control);
+        Assert.AreEqual(2, model.Choice, "Control moves focus only");
+        PressKey(ui, back);
+        PressKey(ui, NamedKey.ArrowDown);
+        PressKey(ui, back);
+        Assert.AreEqual(1, model.Choice, "at the first column's edge nothing moves");
+
+        var tree = ui.Host.Semantics!;
+        tree.Activate();
+        Finish(ui);
+        Fuju.Tests.Accessibility.SemanticTreeTests.FindElement(tree, SemanticRole.RadioGroup, "Grade");
+        group.MaxColumns = 1;
+        Finish(ui);
+        Assert.AreEqual(Of("A").X, Of("G").X);
+    }
+
+    [TestMethod]
     public void AGroupsDisabledButtonIsGreyedAndSkippedByTabArrowsAndClicks()
     {
         var model = new Model { Choice = -1 };

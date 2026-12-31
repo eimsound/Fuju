@@ -28,6 +28,9 @@ public static class RadioButtonStyles
     /// <summary>The space between the buttons of a group: <c>RadioButtonsRowSpacing</c>.</summary>
     public const float RowSpacing = 8;
 
+    /// <summary>The space between the columns of a group: <c>RadioButtonsColumnSpacing</c>.</summary>
+    public const float ColumnSpacing = 7;
+
     private static readonly Motion Normal = Motion.Milliseconds(250, Easing.FastOutSlowIn); // Source: RadioButton_themeresources.xaml, ControlNormalAnimationDuration and ControlFastOutSlowInKeySpline.
     private static readonly Motion Fast = Motion.Milliseconds(167, Easing.FastOutSlowIn); // Source: RadioButton_themeresources.xaml, ControlFastAnimationDuration (the unselected pressed dot).
 

@@ -61,7 +61,8 @@ public static partial class FluentUI
     /// <param name="isEnabled">Whether the button at an index can be chosen; tracked. <see langword="null"/> for all.</param>
     /// <remarks>
     /// Accessibility: the group's role is group; each button is a radio button. To lay a group's buttons out in a row
-    /// or a grid, or to mix them with other content, use a <see cref="RadioGroup"/>.
+    /// or to mix them with other content, use a <see cref="RadioGroup"/>; for a title or columns, give
+    /// <see cref="RadioButtonsOptions"/>.
     /// </remarks>
     public static ColumnLayout RadioButtons(Func<int> selectedIndex, Action<int> select, string[] labels, Func<int, bool>? isEnabled)
     {
@@ -122,10 +123,75 @@ public static partial class FluentUI
         ArgumentNullException.ThrowIfNull(select);
         ColumnLayout column = RadioColumn();
         RadioGroup group = RadioGroup.Vertical();
-        column.Add(new KeyedItems<T, TKey>(items, key).For(entry =>
+        column.Add(KeyedButtons(items, key, label, selected, select, isEnabled, itemContainer, group.RadioButton));
+        return column;
+    }
+
+    /// <summary>
+    /// A titled group of radio buttons in one or more columns, selecting an index: WinUI's <c>RadioButtons</c> with its
+    /// <c>Header</c> and <c>MaxColumns</c>. Otherwise as
+    /// <see cref="RadioButtons(Func{int}, Action{int}, string[], Func{int, bool}?)"/>.
+    /// </summary>
+    /// <param name="selectedIndex">The selected index, or -1 for none; tracked.</param>
+    /// <param name="select">Selects an index.</param>
+    /// <param name="labels">The buttons' labels.</param>
+    /// <param name="options">The title and the number of columns.</param>
+    /// <param name="isEnabled">Whether the button at an index can be chosen; tracked. <see langword="null"/> for all.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="RadioButtonsOptions.MaxColumns"/> is not positive.</exception>
+    /// <example><c>RadioButtons(() =&gt; Size, v =&gt; Size = v, ["S", "M", "L", "XL"], new RadioButtonsOptions { Header = "Size", MaxColumns = 2 })</c></example>
+    public static RadioButtonsNode RadioButtons(Func<int> selectedIndex, Action<int> select, ContentSlot[] labels, RadioButtonsOptions options,
+        Func<int, bool>? isEnabled = null)
+    {
+        ArgumentNullException.ThrowIfNull(selectedIndex);
+        ArgumentNullException.ThrowIfNull(select);
+        ArgumentNullException.ThrowIfNull(labels);
+        ArgumentNullException.ThrowIfNull(options);
+        var node = new RadioButtonsNode(options);
+        for (int i = 0; i < labels.Length; i++)
+        {
+            int index = i;
+            node.Add(node.Button(labels[i], () => selectedIndex() == index, () => select(index), isEnabled is null ? null : () => isEnabled(index)));
+        }
+
+        return node;
+    }
+
+    /// <summary>
+    /// A titled group of radio buttons in one or more columns over the application's own list, selecting by key: as
+    /// <see cref="RadioButtons{T, TKey}(Func{IEnumerable{T}}, Func{T, TKey}, Func{T, ContentSlot}, Func{TKey}, Action{TKey}, Func{T, bool}?, Action{T, Node}?)"/>
+    /// with <see cref="RadioButtonsOptions"/>.
+    /// </summary>
+    /// <param name="items">The choices, as <c>For</c> takes them; tracked.</param>
+    /// <param name="key">Identifies a choice across changes; keys must be unique.</param>
+    /// <param name="label">A choice's label; tracked.</param>
+    /// <param name="selected">The selected choice's key; tracked. A key no choice has selects none.</param>
+    /// <param name="select">Selects a choice by key.</param>
+    /// <param name="options">The title and the number of columns.</param>
+    /// <param name="isEnabled">Whether a choice can be chosen; tracked. <see langword="null"/> for all.</param>
+    /// <param name="itemContainer">Changes a choice's button, once, when the choice enters the list.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="RadioButtonsOptions.MaxColumns"/> is not positive.</exception>
+    public static RadioButtonsNode RadioButtons<T, TKey>(Func<IEnumerable<T>> items, Func<T, TKey> key, Func<T, ContentSlot> label, Func<TKey?> selected,
+        Action<TKey> select, RadioButtonsOptions options, Func<T, bool>? isEnabled = null, Action<T, Node>? itemContainer = null)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(label);
+        ArgumentNullException.ThrowIfNull(selected);
+        ArgumentNullException.ThrowIfNull(select);
+        ArgumentNullException.ThrowIfNull(options);
+        var node = new RadioButtonsNode(options);
+        node.Add(KeyedButtons(items, key, label, selected, select, isEnabled, itemContainer, node.Button));
+        return node;
+    }
+
+    private static Node KeyedButtons<T, TKey>(Func<IEnumerable<T>> items, Func<T, TKey> key, Func<T, ContentSlot> label, Func<TKey?> selected,
+        Action<TKey> select, Func<T, bool>? isEnabled, Action<T, Node>? itemContainer, Func<ContentSlot?, Func<bool>, Action, Func<bool>?, RowLayout> make)
+        where TKey : notnull =>
+        new KeyedItems<T, TKey>(items, key).For(entry =>
         {
             Func<Node> content = () => Dynamic(() => label(entry.Value).ToNode());
-            RowLayout button = group.RadioButton(
+            RowLayout button = make(
                 content,
                 () => entry.Is(selected()),
                 () => select(entry.Key),
@@ -134,9 +200,7 @@ public static partial class FluentUI
                 button.AccessibleName(() => label(entry.Value).Name ?? "");
             itemContainer?.Invoke(Reactive.Untracked(() => entry.Value), button);
             return button;
-        }));
-        return column;
-    }
+        });
 
     private static ColumnLayout RadioColumn()
     {

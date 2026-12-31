@@ -109,6 +109,19 @@ public sealed partial class Printers : Component
 public sealed record Printer(string Id, string Name, bool Online);
 // endsnippet: radio-keyed
 
+public sealed partial class Shirt : Component
+{
+    [State] public partial int Size { get; set; } = 1;
+
+    protected override Node Build() =>
+        // snippet: radio-columns
+        RadioButtons(() => Size, v => Size = v, ["XS", "S", "M", "L", "XL"],
+            new RadioButtonsOptions { Header = "Size", MaxColumns = 3 })
+        // endsnippet: radio-columns
+        ;
+}
+
+
 public sealed partial class Values : Component
 {
     [State] public partial double Volume { get; set; } = 50;
