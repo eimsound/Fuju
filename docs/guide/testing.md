@@ -999,19 +999,22 @@ public void TheMeterDrawsEveryLevelWithoutAllocating()
 <!-- endsnippet -->
 
 - **Every step runs twice.** The steps run once with 0 to `steps - 1` to warm up, then again to be measured, so the
-  measured calls follow paths already taken: buffers have grown, caches are filled and, under Native AOT, every
-  interface call site has made its dispatch cache on its first call. A step that alternates between states (`i % 2`)
-  covers each in the warm-up. A test that counts what its step does counts it twice.
+  measured calls follow paths already taken: buffers have grown and caches are filled. A step that alternates between
+  states (`i % 2`) covers each in the warm-up. A test that counts what its step does counts it twice.
 - **A failure names the steps that allocated**, and what the warm-up allocated: `frames of a changing level allocated
   48 bytes in 2 of 60 steps (step 3: 24, step 40: 24); the warm-up allocated 1840`.
 - **Why not `GC.GetAllocatedBytesForCurrentThread` around a loop.** A garbage collection that runs meanwhile, a
   background one in particular, can make that counter report up to a few kilobytes nothing allocated; whether one runs
   depends on what earlier tests left behind and on time, so such a test fails now and then. `Allocations` measures in
   a region no garbage collection runs in, and waits for one in progress before it starts.
+- **What the runtime allocates to make a call is not the step's.** Under Native AOT the runtime keeps the targets of
+  interface calls in a table the whole process shares, which can lose one at any time, by calls on other threads
+  too; finding it again allocates 32 bytes. `Allocations` recognises these objects by their type and gives them apart
+  (`RuntimeBytes`). Everything else counts, an object of the same size too.
 - **A bound rather than nothing:** `Allocations.Measure` returns the bytes of each step and of the warm-up.
 - **The test's thread only.** Work a step hands to another thread is not counted.
-- **Run them as a Native AOT executable too** (below): the form that ships has allocations of its own, such as the
-  dispatch caches, that the JIT does not.
+- **Run them as a Native AOT executable too** (below): the form that ships is compiled differently, and can allocate
+  where the JIT does not.
 
 ## Running the tests as a Native AOT executable
 

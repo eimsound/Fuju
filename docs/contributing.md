@@ -220,9 +220,10 @@ Allocations.AssertNone(16, i => Frame(i % 2), "frames of the fade");
 ```
 
 - **The step runs twice**, with indices 0 to `steps - 1`: once to warm up, then measured. The warm-up pays for every
-  first call the measured steps make (buffers that grow, caches, and under Native AOT the dispatch cache an interface
-  call site allocates on its first call), so write no warm-up loop of your own; let the index cover each state the
-  step alternates between. A test that counts what its step does counts it twice.
+  first call the measured steps make (buffers that grow, caches), so write no warm-up loop of your own; let the index
+  cover each state the step alternates between. A test that counts what its step does counts it twice.
+- **The Native AOT runtime allocates 32 bytes when it has to find an interface call's target again**, which any
+  thread's calls can bring about. These objects are told apart by their type (`AllocationMeasurement.RuntimeBytes`).
 - **Assert zero, or a bound with `Allocations.Measure`.** A failure names each step that allocated and its bytes.
   Do not divide by the number of steps or take the lowest of several runs: either hides an allocation.
 - **Never read `GC.GetAllocatedBytesForCurrentThread` around the code** ([FUJU0500](diagnostics.md#fuju0500) reports
