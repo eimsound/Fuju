@@ -109,9 +109,12 @@ internal sealed partial class SinkPaintTarget
             _imageNodesStale = true;
     }
 
-    /// <summary>The node being painted into the sink draws <paramref name="bitmap"/>.</summary>
-    private void NoteSinkImage(Bitmap bitmap)
+    /// <summary>The node being painted into the sink draws <paramref name="bitmap"/>, which must not be disposed.</summary>
+    private void NoteDrawn(Bitmap bitmap)
     {
+        ObjectDisposedException.ThrowIf(bitmap.IsDisposed, bitmap);
+        if (_sinkHost is { } host)
+            bitmap.DrawnInto(host);
         if (_sinkNode is not { } node)
         {
             _sinkLooseImages = true;

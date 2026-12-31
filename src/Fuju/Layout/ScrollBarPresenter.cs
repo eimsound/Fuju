@@ -151,7 +151,7 @@ public class ScrollBarPresenter
         float inset = (ArrowGlyph - boxSize) / 2;
         var origin = new Point(x + inset - (box.X * scale), y + inset - (box.Y * scale));
         float axis = bar.IsRightToLeft && caret.MirroredWhenRightToLeft ? box.X + (box.Width / 2) : float.NaN;
-        context.DrawPath(caret, origin, scale, color, default, axis, snap: true);
+        context.FillPath(caret, origin, scale, color, axis, snap: true);
     }
 
     /// <summary>Draws the thumb, in <see cref="ThumbBounds"/> with round ends unless overridden.</summary>

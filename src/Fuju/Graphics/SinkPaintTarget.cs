@@ -28,8 +28,6 @@ internal sealed partial class SinkPaintTarget : PaintTarget
     private int _nodeOriginDepth;
     private TransformPair _nodeTransform; // The style transform of the node entered last, sent when it begins; meaningful with _nodeTransforms.
     private bool _nodeTransforms;
-    private BorderDasher? _borderDasher;
-    private PathBuilder? _borderPath;
 
     internal SinkPaintTarget(IPaintSink sink, WindowHost? sinkHost = null)
     {
@@ -222,24 +220,6 @@ internal sealed partial class SinkPaintTarget : PaintTarget
     internal override void FillQuad(Rect bounds, Color background, Color borderColor, Edges borderWidths, CornerRadii cornerRadii) =>
         _sink.FillQuad(bounds.Offset(_ix, _iy), background, borderColor, borderWidths, cornerRadii);
 
-    internal override void DrawBorder(Rect bounds, Color color, Edges widths, CornerRadii cornerRadii, BorderStyle style)
-    {
-        BorderDasher dasher = _borderDasher ??= new BorderDasher();
-        PathBuilder path = (_borderPath ??= new PathBuilder()).Clear();
-        CornerRadii radii = cornerRadii.Clamp(bounds.Width, bounds.Height);
-        if (!dasher.Append(path, new Size(bounds.Width, bounds.Height), widths, radii, style, 1, Scale))
-        {
-            Context.FillQuad(bounds, default, color, widths, cornerRadii);
-            return;
-        }
-
-        if (path.Commands.IsEmpty)
-            return;
-        var paintPath = new PaintPath(null, path.Commands, path.Coordinates, FillRule.NonZero, new Point(bounds.X + _ix, bounds.Y + _iy), 1, float.NaN);
-        PaintBrush brush = PaintBrush.SolidFill(color);
-        _sink.DrawPath(in paintPath, in brush);
-    }
-
     internal override void DrawShadow(Rect bounds, CornerRadii cornerRadii, in BoxShadow shadow) =>
         _sink.DrawShadow(bounds.Offset(_ix, _iy), cornerRadii, in shadow);
 
@@ -295,114 +275,20 @@ internal sealed partial class SinkPaintTarget : PaintTarget
         Rect clippedSource = source.Intersect(new Rect(0, 0, bitmap.Width, bitmap.Height));
         if (clippedSource.IsEmpty)
             return;
-        if (_sinkHost is { } host)
-            bitmap.DrawnInto(host);
-        NoteSinkImage(bitmap);
+        NoteDrawn(bitmap);
         _sink.DrawImage(bitmap, clippedSource, bounds.Offset(_ix, _iy), cornerRadii, tint, nearest);
     }
 
-    internal override void DrawPath(PathBuilder path, Point origin, float scale, Color color, in StrokeStyle stroke, bool snap, Rect extent)
+    internal override void DrawPath(in PaintPath path, in PaintBrush brush)
     {
-        var paintPath = new PaintPath(
-            null,
-            path.Commands,
-            path.Coordinates,
-            stroke.Width > 0 ? FillRule.NonZero : path.FillRule,
-            new Point(origin.X + _ix, origin.Y + _iy),
-            scale,
-            float.NaN);
-        PaintBrush brush = stroke.Width > 0
-            ? PaintBrush.SolidStroke(color, stroke.Width, stroke.Join, stroke.Cap, stroke.MiterLimit, stroke.Dash, stroke.NonScaling)
-            : PaintBrush.SolidFill(color);
-        _sink.DrawPath(in paintPath, in brush);
-    }
-
-    internal override void DrawPath(PathBuilder path, Point origin, float scale, in PaintBrush brush, in StrokeStyle stroke)
-    {
-        var paintPath = new PaintPath(null, path.Commands, path.Coordinates, stroke.Width > 0 ? FillRule.NonZero : path.FillRule,
-            new Point(origin.X + _ix, origin.Y + _iy), scale, float.NaN);
         if (brush.Bitmap is { } bitmap)
-        {
-            ObjectDisposedException.ThrowIf(bitmap.IsDisposed, bitmap);
-            if (_sinkHost is { } host)
-                bitmap.DrawnInto(host);
-            NoteSinkImage(bitmap);
-        }
-
-        _sink.DrawPath(in paintPath, in brush);
+            NoteDrawn(bitmap);
+        PaintPath placed = Placed(in path);
+        _sink.DrawPath(in placed, in brush);
     }
 
-    internal override void DrawBlurredPath(PathBuilder path, Point origin, float scale, Color color, float blur, in StrokeStyle stroke)
-    {
-        var paintPath = new PaintPath(null, path.Commands, path.Coordinates, stroke.Width > 0 ? FillRule.NonZero : path.FillRule,
-            new Point(origin.X + _ix, origin.Y + _iy), scale, float.NaN);
-        PaintBrush sunk = (stroke.Width > 0
-            ? PaintBrush.SolidStroke(color, stroke.Width, stroke.Join, stroke.Cap, stroke.MiterLimit, stroke.Dash, stroke.NonScaling)
-            : PaintBrush.SolidFill(color)).Blurred(blur);
-        _sink.DrawPath(in paintPath, in sunk);
-    }
-
-    internal override void DrawPath(VectorPath path, Point origin, float scale, Color color, in StrokeStyle stroke, float mirrorAxis, bool snap)
-    {
-        var paintPathOrigin = new Point(origin.X + _ix, origin.Y + _iy);
-        if (stroke.Width <= 0 && path.HasLayers)
-        {
-            for (int i = 0; i < path.LayerCount; i++)
-            {
-                path.GetLayer(i, out ReadOnlySpan<byte> verbs, out ReadOnlySpan<float> coordinates, out byte alpha);
-                if (verbs.IsEmpty)
-                    continue;
-                var layerPath = new PaintPath(null, verbs, coordinates, path.FillRule, paintPathOrigin, scale, mirrorAxis);
-                var layerBrush = PaintBrush.SolidFill(color, alpha / 255f);
-                _sink.DrawPath(in layerPath, in layerBrush);
-            }
-
-            return;
-        }
-
-        var paintPath = new PaintPath(
-            path,
-            path.Commands,
-            path.Coordinates,
-            stroke.Width > 0 ? FillRule.NonZero : path.FillRule,
-            paintPathOrigin,
-            scale,
-            mirrorAxis);
-        PaintBrush brush = stroke.Width > 0
-            ? PaintBrush.SolidStroke(color, stroke.Width, stroke.Join, stroke.Cap, stroke.MiterLimit, stroke.Dash, stroke.NonScaling)
-            : PaintBrush.SolidFill(color);
-        _sink.DrawPath(in paintPath, in brush);
-    }
-
-    internal override void DrawColorPath(VectorPath path, ColorPath colors, Point origin, float scale, float alpha, float mirrorAxis, bool snap)
-    {
-        var paintPathOrigin = new Point(origin.X + _ix, origin.Y + _iy);
-        for (int i = 0; i < colors.Shapes.Length; i++)
-        {
-            ColorPath.ColorShape shape = colors.Shapes[i];
-            colors.GetShape(path, i, out ReadOnlySpan<byte> verbs, out ReadOnlySpan<float> coordinates);
-            if (verbs.IsEmpty)
-                continue;
-            var paintPath = new PaintPath(null, verbs, coordinates, shape.FillRule, paintPathOrigin, scale, mirrorAxis);
-            foreach (VectorPaint paint in shape.Paints)
-            {
-                PaintBrush brush = paint.Kind switch
-                {
-                    VectorPaint.KindSolid => PaintBrush.SolidFill(paint.SolidColor, paint.Opacity * alpha),
-                    VectorPaint.KindLinearGradient => new PaintBrush(
-                        PaintBrushKind.LinearGradient, default, paint.Opacity * alpha, paint.Stops,
-                        new Point(paint.P0, paint.P1), new Point(paint.P2, paint.P3),
-                        default, isStroke: false, 0, default, default, 0),
-                    _ => new PaintBrush(
-                        PaintBrushKind.RadialGradient, default, paint.Opacity * alpha, paint.Stops,
-                        default, default,
-                        new AffineTransform(paint.P0, paint.P1, paint.P2, paint.P3, paint.P4, paint.P5),
-                        isStroke: false, 0, default, default, 0),
-                };
-                _sink.DrawPath(in paintPath, in brush);
-            }
-        }
-    }
+    /// <summary>A path where it is in the node being painted.</summary>
+    private PaintPath Placed(in PaintPath path) => path with { Origin = new Point(path.Origin.X + _ix, path.Origin.Y + _iy) };
 
     /// <summary>Runs the recording's delegate under the transform: the sink receives its commands.</summary>
     internal override void DrawRecording(PaintRecording recording, in AffineTransform transform)
@@ -427,41 +313,13 @@ internal sealed partial class SinkPaintTarget : PaintTarget
         return true;
     }
 
-    internal override bool PushClipPath(VectorPath path, Point origin, float scale, float mirrorAxis, bool snap)
+    internal override bool PushClip(in PaintPath path)
     {
-        bool layered = path.HasLayers || path.IsColor;
-        if (layered && PaintPath.CountLayers(path) == 0)
-            return false;
-        var paintPath = new PaintPath(
-            layered ? null : path,
-            path.Commands,
-            path.Coordinates,
-            path.FillRule,
-            new Point(origin.X + _ix, origin.Y + _iy),
-            scale,
-            mirrorAxis,
-            layered ? path : null);
-        _sink.PushClip(in paintPath);
+        PaintPath placed = Placed(in path);
+        _sink.PushClip(in placed);
         _clipDepth++;
         return true;
     }
-
-    internal override bool PushClipPath(PathBuilder path, Point origin, float scale, bool snap)
-    {
-        var paintPath = new PaintPath(
-            null,
-            path.Commands,
-            path.Coordinates,
-            path.FillRule,
-            new Point(origin.X + _ix, origin.Y + _iy),
-            scale,
-            float.NaN);
-        _sink.PushClip(in paintPath);
-        _clipDepth++;
-        return true;
-    }
-
-    internal override bool MarkClipVanished() => false;
 
     internal override void PopClip()
     {

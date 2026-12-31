@@ -120,6 +120,6 @@ public sealed partial class IconNode : Node
         }
 
         float mirrorAxis = IsRightToLeft && path.MirroredWhenRightToLeft ? box.X + box.Width / 2 : float.NaN;
-        context.DrawPath(path, origin, scale, color, default, mirrorAxis, snap: true);
+        context.FillPath(path, origin, scale, color, mirrorAxis, snap: true);
     }
 }

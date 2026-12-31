@@ -134,6 +134,16 @@ public sealed class VectorPaint : IEquatable<VectorPaint>
         return new(Kind, default, Opacity * clamped, P0, P1, P2, P3, P4, P5, Stops);
     }
 
+    /// <summary>The paint at <paramref name="alpha"/> as the brush of a path of its own.</summary>
+    internal PaintBrush ToBrush(float alpha) => Kind switch
+    {
+        KindSolid => PaintBrush.SolidFill(SolidColor, Opacity * alpha),
+        KindLinearGradient => new PaintBrush(PaintBrushKind.LinearGradient, default, Opacity * alpha, Stops,
+            new Point(P0, P1), new Point(P2, P3), default, isStroke: false, 0, default, default, 0),
+        _ => new PaintBrush(PaintBrushKind.RadialGradient, default, Opacity * alpha, Stops,
+            default, default, new AffineTransform(P0, P1, P2, P3, P4, P5), isStroke: false, 0, default, default, 0),
+    };
+
     /// <inheritdoc/>
     public bool Equals(VectorPaint? other)
     {

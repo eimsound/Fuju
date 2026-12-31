@@ -308,9 +308,13 @@ public readonly ref struct PaintPath
         Point origin,
         float scale,
         float mirrorAxis,
-        VectorPath? layers = null)
+        VectorPath? layers = null,
+        bool snap = false,
+        Rect extent = default)
     {
         _layers = layers;
+        Snap = snap;
+        Extent = extent;
         Source = source;
         Commands = commands;
         Coordinates = coordinates;
@@ -318,6 +322,18 @@ public readonly ref struct PaintPath
         Origin = origin;
         Scale = scale;
         MirrorAxis = mirrorAxis;
+    }
+
+    /// <summary>What a builder holds now, to be filled by its rule, or stroked.</summary>
+    internal PaintPath(PathBuilder path, Point origin, float scale, bool stroked = false, bool snap = false, Rect extent = default)
+        : this(null, path.Commands, path.Coordinates, stroked ? FillRule.NonZero : path.FillRule, origin, scale, float.NaN, null, snap, extent)
+    {
+    }
+
+    /// <summary>A path as a whole, to be filled by its rule, or stroked.</summary>
+    internal PaintPath(VectorPath path, Point origin, float scale, float mirrorAxis = float.NaN, bool stroked = false, bool snap = false)
+        : this(path, path.Commands, path.Coordinates, stroked ? FillRule.NonZero : path.FillRule, origin, scale, mirrorAxis, null, snap)
+    {
     }
 
     /// <summary>The source <see cref="VectorPath"/> when available for identity caching, or <see langword="null"/> for a dynamic builder.</summary>
@@ -333,13 +349,23 @@ public readonly ref struct PaintPath
     public FillRule FillRule { get; }
 
     /// <summary>Where the path's origin <c>(0, 0)</c> maps, relative to the enclosing node in logical pixels.</summary>
-    public Point Origin { get; }
+    public Point Origin { get; internal init; }
 
     /// <summary>Logical pixels per path unit.</summary>
     public float Scale { get; }
 
     /// <summary>The vertical line in path units about which x is mirrored, or <see cref="float.NaN"/> when unmirrored.</summary>
     public float MirrorAxis { get; }
+
+    /// <summary>Whether a target that snaps rounds the origin to a whole device pixel, as an icon's is; a sink snaps nothing.</summary>
+    internal bool Snap { get; }
+
+    /// <summary>What a scene's bounds of the path hold besides the path, in path units, so that they stay as its shape changes; empty for nothing.</summary>
+    internal Rect Extent { get; }
+
+    /// <summary>Part of the path as a path of its own, placed as this one is.</summary>
+    internal PaintPath Part(ReadOnlySpan<byte> commands, ReadOnlySpan<float> coordinates, FillRule fillRule) =>
+        new(null, commands, coordinates, fillRule, Origin, Scale, MirrorAxis, null, Snap);
 
     /// <summary>
     /// The number of layers, each filled by itself, that the path is the union of. Always one for a path to draw, whose
@@ -363,14 +389,14 @@ public readonly ref struct PaintPath
         if (path.ColorData is ColorPath colors)
         {
             colors.GetShape(path, index, out ReadOnlySpan<byte> verbs, out ReadOnlySpan<float> coordinates);
-            return new PaintPath(null, verbs, coordinates, colors.Shapes[index].FillRule, Origin, Scale, MirrorAxis);
+            return Part(verbs, coordinates, colors.Shapes[index].FillRule);
         }
 
         for (int i = 0; ; i++)
         {
             path.GetLayer(i, out ReadOnlySpan<byte> verbs, out ReadOnlySpan<float> coordinates, out byte alpha);
             if (alpha != 0 && index-- == 0)
-                return new PaintPath(null, verbs, coordinates, path.FillRule, Origin, Scale, MirrorAxis);
+                return Part(verbs, coordinates, path.FillRule);
         }
     }
 

@@ -191,8 +191,11 @@ internal abstract class PaintTarget
     /// <summary>Fills a rectangle with optional border and rounded corners; a quad without a border comes with no border colour and widths.</summary>
     internal abstract void FillQuad(Rect bounds, Color background, Color borderColor, Edges borderWidths, CornerRadii cornerRadii);
 
-    /// <summary>Draws a border cut into the dashes of a style that is not solid, in a colour that shows.</summary>
-    internal abstract void DrawBorder(Rect bounds, Color color, Edges widths, CornerRadii cornerRadii, BorderStyle style);
+    /// <summary>
+    /// Draws a border cut into the dashes of a style that is not solid, in a colour that shows. Not taken, it is a path that
+    /// holds a contour for each dash, or the quad's border where the dashes are too fine to see.
+    /// </summary>
+    internal virtual bool TryDrawBorder(Rect bounds, Color color, Edges widths, CornerRadii cornerRadii, BorderStyle style) => false;
 
     /// <summary>Draws the shadow of a rounded box.</summary>
     internal abstract void DrawShadow(Rect bounds, CornerRadii cornerRadii, in BoxShadow shadow);
@@ -247,25 +250,31 @@ internal abstract class PaintTarget
     {
     }
 
-    /// <summary>A stroke is about to be drawn: a target that strokes paths itself gets what it strokes with.</summary>
+    /// <summary>
+    /// A stroke is about to be drawn: a target that strokes paths itself gets what it strokes with, which an application that
+    /// only fills paths does not carry.
+    /// </summary>
     internal virtual void EnsureStroker()
     {
     }
 
-    /// <summary>Fills what a builder holds with a colour that shows, or strokes it when <paramref name="stroke"/> has a width.</summary>
-    internal abstract void DrawPath(PathBuilder path, Point origin, float scale, Color color, in StrokeStyle stroke, bool snap, Rect extent);
+    /// <summary>
+    /// Fills or strokes a path of one layer with a brush that shows. A solid brush is its colour at its opacity, its stroke and
+    /// its blur, with nothing else set.
+    /// </summary>
+    internal abstract void DrawPath(in PaintPath path, in PaintBrush brush);
 
-    /// <summary>Fills or strokes what a builder holds with a brush that is not a solid colour.</summary>
-    internal abstract void DrawPath(PathBuilder path, Point origin, float scale, in PaintBrush brush, in StrokeStyle stroke);
+    /// <summary>
+    /// Fills a path of several layers (<see cref="PaintPath.Source"/>), each at its own alpha, with a solid brush. Not taken, it
+    /// is a path for each layer.
+    /// </summary>
+    internal virtual bool TryDrawLayers(in PaintPath path, in PaintBrush brush) => false;
 
-    /// <summary>Draws the Gaussian-blurred silhouette of what a builder holds, filled or stroked, in a colour.</summary>
-    internal abstract void DrawBlurredPath(PathBuilder path, Point origin, float scale, Color color, float blur, in StrokeStyle stroke);
-
-    /// <summary>Fills or strokes a path that is not a colour path being filled, in a colour that shows.</summary>
-    internal abstract void DrawPath(VectorPath path, Point origin, float scale, Color color, in StrokeStyle stroke, float mirrorAxis, bool snap);
-
-    /// <summary>Paints a colour path with its own paints, at <paramref name="alpha"/>.</summary>
-    internal abstract void DrawColorPath(VectorPath path, ColorPath colors, Point origin, float scale, float alpha, float mirrorAxis, bool snap);
+    /// <summary>
+    /// Paints a colour path (<see cref="PaintPath.Source"/>) with its own paints, at <paramref name="alpha"/>. Not taken, it is
+    /// a path for each paint of each shape, without the shapes' shadows.
+    /// </summary>
+    internal virtual bool TryDrawColorPath(in PaintPath path, ColorPath colors, float alpha) => false;
 
     /// <summary>Draws a recording where <paramref name="transform"/>, which can be undone, maps it.</summary>
     internal abstract void DrawRecording(PaintRecording recording, in AffineTransform transform);
@@ -281,15 +290,14 @@ internal abstract class PaintTarget
     /// <returns><see langword="false"/> if nothing was pushed because nothing inside it could be seen.</returns>
     internal abstract bool PushClip(Rect bounds, CornerRadii cornerRadii);
 
-    /// <summary>Confines what follows to a path that is not empty.</summary>
+    /// <summary>Confines what follows to a path that is not empty, the union of its layers.</summary>
     /// <returns><see langword="false"/> if nothing was pushed because nothing inside it could be seen.</returns>
-    internal abstract bool PushClipPath(VectorPath path, Point origin, float scale, float mirrorAxis, bool snap);
+    internal abstract bool PushClip(in PaintPath path);
 
-    /// <inheritdoc cref="PushClipPath(VectorPath, Point, float, float, bool)"/>
-    internal abstract bool PushClipPath(PathBuilder path, Point origin, float scale, bool snap);
-
-    /// <summary>A clip that confines to nothing was asked for and not pushed: what the caller skips is missing from this frame. Returns false.</summary>
-    internal abstract bool MarkClipVanished();
+    /// <summary>A clip that confines to nothing was asked for and not pushed: what the caller skips is missing from this frame.</summary>
+    internal virtual void NoteClipVanished()
+    {
+    }
 
     /// <summary>Ends the innermost clip.</summary>
     internal abstract void PopClip();

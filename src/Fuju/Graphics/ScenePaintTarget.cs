@@ -352,15 +352,21 @@ internal sealed partial class ScenePaintTarget : PaintTarget
 
     internal override void DrawImage(Bitmap bitmap, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest)
     {
+        if (tint.A > 0 && TryGetSlot(bitmap, ref source, out TextureId texture))
+            DrawTexture(texture, source, bounds, cornerRadii, tint, nearest);
+    }
+
+    /// <summary>
+    /// Puts a bitmap in the image atlas, if it is not there, and moves <paramref name="source"/> from its pixels to the
+    /// atlas's; false if nothing of it is inside the bitmap.
+    /// </summary>
+    private bool TryGetSlot(Bitmap bitmap, ref Rect source, out TextureId texture)
+    {
         if (_images is null)
             throw new InvalidOperationException("This paint target has no image atlas.");
-        if (tint.A <= 0)
-            return;
-        (TextureId texture, Rect slot) = _images.Get(bitmap);
-        Rect inSlot = new Rect(slot.X + source.X, slot.Y + source.Y, source.Width, source.Height).Intersect(slot);
-        if (inSlot.IsEmpty)
-            return;
-        DrawTexture(texture, inSlot, bounds, cornerRadii, tint, nearest);
+        (texture, Rect slot) = _images.Get(bitmap);
+        source = new Rect(slot.X + source.X, slot.Y + source.Y, source.Width, source.Height).Intersect(slot);
+        return !source.IsEmpty;
     }
 
     /// <summary>Draws part of a colour texture owned by this window's renderer.</summary>
@@ -435,102 +441,90 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         _stroker ??= new PathStroker();
     }
 
-    internal override void DrawPath(PathBuilder path, Point origin, float scale, Color color, in StrokeStyle stroke, bool snap, Rect extent)
-    {
-        PathOrigin(origin, scale, float.NaN, snap, out float s, out float ox, out float oy);
-        PathTriangulator triangles = _triangulator ??= new PathTriangulator();
-        triangles.Reset();
-        Outline(triangles, path.Commands, path.Coordinates, s, mirrored: false, stroke);
-        triangles.EndPiece(stroke.Width <= 0 && path.FillRule == FillRule.EvenOdd, 1);
-        triangles.Finish(extent.IsEmpty ? default : new Rect(extent.X * s, extent.Y * s, extent.Width * s, extent.Height * s));
-        if (!triangles.Points.IsEmpty)
-            AddPath(triangles.Bounds, ox, oy, color, triangles.Pieces, triangles.Points);
-    }
-
-    internal override void DrawPath(PathBuilder path, Point origin, float scale, in PaintBrush brush, in StrokeStyle stroke)
+    internal override void DrawPath(in PaintPath path, in PaintBrush brush)
     {
         // A bitmap's place in the atlas: found (and uploaded, and kept for this frame) before anything is built.
         TextureId imageTexture = brush.Texture;
         Rect imageSource = brush.ImageSource;
-        if (brush.Bitmap is { } patternBitmap)
-        {
-            if (_images is null)
-                throw new InvalidOperationException("This paint target has no image atlas.");
-            (imageTexture, Rect slot) = _images.Get(patternBitmap);
-            imageSource = new Rect(slot.X + imageSource.X, slot.Y + imageSource.Y, imageSource.Width, imageSource.Height).Intersect(slot);
-            if (imageSource.IsEmpty)
-                return;
-        }
-
-        if (stroke.Width > 0)
-            _stroker ??= new PathStroker();
-        PathOrigin(origin, scale, float.NaN, snap: false, out float s, out float ox, out float oy);
-        PathTriangulator triangles = _triangulator ??= new PathTriangulator();
-        triangles.Reset();
-        Outline(triangles, path.Commands, path.Coordinates, s, mirrored: false, stroke);
-        triangles.EndPiece(new PathPiece(0, stroke.Width <= 0 && path.FillRule == FillRule.EvenOdd, 1u), 0);
-        triangles.Finish(default);
-        if (triangles.Points.IsEmpty)
+        if (brush.Bitmap is { } patternBitmap && !TryGetSlot(patternBitmap, ref imageSource, out imageTexture))
             return;
 
-        var bounds = new Rect(MathF.Round((ox + triangles.Bounds.X) * 256) / 256, MathF.Round((oy + triangles.Bounds.Y) * 256) / 256,
-            triangles.Bounds.Width, triangles.Bounds.Height);
+        StrokeStyle stroke = brush.IsStroke
+            ? new StrokeStyle(brush.StrokeWidth, brush.StrokeJoin, brush.StrokeCap, brush.MiterLimit, brush.Dash, brush.IsNonScaling)
+            : default;
+        PathOrigin(in path, out float s, out float ox, out float oy);
+        bool plain = brush.Kind == PaintBrushKind.Solid && !(brush.Blur > 0);
+        if (plain && path.Source is { } source)
+        {
+            PathMesh mesh = MeshOf(source, s, !float.IsNaN(path.MirrorAxis), stroke);
+            if (!mesh.Points.IsEmpty)
+                AddPath(mesh.Bounds, ox, oy, ColorOf(in brush), mesh.Pieces, mesh.Points);
+            return;
+        }
+
+        PathTriangulator triangles = _triangulator ??= new PathTriangulator();
+        triangles.Reset();
+        Outline(triangles, path.Commands, path.Coordinates, s, !float.IsNaN(path.MirrorAxis), stroke);
+        bool evenOdd = path.FillRule == FillRule.EvenOdd;
+        if (plain)
+        {
+            Rect extent = path.Extent;
+            triangles.EndPiece(evenOdd, 1);
+            triangles.Finish(extent.IsEmpty ? default : new Rect(extent.X * s, extent.Y * s, extent.Width * s, extent.Height * s));
+            if (!triangles.Points.IsEmpty)
+                AddPath(triangles.Bounds, ox, oy, ColorOf(in brush), triangles.Pieces, triangles.Points);
+            return;
+        }
+
+        // A blurred silhouette, a gradient or a picture: one piece with one paint. The bounds hold a blur, which reaches three
+        // sigma beyond the silhouette.
+        float sigma = brush.Blur * s;
+        triangles.EndPiece(new PathPiece(0, evenOdd, 1u), 0);
+        triangles.Finish(default, brush.Blur > 0 ? 3 * sigma + 1 : 0);
+        if (triangles.Points.IsEmpty)
+            return;
+        Rect bounds = PathBounds(triangles.Bounds, ox, oy);
         if (_paints.Length < 1)
             _paints = new PathPaint[4];
         int stopCount = 0;
-        AffineTransform t = brush.RadialTransform;
-        _paints[0] = brush.Kind switch
-        {
-            PaintBrushKind.LinearGradient => Gradient(PathPaintKind.LinearGradient,
-                brush.GradientStart.X, brush.GradientStart.Y, brush.GradientEnd.X, brush.GradientEnd.Y, 0, 0,
-                brush.Opacity, brush.Stops, s, s, bounds.X - ox, bounds.Y - oy, ref stopCount),
-            PaintBrushKind.FocalRadialGradient => Gradient(PathPaintKind.FocalRadialGradient,
-                t.M11, t.M12, t.M21, t.M22, t.OffsetX, t.OffsetY,
-                brush.Opacity, brush.Stops, s, s, bounds.X - ox, bounds.Y - oy, ref stopCount,
-                brush.FocalPoint.X, brush.FocalPoint.Y, brush.FocalRadius),
-            PaintBrushKind.Image => ImagePaint(in brush, s, s, bounds.X - ox, bounds.Y - oy, imageTexture, imageSource),
-            PaintBrushKind.SweepGradient => Gradient(PathPaintKind.SweepGradient,
-                t.M11, t.M12, t.M21, t.M22, t.OffsetX, t.OffsetY,
-                brush.Opacity, brush.Stops, s, s, bounds.X - ox, bounds.Y - oy, ref stopCount,
-                brush.StartAngle * (MathF.PI / 180f), brush.EndAngle * (MathF.PI / 180f)),
-            _ => Gradient(PathPaintKind.RadialGradient, t.M11, t.M12, t.M21, t.M22, t.OffsetX, t.OffsetY,
-                brush.Opacity, brush.Stops, s, s, bounds.X - ox, bounds.Y - oy, ref stopCount),
-        };
+        _paints[0] = brush.Blur > 0
+            ? new PathPaint { Kind = PathPaintKind.Shadow, Color = ColorOf(in brush), A = 0, B = 0, C = sigma }
+            : PaintOf(in brush, s, bounds.X - ox, bounds.Y - oy, imageTexture, imageSource, ref stopCount);
         // Ours: a painted path's colour multiplies its paints; white at full alpha leaves them as they are.
         _scene.Add(new PathFill { Clip = _clip.Index, Bounds = bounds, Color = new Color(1, 1, 1, 1) },
             triangles.Pieces, triangles.Points, _paints.AsSpan(0, 1), _stops.AsSpan(0, stopCount));
     }
 
-    internal override void DrawBlurredPath(PathBuilder path, Point origin, float scale, Color color, float blur, in StrokeStyle stroke)
+    /// <summary>The triangles a path keeps are those of all its layers, a piece for each (<see cref="MeshOf"/>).</summary>
+    internal override bool TryDrawLayers(in PaintPath path, in PaintBrush brush)
     {
-        if (stroke.Width > 0)
-            _stroker ??= new PathStroker();
-        PathOrigin(origin, scale, float.NaN, snap: false, out float s, out float ox, out float oy);
-        float sigma = blur * s;
-        PathTriangulator triangles = _triangulator ??= new PathTriangulator();
-        triangles.Reset();
-        Outline(triangles, path.Commands, path.Coordinates, s, mirrored: false, stroke);
-        triangles.EndPiece(new PathPiece(0, stroke.Width <= 0 && path.FillRule == FillRule.EvenOdd, 1u), 0);
-        // The bounds hold the blur: it reaches three sigma beyond the silhouette.
-        triangles.Finish(default, 3 * sigma + 1);
-        if (triangles.Points.IsEmpty)
-            return;
-        var bounds = new Rect(MathF.Round((ox + triangles.Bounds.X) * 256) / 256, MathF.Round((oy + triangles.Bounds.Y) * 256) / 256,
-            triangles.Bounds.Width, triangles.Bounds.Height);
-        if (_paints.Length < 1)
-            _paints = new PathPaint[4];
-        _paints[0] = new PathPaint { Kind = PathPaintKind.Shadow, Color = color, A = 0, B = 0, C = sigma };
-        // Ours: the shadow paint carries the colour; white at full alpha leaves it as it is.
-        _scene.Add(new PathFill { Clip = _clip.Index, Bounds = bounds, Color = new Color(1, 1, 1, 1) },
-            triangles.Pieces, triangles.Points, _paints.AsSpan(0, 1), default);
+        DrawPath(in path, in brush);
+        return true;
     }
 
-    internal override void DrawPath(VectorPath path, Point origin, float scale, Color color, in StrokeStyle stroke, float mirrorAxis, bool snap)
+    private static Color ColorOf(in PaintBrush brush) => brush.Color.WithAlpha(brush.Color.A * brush.Opacity);
+
+    /// <summary>A gradient or picture brush as the scene takes it; see <see cref="Gradient"/> and <see cref="ImagePaint"/>.</summary>
+    private PathPaint PaintOf(in PaintBrush brush, float s, float cx, float cy, TextureId texture, Rect source, ref int stopCount)
     {
-        PathOrigin(origin, scale, mirrorAxis, snap, out float s, out float ox, out float oy);
-        PathMesh mesh = MeshOf(path, s, !float.IsNaN(mirrorAxis), stroke);
-        if (!mesh.Points.IsEmpty)
-            AddPath(mesh.Bounds, ox, oy, color, mesh.Pieces, mesh.Points);
+        AffineTransform t = brush.RadialTransform;
+        return brush.Kind switch
+        {
+            PaintBrushKind.LinearGradient => Gradient(PathPaintKind.LinearGradient,
+                brush.GradientStart.X, brush.GradientStart.Y, brush.GradientEnd.X, brush.GradientEnd.Y, 0, 0,
+                brush.Opacity, brush.Stops, s, s, cx, cy, ref stopCount),
+            PaintBrushKind.FocalRadialGradient => Gradient(PathPaintKind.FocalRadialGradient,
+                t.M11, t.M12, t.M21, t.M22, t.OffsetX, t.OffsetY,
+                brush.Opacity, brush.Stops, s, s, cx, cy, ref stopCount,
+                brush.FocalPoint.X, brush.FocalPoint.Y, brush.FocalRadius),
+            PaintBrushKind.Image => ImagePaint(in brush, s, s, cx, cy, texture, source),
+            PaintBrushKind.SweepGradient => Gradient(PathPaintKind.SweepGradient,
+                t.M11, t.M12, t.M21, t.M22, t.OffsetX, t.OffsetY,
+                brush.Opacity, brush.Stops, s, s, cx, cy, ref stopCount,
+                brush.StartAngle * (MathF.PI / 180f), brush.EndAngle * (MathF.PI / 180f)),
+            _ => Gradient(PathPaintKind.RadialGradient, t.M11, t.M12, t.M21, t.M22, t.OffsetX, t.OffsetY,
+                brush.Opacity, brush.Stops, s, s, cx, cy, ref stopCount),
+        };
     }
 
     /// <summary>
@@ -616,23 +610,25 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         _scene.Add(new PathFill
         {
             Clip = _clip.Index,
-            Bounds = new Rect(MathF.Round((ox + bounds.X) * 256) / 256, MathF.Round((oy + bounds.Y) * 256) / 256, bounds.Width, bounds.Height),
+            Bounds = PathBounds(bounds, ox, oy),
             Color = color,
         }, pieces, points);
 
+    private static Rect PathBounds(Rect bounds, float ox, float oy) =>
+        new(Quantize(ox + bounds.X), Quantize(oy + bounds.Y), bounds.Width, bounds.Height);
+
     /// <summary>
-    /// The device scale of a path drawn at <paramref name="scale"/> and the device position of its point (0, 0): mirrored
-    /// about <paramref name="mirrorAxis"/> (in path units) unless it is NaN, and rounded to a whole pixel with
-    /// <paramref name="snap"/>.
+    /// The device scale of a path and the device position of its point (0, 0): mirrored about its
+    /// <see cref="PaintPath.MirrorAxis"/> unless it is NaN, and rounded to a whole pixel with <see cref="PaintPath.Snap"/>.
     /// </summary>
-    private void PathOrigin(Point origin, float scale, float mirrorAxis, bool snap, out float s, out float ox, out float oy)
+    private void PathOrigin(in PaintPath path, out float s, out float ox, out float oy)
     {
-        s = Scale * _k * scale;
-        ox = LocalX(origin.X * _k * Scale);
-        oy = LocalY(origin.Y * _k * Scale);
-        if (!float.IsNaN(mirrorAxis))
-            ox += 2 * mirrorAxis * s;
-        if (snap)
+        s = Scale * _k * path.Scale;
+        ox = LocalX(path.Origin.X * _k * Scale);
+        oy = LocalY(path.Origin.Y * _k * Scale);
+        if (!float.IsNaN(path.MirrorAxis))
+            ox += 2 * path.MirrorAxis * s;
+        if (path.Snap)
         {
             ox = Snap(ox);
             oy = Snap(oy);
@@ -648,15 +644,16 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     private PathPaint[] _paints = [];
     private GradientStop[] _stops = [];
 
-    internal override void DrawColorPath(VectorPath path, ColorPath colors, Point origin, float scale, float alpha, float mirrorAxis, bool snap)
+    /// <summary>One piece per shape, with the shape's shadow and paints, mapped from path units to the path's pixels as its triangles are.</summary>
+    internal override bool TryDrawColorPath(in PaintPath path, ColorPath colors, float alpha)
     {
-        PathOrigin(origin, scale, mirrorAxis, snap, out float s, out float ox, out float oy);
-        bool mirrored = !float.IsNaN(mirrorAxis);
-        PathMesh mesh = ColorMeshOf(path, colors, s, mirrored);
+        PathOrigin(in path, out float s, out float ox, out float oy);
+        bool mirrored = !float.IsNaN(path.MirrorAxis);
+        PathMesh mesh = ColorMeshOf(path.Source!, colors, s, mirrored);
         if (mesh.Points.IsEmpty)
-            return;
+            return true;
 
-        var bounds = new Rect(MathF.Round((ox + mesh.Bounds.X) * 256) / 256, MathF.Round((oy + mesh.Bounds.Y) * 256) / 256, mesh.Bounds.Width, mesh.Bounds.Height);
+        Rect bounds = PathBounds(mesh.Bounds, ox, oy);
         float m = mirrored ? -s : s;
         // A point (x, y) of the path's pixels relative to the corner of its bounds is the point ((x + cx) / m, (y + cy) / s)
         // of the path.
@@ -690,6 +687,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
 
         _scene.Add(new PathFill { Clip = _clip.Index, Bounds = bounds, Color = new Color(1, 1, 1, alpha) },
             mesh.Pieces, mesh.Points, _paints.AsSpan(0, at), _stops.AsSpan(0, stopCount));
+        return true;
     }
 
     /// <summary>
@@ -1087,9 +1085,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         Rect device = snapped.Intersect(_clip.Bounds);
         if (device.IsEmpty)
         {
-            // What the caller skips is missing from the record of every node around it.
-            _incomplete++;
-            _scene.NoteVanished();
+            NoteClipVanished();
             return false;
         }
 
@@ -1099,52 +1095,26 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         return true;
     }
 
-    internal override bool PushClipPath(VectorPath path, Point origin, float scale, float mirrorAxis, bool snap)
+    internal override bool PushClip(in PaintPath path)
     {
-        PathOrigin(origin, scale, mirrorAxis, snap, out float s, out float ox, out float oy);
-        bool mirrored = !float.IsNaN(mirrorAxis);
-        if (!path.IsColor && !path.HasLayers)
+        PathOrigin(in path, out float s, out float ox, out float oy);
+        bool mirrored = !float.IsNaN(path.MirrorAxis);
+        if (path.Source is { } source)
         {
-            PathMesh mesh = MeshOf(path, s, mirrored, default);
+            PathMesh mesh = MeshOf(source, s, mirrored, default);
             return PushMaskLayer(mesh.Bounds, ox, oy, mesh.Pieces, mesh.Points);
         }
 
         PathTriangulator triangles = _triangulator ??= new PathTriangulator();
         triangles.Reset();
-        if (path.ColorData is ColorPath colors)
+        int count = path.LayerCount;
+        for (int i = 0; i < count; i++)
         {
-            for (int i = 0; i < colors.Shapes.Length; i++)
-            {
-                ColorPath.ColorShape shape = colors.Shapes[i];
-                colors.GetShape(path, i, out ReadOnlySpan<byte> verbs, out ReadOnlySpan<float> coordinates);
-                Outline(triangles, verbs, coordinates, s, mirrored, default);
-                triangles.EndPiece(shape.FillRule == FillRule.EvenOdd, 1f);
-            }
-        }
-        else
-        {
-            bool evenOdd = path.FillRule == FillRule.EvenOdd;
-            for (int i = 0; i < path.LayerCount; i++)
-            {
-                path.GetLayer(i, out ReadOnlySpan<byte> verbs, out ReadOnlySpan<float> coordinates, out byte alpha);
-                if (alpha == 0)
-                    continue;
-                Outline(triangles, verbs, coordinates, s, mirrored, default);
-                triangles.EndPiece(evenOdd, 1f);
-            }
+            PaintPath layer = path.GetLayer(i);
+            Outline(triangles, layer.Commands, layer.Coordinates, s, mirrored, default);
+            triangles.EndPiece(layer.FillRule == FillRule.EvenOdd, 1f);
         }
 
-        triangles.Finish();
-        return PushMaskLayer(triangles.Bounds, ox, oy, triangles.Pieces, triangles.Points);
-    }
-
-    internal override bool PushClipPath(PathBuilder path, Point origin, float scale, bool snap)
-    {
-        PathOrigin(origin, scale, float.NaN, snap, out float s, out float ox, out float oy);
-        PathTriangulator triangles = _triangulator ??= new PathTriangulator();
-        triangles.Reset();
-        Outline(triangles, path.Commands, path.Coordinates, s, mirrored: false, default);
-        triangles.EndPiece(path.FillRule == FillRule.EvenOdd, 1f);
         triangles.Finish();
         return PushMaskLayer(triangles.Bounds, ox, oy, triangles.Pieces, triangles.Points);
     }
@@ -1152,14 +1122,20 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     private bool PushMaskLayer(Rect meshBounds, float ox, float oy, ReadOnlySpan<PathPiece> pieces, ReadOnlySpan<Point> points)
     {
         if (pieces.IsEmpty || points.IsEmpty)
-            return MarkClipVanished();
+        {
+            NoteClipVanished();
+            return false;
+        }
 
         var maskBounds = new Rect(Quantize(ox + meshBounds.X), Quantize(oy + meshBounds.Y), meshBounds.Width, meshBounds.Height);
         float left = MathF.Floor(maskBounds.X), top = MathF.Floor(maskBounds.Y);
         var maskCover = new Rect(left, top, MathF.Ceiling(maskBounds.Right) - left, MathF.Ceiling(maskBounds.Bottom) - top);
         Rect visible = maskCover.Intersect(_clip.Bounds);
         if (visible.IsEmpty)
-            return MarkClipVanished();
+        {
+            NoteClipVanished();
+            return false;
+        }
 
         uint mask = _scene.AddLayerMask(maskBounds, pieces, points);
         _scene.PushLayer(new LayerOptions { Clip = _clip.Index, Opacity = 1, Mask = mask });
@@ -1168,11 +1144,11 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         return true;
     }
 
-    internal override bool MarkClipVanished()
+    /// <summary>What the caller skips is missing from the record of every node around it.</summary>
+    internal override void NoteClipVanished()
     {
         _incomplete++;
         _scene.NoteVanished();
-        return false;
     }
 
     internal override void PopClip()

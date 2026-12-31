@@ -51,6 +51,8 @@ public sealed class PaintContext
     private readonly PaintTarget _target;
     private PathBuilder? _shapePath;
     private PathBuilder? _brushRect;
+    private BorderDasher? _borderDasher;
+    private PathBuilder? _borderPath;
     private ShapedGlyph[]? _oneGlyph;
     private bool _reducesTransparency;
 
@@ -482,7 +484,7 @@ public sealed class PaintContext
     public void FillPath(VectorPath path, Point origin, float scale, Color color)
     {
         ArgumentNullException.ThrowIfNull(path);
-        DrawPath(path, origin, scale, color, default, float.NaN, snap: false);
+        FillPath(path, origin, scale, color, float.NaN, snap: false);
     }
 
     /// <summary>Strokes a path with one colour, as SVG's <c>stroke</c> does.</summary>
@@ -525,8 +527,8 @@ public sealed class PaintContext
         ArgumentNullException.ThrowIfNull(path);
         if (!(width > 0))
             return;
-        _target.EnsureStroker();
-        DrawPath(path, origin, scale, color, new StrokeStyle(width, join, cap, MathF.Max(1, miterLimit), dash, nonScaling), float.NaN, snap: false);
+        Stroke(new PaintPath(path, origin, scale, stroked: true),
+            PaintBrush.SolidStroke(color, width, join, cap, MathF.Max(1, miterLimit), dash, nonScaling));
     }
 
     /// <summary>
@@ -545,7 +547,7 @@ public sealed class PaintContext
     public void FillPath(PathBuilder path, Point origin, float scale, Color color)
     {
         ArgumentNullException.ThrowIfNull(path);
-        DrawPath(path, origin, scale, color, default, snap: false);
+        Fill(new PaintPath(path, origin, scale), color);
     }
 
     /// <summary>
@@ -568,17 +570,9 @@ public sealed class PaintContext
         ArgumentNullException.ThrowIfNull(path);
         if (!(width > 0))
             return;
-        _target.EnsureStroker();
-        DrawPath(path, origin, scale, color, new StrokeStyle(width, join, cap, MathF.Max(1, miterLimit), dash, nonScaling), snap: false);
+        Stroke(new PaintPath(path, origin, scale, stroked: true),
+            PaintBrush.SolidStroke(color, width, join, cap, MathF.Max(1, miterLimit), dash, nonScaling));
     }
-
-    /// <summary>
-    /// Fills or strokes what a builder holds (see <see cref="FillPath(PathBuilder, Point, float, Color)"/>); with
-    /// <paramref name="snap"/>, the origin is rounded to a whole device pixel, as an icon's is. A stroke needs the
-    /// stroker installed first (<see cref="StrokePath(PathBuilder, Point, float, Color, float, StrokeJoin, StrokeCap, float, DashPattern, bool)"/> does it).
-    /// </summary>
-    internal void DrawPath(PathBuilder path, Point origin, float scale, Color color, in StrokeStyle stroke, bool snap) =>
-        DrawPath(path, origin, scale, color, stroke, snap, default);
 
     /// <summary>
     /// Fills what a builder holds, as <see cref="FillPath(PathBuilder, Point, float, Color)"/> does; with
@@ -586,14 +580,43 @@ public sealed class PaintContext
     /// on a pixel grid sharp.
     /// </summary>
     public void FillPath(PathBuilder path, Point origin, float scale, Color color, bool snap) =>
-        DrawPath(path, origin, scale, color, default, snap, default);
+        Fill(new PaintPath(path, origin, scale, snap: snap), color);
 
     /// <summary>
     /// Fills a path, as <see cref="FillPath(VectorPath, Point, float, Color)"/> does; with <paramref name="snap"/>, the
     /// origin is rounded to a whole device pixel, as an icon's is.
     /// </summary>
     public void FillPath(VectorPath path, Point origin, float scale, Color color, bool snap) =>
-        DrawPath(path, origin, scale, color, default, float.NaN, snap);
+        FillPath(path, origin, scale, color, float.NaN, snap);
+
+    /// <summary>
+    /// Fills a path with x first mirrored about the vertical line <paramref name="mirrorAxis"/> (in path units; NaN for not
+    /// mirrored), as <see cref="FillPath(VectorPath, Point, float, Color, bool)"/> fills one: an icon in a right-to-left layout.
+    /// </summary>
+    internal void FillPath(VectorPath path, Point origin, float scale, Color color, float mirrorAxis, bool snap)
+    {
+        if (path.ColorData is { } colorPath)
+        {
+            colorPath.Draw(this, path, origin, scale, color, mirrorAxis, snap);
+            return;
+        }
+
+        var whole = new PaintPath(path, origin, scale, mirrorAxis, snap: snap);
+        if (!path.HasLayers)
+        {
+            Fill(in whole, color);
+            return;
+        }
+
+        if (color.A <= 0 || !CanDraw(in whole) || _target.TryDrawLayers(in whole, PaintBrush.SolidFill(color)))
+            return;
+        for (int i = 0; i < path.LayerCount; i++)
+        {
+            path.GetLayer(i, out ReadOnlySpan<byte> verbs, out ReadOnlySpan<float> coordinates, out byte alpha);
+            if (!verbs.IsEmpty)
+                _target.DrawPath(whole.Part(verbs, coordinates, path.FillRule), PaintBrush.SolidFill(color, alpha / 255f));
+        }
+    }
 
     /// <summary>
     /// Fills what a builder holds with bounds that hold <paramref name="extent"/> (in the builder's coordinates) whatever
@@ -601,14 +624,23 @@ public sealed class PaintContext
     /// are patched in place (ScenePaintTarget.Patch.cs).
     /// </summary>
     public void FillPath(PathBuilder path, Point origin, float scale, Color color, Rect extent) =>
-        DrawPath(path, origin, scale, color, default, snap: false, extent);
+        Fill(new PaintPath(path, origin, scale, extent: extent), color);
 
-    private void DrawPath(PathBuilder path, Point origin, float scale, Color color, in StrokeStyle stroke, bool snap, Rect extent)
+    private static bool CanDraw(in PaintPath path) => !path.Commands.IsEmpty && path.Scale > 0 && float.IsFinite(path.Scale);
+
+    private void Fill(in PaintPath path, Color color)
     {
-        if (color.A <= 0 || path.Commands.IsEmpty || !(scale > 0) || !float.IsFinite(scale))
-            return;
+        if (color.A > 0 && CanDraw(in path))
+            _target.DrawPath(in path, PaintBrush.SolidFill(color));
+    }
 
-        _target.DrawPath(path, origin, scale, color, in stroke, snap, extent);
+    /// <summary>Strokes a path with a brush whose stroke has a width; an application that never comes here links no stroker.</summary>
+    private void Stroke(in PaintPath path, in PaintBrush brush)
+    {
+        if (brush.Kind == PaintBrushKind.Solid && brush.Color.A <= 0 || !CanDraw(in path))
+            return;
+        _target.EnsureStroker();
+        _target.DrawPath(in path, in brush);
     }
 
     /// <summary>
@@ -626,65 +658,52 @@ public sealed class PaintContext
         ArgumentNullException.ThrowIfNull(path);
         if (brush.IsStroke && !(brush.StrokeWidth > 0))
             return;
-        var stroke = brush.IsStroke ? new StrokeStyle(brush.StrokeWidth, brush.StrokeJoin, brush.StrokeCap, brush.MiterLimit, brush.Dash, brush.IsNonScaling) : default;
-        if (brush.Kind == PaintBrushKind.Solid && brush.Blur > 0)
+        var painted = new PaintPath(path, origin, scale, stroked: brush.IsStroke);
+        if (brush.Kind != PaintBrushKind.Solid)
         {
-            DrawBlurredPath(path, origin, scale, in brush, stroke);
+            if (!(brush.Opacity > 0))
+                return;
+            if (brush.IsStroke)
+                Stroke(in painted, in brush);
+            else if (CanDraw(in painted))
+                _target.DrawPath(in painted, in brush);
             return;
         }
 
-        if (brush.Kind == PaintBrushKind.Solid)
-        {
-            if (stroke.Width > 0)
-                _target.EnsureStroker();
-            DrawPath(path, origin, scale, brush.Color.WithAlpha(brush.Color.A * brush.Opacity), stroke, snap: false, default);
-            return;
-        }
-
-        if (path.Commands.IsEmpty || !(scale > 0) || !float.IsFinite(scale) || brush.Opacity <= 0)
-            return;
-
-        _target.DrawPath(path, origin, scale, in brush, in stroke);
-    }
-
-    /// <summary>
-    /// A solid brush with a blur: the path's silhouette (filled, or the stroke's) blurred by a Gaussian at the brush's colour, with
-    /// no offset, as a colour path's shadow is drawn, and nothing sharp over it.
-    /// </summary>
-    private void DrawBlurredPath(PathBuilder path, Point origin, float scale, in PaintBrush brush, in StrokeStyle stroke)
-    {
         Color color = brush.Color.WithAlpha(brush.Color.A * brush.Opacity);
-        if (color.A <= 0 || path.Commands.IsEmpty || !(scale > 0) || !float.IsFinite(scale))
-            return;
-        _target.DrawBlurredPath(path, origin, scale, color, brush.Blur, in stroke);
-    }
-
-    /// <summary>
-    /// Fills or strokes a path. With a <paramref name="mirrorAxis"/>, x is first mirrored about that vertical line
-    /// (in path units); with <paramref name="snap"/>, the origin is rounded to a whole device pixel, which keeps an
-    /// icon designed on a pixel grid sharp.
-    /// </summary>
-    internal void DrawPath(VectorPath path, Point origin, float scale, Color color, in StrokeStyle stroke, float mirrorAxis, bool snap)
-    {
-        if (stroke.Width <= 0 && path.ColorData is { } colorPath)
+        if (brush.IsStroke)
         {
-            colorPath.Draw(this, path, origin, scale, color, mirrorAxis, snap);
-            return;
+            PaintBrush stroke = PaintBrush.SolidStroke(color, brush.StrokeWidth, brush.StrokeJoin, brush.StrokeCap, brush.MiterLimit, brush.Dash, brush.IsNonScaling);
+            Stroke(in painted, brush.Blur > 0 ? stroke.Blurred(brush.Blur) : stroke);
         }
-
-        if (color.A <= 0 || path.IsEmpty || !(scale > 0) || !float.IsFinite(scale))
-            return;
-
-        _target.DrawPath(path, origin, scale, color, in stroke, mirrorAxis, snap);
+        else if (!(brush.Blur > 0))
+        {
+            Fill(in painted, color);
+        }
+        else if (color.A > 0 && CanDraw(in painted))
+        {
+            _target.DrawPath(in painted, PaintBrush.SolidFill(color).Blurred(brush.Blur));
+        }
     }
 
     /// <summary>
-    /// Paints a colour path (see <see cref="PathFill"/>): one piece per shape of <paramref name="colors"/>, with the shape's
-    /// shadow and paints, mapped from path units to the path's pixels as its triangles are, at <paramref name="alpha"/>.
+    /// Paints a colour path with the paints of its shapes, at <paramref name="alpha"/>. Only <see cref="ColorPath.Draw"/> calls
+    /// this, so that an application without colour paths does not link them.
     /// </summary>
-    internal void DrawColorPath(VectorPath path, ColorPath colors, Point origin, float scale, float alpha, float mirrorAxis, bool snap)
+    internal void DrawColorPath(in PaintPath path, ColorPath colors, float alpha)
     {
-        _target.DrawColorPath(path, colors, origin, scale, alpha, mirrorAxis, snap);
+        if (_target.TryDrawColorPath(in path, colors, alpha))
+            return;
+        for (int i = 0; i < colors.Shapes.Length; i++)
+        {
+            ColorPath.ColorShape shape = colors.Shapes[i];
+            colors.GetShape(path.Source!, i, out ReadOnlySpan<byte> verbs, out ReadOnlySpan<float> coordinates);
+            if (verbs.IsEmpty)
+                continue;
+            PaintPath part = path.Part(verbs, coordinates, shape.FillRule);
+            foreach (VectorPaint paint in shape.Paints)
+                _target.DrawPath(in part, paint.ToBrush(alpha));
+        }
     }
 
     /// <summary>
@@ -1022,7 +1041,7 @@ public sealed class PaintContext
     public bool PushClip(PathBuilder path, Point origin, float scale, bool snap)
     {
         ArgumentNullException.ThrowIfNull(path);
-        return PushClipPath(path, origin, scale, snap);
+        return PushClip(new PaintPath(path, origin, scale, snap: snap));
     }
 
     /// <summary>
@@ -1049,7 +1068,7 @@ public sealed class PaintContext
             case ShapeOutlineKind.VectorPath:
                 return outline.Path is { } path && PushClipPath(path, outline.Origin, outline.Scale, outline.MirrorAxis, snap);
             case ShapeOutlineKind.PathBuilder:
-                return builder is not null && PushClipPath(builder, outline.Origin, outline.Scale, snap);
+                return builder is not null && PushClip(new PaintPath(builder, outline.Origin, outline.Scale, snap: snap));
             default:
                 return MarkClipVanished();
         }
@@ -1057,21 +1076,20 @@ public sealed class PaintContext
 
     private bool PushClipPath(VectorPath path, Point origin, float scale, float mirrorAxis, bool snap)
     {
-        if (path.IsEmpty || !(scale > 0) || !float.IsFinite(scale))
+        // A path of several layers or colours clips to the union of those that show.
+        VectorPath? layers = path.HasLayers || path.IsColor ? path : null;
+        if (layers is not null && PaintPath.CountLayers(layers) == 0)
             return MarkClipVanished();
-
-        return _target.PushClipPath(path, origin, scale, mirrorAxis, snap);
+        return PushClip(new PaintPath(layers is null ? path : null, path.Commands, path.Coordinates, path.FillRule, origin, scale, mirrorAxis, layers, snap));
     }
 
-    private bool PushClipPath(PathBuilder path, Point origin, float scale, bool snap)
+    private bool PushClip(in PaintPath path) => CanDraw(in path) ? _target.PushClip(in path) : MarkClipVanished();
+
+    private bool MarkClipVanished()
     {
-        if (path.Commands.IsEmpty || !(scale > 0) || !float.IsFinite(scale))
-            return MarkClipVanished();
-
-        return _target.PushClipPath(path, origin, scale, snap);
+        _target.NoteClipVanished();
+        return false;
     }
-
-    private bool MarkClipVanished() => _target.MarkClipVanished();
 
     /// <summary>Ends what the last <see cref="PushClip(Rect, CornerRadii)"/> or path clip overload that returned <see langword="true"/> confined.</summary>
     public void PopClip()
@@ -1112,7 +1130,7 @@ public sealed class PaintContext
 
     /// <summary>
     /// Draws the border <see cref="FillQuad"/> draws inside a rectangle, cut into the dashes of <paramref name="style"/>: one
-    /// path that holds a contour for each dash, snapped to device pixels as the quad is.
+    /// path that holds a contour for each dash, snapped to device pixels as the quad is where the target snaps.
     /// </summary>
     internal void DrawBorder(Rect bounds, Color color, Edges widths, CornerRadii cornerRadii, BorderStyle style)
     {
@@ -1122,9 +1140,18 @@ public sealed class PaintContext
             return;
         }
 
-        if (color.A <= 0)
+        if (color.A <= 0 || _target.TryDrawBorder(bounds, color, widths, cornerRadii, style))
             return;
-        _target.DrawBorder(bounds, color, widths, cornerRadii, style);
+        PathBuilder path = (_borderPath ??= new PathBuilder()).Clear();
+        if ((_borderDasher ??= new BorderDasher()).Append(path, new Size(bounds.Width, bounds.Height), widths,
+            cornerRadii.Clamp(bounds.Width, bounds.Height), style, 1, Scale))
+        {
+            Fill(new PaintPath(path, new Point(bounds.X, bounds.Y), 1), color);
+        }
+        else
+        {
+            FillQuad(bounds, default, color, widths, cornerRadii);
+        }
     }
 
     // ---- Glyphs that each have a transform of their own: text laid along a road, a ring or a river ----

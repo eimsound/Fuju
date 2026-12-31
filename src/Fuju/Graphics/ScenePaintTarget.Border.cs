@@ -8,7 +8,7 @@ internal sealed partial class ScenePaintTarget
     private PathBuilder? _borderPath;
 
     /// <summary>One path that holds a contour for each dash, snapped to device pixels as the quad of a solid border is.</summary>
-    internal override void DrawBorder(Rect bounds, Color color, Edges widths, CornerRadii cornerRadii, BorderStyle style)
+    internal override bool TryDrawBorder(Rect bounds, Color color, Edges widths, CornerRadii cornerRadii, BorderStyle style)
     {
         BorderDasher dasher = _borderDasher ??= new BorderDasher();
         PathBuilder path = (_borderPath ??= new PathBuilder()).Clear();
@@ -19,8 +19,9 @@ internal sealed partial class ScenePaintTarget
             : new Edges(SnapWidth(widths.Left * s), SnapWidth(widths.Top * s), SnapWidth(widths.Right * s), SnapWidth(widths.Bottom * s));
         if (!dasher.Append(path, new Size(box.Width, box.Height), snapped, cornerRadii.Scale(s).Clamp(box.Width, box.Height), style, s, 1))
         {
-            Context.FillQuad(bounds, default, color, widths, cornerRadii);
-            return;
+            if (widths.Left > 0 || widths.Top > 0 || widths.Right > 0 || widths.Bottom > 0)
+                FillQuad(bounds, default, color, widths, cornerRadii);
+            return true;
         }
 
         PathTriangulator triangles = _triangulator ??= new PathTriangulator();
@@ -30,5 +31,6 @@ internal sealed partial class ScenePaintTarget
         triangles.Finish();
         if (!triangles.Points.IsEmpty)
             AddPath(triangles.Bounds, box.X, box.Y, color, triangles.Pieces, triangles.Points);
+        return true;
     }
 }
