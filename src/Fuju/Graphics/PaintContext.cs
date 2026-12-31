@@ -763,13 +763,24 @@ public sealed class PaintContext
     {
         if (!BlendModes.IsDefined(mode))
             throw new ArgumentOutOfRangeException(nameof(mode), (int)mode, "The blend mode is not defined.");
+        // Chosen here, where the mode is often a constant, so that an application that only blends links nothing for operators.
         if (mode == BlendMode.Normal)
-        {
             PushLayer(bounds, cornerRadii, opacity);
-            return;
-        }
+        else if (mode == BlendMode.PlusLighter)
+            PushOperatorLayer(bounds, cornerRadii, mode, null, opacity);
+        else
+            PushBlendLayer(bounds, cornerRadii, mode, opacity);
+    }
 
+    private void PushBlendLayer(Rect bounds, CornerRadii cornerRadii, BlendMode mode, float opacity)
+    {
         if (!_target.TryPushBlendLayer(new PaintLayer(hasBounds: true, bounds, cornerRadii, opacity, default, default, mode)))
+            PushLayer(bounds, cornerRadii, opacity);
+    }
+
+    private void PushOperatorLayer(Rect bounds, CornerRadii cornerRadii, BlendMode mode, LayerOperator? op, float opacity)
+    {
+        if (!_target.TryPushOperatorLayer(new PaintLayer(hasBounds: true, bounds, cornerRadii, opacity, default, default, mode, op)))
             PushLayer(bounds, cornerRadii, opacity);
     }
 
@@ -805,8 +816,7 @@ public sealed class PaintContext
     {
         if (!LayerOperators.IsDefined(op))
             throw new ArgumentOutOfRangeException(nameof(op), (int)op, "The layer operator is not defined.");
-        if (!_target.TryPushOperatorLayer(new PaintLayer(hasBounds: true, bounds, cornerRadii, opacity, default, default, BlendMode.Normal, op)))
-            PushLayer(bounds, cornerRadii, opacity);
+        PushOperatorLayer(bounds, cornerRadii, BlendMode.Normal, op, opacity);
     }
 
     /// <summary>Starts a layer with a single 2D effect pass confined to a rounded rectangle.</summary>

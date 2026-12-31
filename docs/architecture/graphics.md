@@ -74,7 +74,7 @@ Nodes paint in logical pixels relative to their own top-left through a `PaintCon
 | `TryDrawLayers` (a path of several layers) | the scene, as one `PathFill` | a path for each layer |
 | `TryDrawColorPath` | the scene, as one `PathFill` | a path for each paint of each shape |
 | `TryDrawRecording` | the scene, which copies what it recorded | the recording's delegate, run under the transform |
-| `TryPushBlendLayer`, `TryPushOperatorLayer` | a sink, and a scene whose renderer runs the shader, as an effect pass of `BlendModes` or `LayerOperators` (`PlusLighter` is the operator `Plus`) | a plain layer |
+| `TryPushBlendLayer`, `TryPushOperatorLayer` (which `BlendMode.PlusLighter` comes to as well) | a sink, and a scene whose renderer runs the shader, as an effect pass of `BlendModes` or `LayerOperators` | a plain layer |
 
 What a frame needs is handed to the target that paints it (`Paint`, `TryPatch`, `PaintDetached`), the context included, and no target keeps the context. `EnsureStroker` and `DrawPaintedPath` are commands of their own for the trimmer: an application that only fills paths with colours carries no `PathStroker`, gradient or image upload. A blend and an operator are two commands for the same reason: each brings its own shader, which an application that never pushes such a layer does not carry.
 

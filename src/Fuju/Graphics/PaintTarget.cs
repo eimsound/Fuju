@@ -328,14 +328,15 @@ internal abstract class PaintTarget
     internal abstract void PushLayer(in PaintLayer layer);
 
     /// <summary>
-    /// Starts a layer combined with what is behind it by its <see cref="PaintLayer.BlendMode"/>. Not taken, because the
-    /// target cannot combine it, it is a plain layer.
+    /// Starts a layer blended over what is behind it by its <see cref="PaintLayer.BlendMode"/>, any but
+    /// <see cref="BlendMode.PlusLighter"/>. Not taken, because the target cannot combine it, it is a plain layer.
     /// </summary>
     internal virtual bool TryPushBlendLayer(in PaintLayer layer) => false;
 
     /// <summary>
-    /// Starts a layer combined with what is behind it by its <see cref="PaintLayer.Operator"/>. Not taken, it is a plain
-    /// layer. It is a command of its own so that an application that uses only one of the two links only that one's shader.
+    /// Starts a layer that replaces what is behind it by the two combined: by its <see cref="PaintLayer.Operator"/>, or, as
+    /// the sum of the two, by <see cref="BlendMode.PlusLighter"/>. Not taken, it is a plain layer. It is a command of its own
+    /// so that an application that uses only one of the two links only what that one needs.
     /// </summary>
     internal virtual bool TryPushOperatorLayer(in PaintLayer layer) => false;
 
