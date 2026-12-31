@@ -268,7 +268,7 @@ public sealed partial class ProgressRingNode : Node, IAnimator
             PathOutlines.AddArcStroke(_arc, default, radius, stroke / 2, (start - MathF.Floor(start)) * 360 - 90, MathF.Min(sweep, 1) * 360);
 
             // Its mask covers the whole ring wherever the arc is: one sprite, of one size in one slot, that each frame redraws
-            // in place, so that a turning ring is a frame that writes that sprite alone (PaintContext.Patch.cs).
+            // in place, so that a turning ring is a frame that writes that sprite alone (ScenePaintTarget.Patch.cs).
             float outer = radius + stroke / 2 + 1;
             context.FillPath(_arc, centre, 1, theme.Get(_indicator ?? ProgressTokens.Foreground), new Rect(-outer, -outer, 2 * outer, 2 * outer));
         }

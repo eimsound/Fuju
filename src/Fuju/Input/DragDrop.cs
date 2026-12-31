@@ -883,14 +883,15 @@ internal static class DragImageRenderer
 
         var scene = new Scene();
         scene.Clear();
-        var context = new PaintContext(atlas, host.Images, renderer);
+        var target = new ScenePaintTarget(atlas, host.Images, renderer);
+        var context = new PaintContext(target);
         context.SetReducesTransparency(host.ReducesTransparency);
         PaintEnvironment environment = host.PaintEnvironment;
         PaintEnvironment.Saved saved = environment.Save();
         try
         {
             Inherit(node, environment, host.Theme, host.ReducesTransparency);
-            context.PaintDetached(node, scene, host.Scene, scale);
+            target.PaintDetached(node, scene, host.Scene, scale);
         }
         finally
         {

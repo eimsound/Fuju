@@ -3,50 +3,18 @@ using Fuju.Typography;
 namespace Fuju.Graphics;
 
 // Glyphs that each have a transform of their own: text laid along a road, a ring or a river.
-public sealed partial class PaintContext
+internal sealed partial class ScenePaintTarget
 {
     private Point[] _mappedGlyphPoints = [];
-    private ShapedGlyph[]? _oneGlyph;
 
     /// <summary>
-    /// Draws glyphs that each have a transform of their own, such as the letters of a street name laid along a bend:
-    /// <c>transforms[i]</c> carries glyph <c>i</c> from its own space to the painting node's.
+    /// A glyph whose transform is a uniform scale and a translation is drawn from the atlas at the scale it ends up at; any
+    /// other is filled from its outline, its cached triangles moved by the transform; one without an outline is drawn under
+    /// its own pushed transform.
     /// </summary>
-    /// <param name="glyphs">The glyphs. Only their font, glyph, and vertical offset (<see cref="ShapedGlyph.Y"/>) are used.</param>
-    /// <param name="transforms">
-    /// One transform per glyph, at least as many as <paramref name="glyphs"/>. A glyph's own space has its origin on the baseline
-    /// at the pen position and its y axis down, in the font size's logical pixels, so <c>transforms[i]</c> maps that origin to where
-    /// the glyph's pen goes, relative to the painting node. The glyph's horizontal position (<see cref="ShapedGlyph.X"/>) is
-    /// ignored, because the transform places the glyph; its vertical offset (a superscript's) is kept, applied in the glyph's own
-    /// space before the transform, so the glyph keeps standing off the baseline in the direction the transform turns it to.
-    /// A glyph whose transform is not finite is left out.
-    /// </param>
-    /// <param name="fontSize">The font size the glyphs were shaped at, in logical pixels.</param>
-    /// <param name="color">The colour.</param>
-    /// <exception cref="ArgumentException"><paramref name="transforms"/> holds fewer transforms than there are glyphs.</exception>
-    /// <remarks>
-    /// <para>
-    /// A glyph whose transform, with the one the painting node is under, is a uniform scale and a translation is drawn from the
-    /// atlas, rasterised at the scale it ends up at, as <see cref="DrawGlyphs(ReadOnlySpan{ShapedGlyph}, Point, float, Color)"/>
-    /// draws it. Any other (a turn, a skew, a mirror) is filled from its outline: the outline's triangles are made once for the
-    /// font, glyph, size and scale and kept (as for text under a turn), and each frame only their points are moved by the glyph's
-    /// transform, which keeps every triangle valid, so hundreds of turned glyphs cost no tessellation and no allocation once warm.
-    /// The triangles' size is that of the transform's scale, to a sixteenth, so a glyph enlarged by a transform stays smooth.
-    /// </para>
-    /// <para>
-    /// A glyph with no outline (a colour glyph such as an emoji, or a glyph of a text system that cannot outline) that is turned is
-    /// drawn from the atlas under the glyph's own pushed transform, one glyph at a time, which is slower and, for a mono glyph of
-    /// such a system, resamples the mask. A paint sink (<see cref="IPaintSink"/>) receives one glyph run per glyph, between
-    /// a push and a pop of that glyph's transform, so a recording shows the transforms as it shows any others.
-    /// </para>
-    /// </remarks>
-    public void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, ReadOnlySpan<AffineTransform> transforms, float fontSize, Color color)
+    internal override void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, ReadOnlySpan<AffineTransform> transforms, float fontSize, Color color)
     {
-        if (transforms.Length < glyphs.Length)
-            throw new ArgumentException("There must be a transform for every glyph.", nameof(transforms));
-        if (glyphs.IsEmpty || color.A <= 0)
-            return;
-        if (_sink is null && !SceneRendering.IsSupported)
+        if (!SceneRendering.IsSupported)
             return;
 
         float s = Scale * _k;
@@ -56,15 +24,15 @@ public sealed partial class PaintContext
             if (!float.IsFinite(t.M11 + t.M12 + t.M21 + t.M22 + t.OffsetX + t.OffsetY))
                 continue;
             ref readonly ShapedGlyph glyph = ref glyphs[i];
-            if (_sink is null && t.M12 == 0 && t.M21 == 0 && t.M11 > 0 && t.M11 == t.M22)
+            if (t.M12 == 0 && t.M21 == 0 && t.M11 > 0 && t.M11 == t.M22)
             {
                 FillScaledGlyph(in glyph, t, fontSize, s, color);
                 continue;
             }
 
-            if (_sink is null && FillMappedGlyphOutline(in glyph, t, fontSize, s, color))
+            if (FillMappedGlyphOutline(in glyph, t, fontSize, s, color))
                 continue;
-            DrawGlyphUnderOwnTransform(in glyph, t, fontSize, color);
+            Context.DrawGlyphUnderOwnTransform(in glyph, t, fontSize, color);
         }
     }
 
@@ -158,17 +126,5 @@ public sealed partial class PaintContext
             mapped[i] = new Point(mapped[i].X - minX, mapped[i].Y - minY);
         AddPath(new Rect(0, 0, MathF.Max(0, maxX - minX), MathF.Max(0, maxY - minY)), minX, minY, color, mesh.Pieces, mapped);
         return true;
-    }
-
-    /// <summary>One glyph drawn between a push and a pop of its own transform, as a colour glyph or a sink needs.</summary>
-    private void DrawGlyphUnderOwnTransform(in ShapedGlyph glyph, AffineTransform t, float fontSize, Color color)
-    {
-        _oneGlyph ??= new ShapedGlyph[1];
-        _oneGlyph[0] = new ShapedGlyph { Font = glyph.Font, Glyph = glyph.Glyph, Cluster = glyph.Cluster };
-        var own = new AffineTransform(t.M11, t.M12, t.M21, t.M22,
-            t.OffsetX + t.M21 * glyph.Y, t.OffsetY + t.M22 * glyph.Y);
-        TransformState saved = PushTransform(own);
-        DrawGlyphs(_oneGlyph, default, fontSize, color, colorGlyphs: true);
-        PopTransform(saved);
     }
 }

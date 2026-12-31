@@ -4,7 +4,7 @@ using Fuju.Typography;
 namespace Fuju.Graphics;
 
 // Text under a transform that turns, skews, mirrors or scales unevenly: filled from the glyphs' outlines.
-public sealed partial class PaintContext
+internal sealed partial class ScenePaintTarget
 {
     private GlyphMeshCache? _glyphMeshes; // Made by the first run drawn under such a transform; reused.
     private PathBuilder? _glyphShape;

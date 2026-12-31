@@ -1,40 +1,13 @@
 namespace Fuju.Graphics;
 
-public sealed partial class PaintContext
+internal sealed partial class ScenePaintTarget
 {
-    /// <summary>
-    /// Draws a recording where <paramref name="transform"/> maps it: a point <c>p</c> of the recording's coordinates is
-    /// drawn where the transform maps it from the current node's logical coordinates, as if the delegate had been run
-    /// under <see cref="PushTransform(in AffineTransform)"/>. Scene contexts copy what the recording kept instead of running
-    /// it (see <see cref="PaintRecording"/>).
-    /// </summary>
-    /// <param name="recording">The recording.</param>
-    /// <param name="transform">The map from the recording's coordinates to the current node's.</param>
-    /// <param name="opacity">From 0 to 1; below 1 the recording is drawn through a layer of that opacity.</param>
-    public void DrawRecording(PaintRecording recording, in AffineTransform transform, float opacity = 1)
+    /// <summary>Copies what the recording kept instead of running it (see <see cref="PaintRecording"/>).</summary>
+    internal override void DrawRecording(PaintRecording recording, in AffineTransform transform)
     {
-        ArgumentNullException.ThrowIfNull(recording);
-        if (!transform.IsInvertible || !(opacity > 0))
+        if (!SceneRendering.IsSupported)
             return;
-        opacity = MathF.Min(opacity, 1);
-        if (!SceneRendering.IsSupported && _sink is null)
-            return;
-        bool layer = opacity < 1;
-        if (layer)
-            PushLayer(opacity);
-        if (_sink is not null)
-        {
-            TransformState saved = PushTransform(in transform);
-            recording.Paint(this);
-            PopTransform(in saved);
-        }
-        else
-        {
-            DrawRecordedScene(recording, in transform);
-        }
-
-        if (layer)
-            PopLayer();
+        DrawRecordedScene(recording, in transform);
     }
 
     /// <summary>The largest factor over the device scale a recording is recorded at.</summary>
@@ -112,7 +85,7 @@ public sealed partial class PaintContext
         try
         {
             scene.BeginSpace(replayed: false);
-            r.Paint(this);
+            r.Paint(Context);
             if (_clipDepth != clipDepth || _layerDepth != 0)
                 throw new InvalidOperationException("A recording's paint calls must close the clips and layers they open.");
             scene.EndSpace();

@@ -18,7 +18,7 @@ internal sealed class PaintEnvironment
 
     /// <summary>
     /// A number that changes whenever anything here changes, and comes back with what <see cref="Restore"/> brings back: what
-    /// lets a paint context know what it computed from the environment still holds (PaintContext.NoteEntry).
+    /// lets a paint context know what it computed from the environment still holds (ScenePaintTarget.NoteEntry).
     /// </summary>
     public int Version { get; private set; }
 

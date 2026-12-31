@@ -256,7 +256,7 @@ public sealed class LayerEffectTests
     {
         using var software = new SoftwareRenderer();
         Assert.IsFalse(software.SupportsEffect(SampleShader));
-        var context = new PaintContext(null!, renderer: software);
+        var context = new PaintContext(new ScenePaintTarget(null!, renderer: software));
         Assert.IsFalse(context.Supports(SampleShader));
     }
 

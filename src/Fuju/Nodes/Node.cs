@@ -1033,20 +1033,19 @@ public abstract partial class Node : Observable
             return;
 
         // Entered and left by saving the state, not by translating back, which would not return to it exactly. What it
-        // leaves is what it found, to the bit, so the state's number comes back too (PaintContext.NoteEntry).
+        // leaves is what it found, to the bit, so the state's number comes back too (ScenePaintTarget.NoteEntry).
         ulong epoch = context.Epoch;
-        context.NoteEntry(this, ref _paint, _position);
-        PaintContext.TransformState outside = context.Enter(_position);
+        PaintContext.TransformState outside = context.EnterNode(this, ref _paint, _position);
         NodeExtras? extras = _extras;
         if (extras?.Style is null && (_flags & NodeFlags.Disabled) == 0)
         {
             // The common case: nothing to resolve and nothing inherited changes here.
-            if ((_flags & (NodeFlags.PaintDirty | NodeFlags.SubtreePaintDirty)) != 0 || !context.TryReplay(this, ref _paint, _position))
+            if ((_flags & (NodeFlags.PaintDirty | NodeFlags.SubtreePaintDirty)) != 0 || !context.RetainNode(this, ref _paint, _position))
             {
-                context.BeginRecord(this, ref _paint, _position, (_flags & PaintsAnew) != 0);
+                context.BeginNode(this, ref _paint, _position, (_flags & PaintsAnew) != 0);
                 _flags &= ~(NodeFlags.PaintDirty | NodeFlags.SubtreePaintDirty | NodeFlags.LaidOut | NodeFlags.SubtreeLaidOut);
                 PaintPlain(context, extras);
-                context.EndRecord(ref _paint);
+                context.EndNode(ref _paint);
             }
         }
         else
@@ -1054,8 +1053,7 @@ public abstract partial class Node : Observable
             PaintStyledTree(context, extras);
         }
 
-        context.PopTransform(outside);
-        context.RestoreEpoch(epoch);
+        context.LeaveNode(outside, epoch);
     }
 
     /// <summary>Paints the content and the children of a node without styling data, translated to the node.</summary>
@@ -1151,7 +1149,7 @@ public abstract partial class Node : Observable
                 (shownX, shownY, shownScale) = (r.Translation.X, r.Translation.Y, MathF.Max(r.ScaleX, 1e-6f));
             }
 
-            if (transforms && context.PaintsIntoSink)
+            if (transforms && context.KeepsTransformsInNodes)
             {
                 sinkTransform = true; // Pushed inside the node's own commands, once it begins (below).
             }
@@ -1176,9 +1174,9 @@ public abstract partial class Node : Observable
                 MarkDescendantsPaintDirty();
         }
 
-        if (dirty || !context.TryReplay(this, ref _paint, position))
+        if (dirty || !context.RetainNode(this, ref _paint, position))
         {
-            context.BeginRecord(this, ref _paint, position, anew);
+            context.BeginNode(this, ref _paint, position, anew);
             _flags &= ~(NodeFlags.PaintDirty | NodeFlags.SubtreePaintDirty | NodeFlags.LaidOut | NodeFlags.SubtreeLaidOut);
             PaintContext.TransformState inside = !sinkTransform ? default
                 : general ? context.PushTransform(paintedMap, shownMap)
@@ -1186,7 +1184,7 @@ public abstract partial class Node : Observable
             PaintStyled(context, extras, style);
             if (sinkTransform)
                 context.PopTransform(inside);
-            context.EndRecord(ref _paint);
+            context.EndNode(ref _paint);
         }
 
         if (transformed)

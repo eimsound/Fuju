@@ -315,7 +315,7 @@ public sealed partial class ProgressBarNode : Node, IAnimator
             float x2 = t < 0.75f ? -0.9f : -0.9f + (1.896f * Sweep.Evaluate((t - 0.75f) / 1.25f));
 
             // The bars slide in and out of the track. What is painted keeps one shape frame after frame, so that each frame
-            // writes the two bars over the last ones in place (PaintContext.Patch.cs): an invisible lane a little wider than
+            // writes the two bars over the last ones in place (ScenePaintTarget.Patch.cs): an invisible lane a little wider than
             // the track first, which bounds the whole; each bar cut to the lane, square where cut (the cut, at least the
             // corner radius beyond the clip, is never seen); a bar out of the track, an invisible lane in its place.
             var lane = new Rect(-LaneReach, y, w + 2 * LaneReach, height);

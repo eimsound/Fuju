@@ -44,7 +44,7 @@ Generated from Fuju by `tools/docs/ApiReference.cs`; do not edit. [All namespace
 | [`NativeGraphicsDevice`](#nativegraphicsdevice) | Identifies the native GPU device associated with a window's renderer. |
 | [`PaintBrush`](#paintbrush) | Describes how a `Graphics.PaintPath` is filled or stroked. |
 | [`PaintBrushKind`](#paintbrushkind) | The kind of fill or stroke paint carried by a `Graphics.PaintBrush`. |
-| [`PaintContext`](#paintcontext) | Turns a node tree into scene primitives. Nodes paint through it in logical pixels relative to their own top-left corner; it applies the accumulated translation, the logical-to-device scale and the current clip, snaps to device pixels and appends to the `Graphics.Scene` in back-to-front order. |
+| [`PaintContext`](#paintcontext) | What nodes paint through, in logical pixels relative to their own top-left corner. It checks what it is given and hands every command to what its window paints into: a `Graphics.Scene` a renderer draws, or an `Graphics.IPaintSink`. Nothing a node paints depends on which. |
 | [`PaintContext.TransformState`](#paintcontexttransformstate) | The state `PaintContext.PushTransform` replaces, which `PaintContext.PopTransform` puts back. |
 | [`PaintFrame`](#paintframe) | Metadata for one painted frame received by an `Graphics.IPaintSink`. |
 | [`PaintGlyphRun`](#paintglyphrun) | A shaped run of glyphs passed to `IPaintSink.DrawGlyphs`. |
@@ -1164,7 +1164,7 @@ The kind of fill or stroke paint carried by a `Graphics.PaintBrush`.
 
 `sealed class PaintContext`
 
-Turns a node tree into scene primitives. Nodes paint through it in logical pixels relative to their own top-left corner; it applies the accumulated translation, the logical-to-device scale and the current clip, snaps to device pixels and appends to the `Graphics.Scene` in back-to-front order.
+What nodes paint through, in logical pixels relative to their own top-left corner. It checks what it is given and hands every command to what its window paints into: a `Graphics.Scene` a renderer draws, or an `Graphics.IPaintSink`. Nothing a node paints depends on which.
 
 **Constructors**
 
@@ -1181,7 +1181,7 @@ None that is public or protected.
 
 **Methods**
 
-- `PaintContext.TransformState PushAlignedVerticalCenter(float logicalHeight, bool subpixel)`: Translates vertically so that `logicalHeight`'s logical centre aligns with the snapped vertical centre of a `PaintContext.SnapRect` of that height at the current origin, and optionally enables subpixel quad emission. Undo with `PaintContext.PopTransform`.
+- `PaintContext.TransformState PushAlignedVerticalCenter(float logicalHeight, bool subpixel)`: Translates vertically so that `logicalHeight`'s logical centre aligns with the snapped vertical centre of a rectangle of that height snapped to device pixels at the current origin, and optionally enables subpixel quad emission. Undo with `PaintContext.PopTransform`.
 - `PaintContext.TransformState PushTransform(float translateX, float translateY, float scale, float pivotX, float pivotY, bool subpixel = false)`: Applies a paint-time transform to what follows, for styling: a translation, then a uniform scale about a pivot, both in the current node's logical coordinates. Undo with `PaintContext.PopTransform`. Opacity is not part of it: it is a layer (`PaintContext.PushLayer`).
 - `PaintContext.TransformState PushTransform(float translateX, float translateY, float scale, float pivotX, float pivotY, float shownTranslateX, float shownTranslateY, float shownScale)`: Applies a transform that is painted at one value and shown at another, for a translation or scale that animates: what follows is painted (laid out, snapped, rasterised) with `translateX`, `translateY` and `scale`, as `PaintContext.PushTransform` does, and drawn by the renderer moved and scaled to the shown values. The scene records it as a transform of the next node's range, so that what that range painted replays under any shown value without being painted again. The pivot is in the current node's logical coordinates. Undo with `PaintContext.PopTransform`, after the node's range ends.
 - `PaintContext.TransformState PushTransform(in AffineTransform painted, in AffineTransform shown)`: Applies an affine transform that is painted at one value and shown at another, for a transform that animates: what follows is painted as `PaintContext.PushTransform` paints it under `painted` and drawn by the renderer through `shown`, so that what a node's range painted replays under any shown value without being painted again. Undo with `PaintContext.PopTransform`, after the node's range ends.
@@ -1210,7 +1210,7 @@ None that is public or protected.
 - `void DrawVideoTexture(VideoTexture texture, Rect bounds, CornerRadii cornerRadii = default, float opacity = 1f, ImageOrientation orientation = ImageOrientation.Normal)`: Draws the last frame written to a video texture, scaled into a rectangle, optionally rounded, translucent and turned.
 - `void DrawVideoTexture(VideoTexture texture, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, ImageOrientation orientation = ImageOrientation.Normal)`: Draws part of the last frame written to a video texture into a rectangle, tinted, optionally rounded and turned.
 - `void FillPath(PathBuilder path, Point origin, float scale, Color color)`: Fills the shape a builder holds now, as `PaintContext.FillPath` fills a path, without creating a `Fuju.VectorPath`: for a shape rebuilt every frame, such as a progress ring's arc.
-- `void FillPath(PathBuilder path, Point origin, float scale, Color color, Rect extent)`: Fills what a builder holds with bounds that hold `extent` (in the builder's coordinates) whatever the shape: a shape that changes inside it every frame (a progress ring's arc) keeps its bounds, so that its frames are patched in place (PaintContext.Patch.cs).
+- `void FillPath(PathBuilder path, Point origin, float scale, Color color, Rect extent)`: Fills what a builder holds with bounds that hold `extent` (in the builder's coordinates) whatever the shape: a shape that changes inside it every frame (a progress ring's arc) keeps its bounds, so that its frames are patched in place (ScenePaintTarget.Patch.cs).
 - `void FillPath(PathBuilder path, Point origin, float scale, Color color, bool snap)`: Fills what a builder holds, as `PaintContext.FillPath` does; with `snap`, the origin is rounded to a whole device pixel, as an icon's is, which keeps a shape designed on a pixel grid sharp.
 - `void FillPath(VectorPath path, Point origin, float scale, Color color)`: Fills a path with one colour, under the path's `VectorPath.FillRule`.
 - `void FillPath(VectorPath path, Point origin, float scale, Color color, bool snap)`: Fills a path, as `PaintContext.FillPath` does; with `snap`, the origin is rounded to a whole device pixel, as an icon's is.
@@ -1218,7 +1218,7 @@ None that is public or protected.
 - `void FillRect(Rect bounds, Color color)`: Fills a rectangle with one colour.
 - `void FillRect(Rect bounds, CornerRadii cornerRadii, in PaintBrush brush)`: Fills a rectangle with rounded corners with a brush: a colour, or a linear, radial, focal radial or sweep gradient. A stroked brush (`PaintBrush.Stroked`) strokes the rectangle's outline instead, centred on its edge: a gradient border.
 - `void FillRect(Rect bounds, in PaintBrush brush)`: Fills a rectangle with a brush: a colour, or a gradient laid over the rectangle.
-- `void FillRectKeepingPlace(Rect bounds, Color color)`: Fills a rectangle with one colour, emitting it even fully transparent: for something that shows and hides from frame to frame (a caret), whose paint then keeps its shape and is patched in place (PaintContext.Patch.cs).
+- `void FillRectKeepingPlace(Rect bounds, Color color)`: Fills a rectangle with one colour, emitting it even fully transparent: for something that shows and hides from frame to frame (a caret), whose paint then keeps its shape and is patched in place (ScenePaintTarget.Patch.cs).
 - `void PopClip()`: Ends what the last `PaintContext.PushClip` or path clip overload that returned `true` confined.
 - `void PopLayer()`: Ends the innermost open layer, started by `PaintContext.PushLayer` or `PaintContext.PushLayer`, and composites it.
 - `void PopSubpixel(bool previous)`: Restores the subpixel emission flag returned by `PaintContext.PushSubpixel`.

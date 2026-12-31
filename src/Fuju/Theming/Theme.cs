@@ -45,7 +45,7 @@ public sealed class Theme
     private Theme? _blendTo;
     private float _blendT;
 
-    /// <summary>A number of its own, for what compares themes by identity cheaply (PaintContext.NoteEntry).</summary>
+    /// <summary>A number of its own, for what compares themes by identity cheaply (ScenePaintTarget.NoteEntry).</summary>
     internal readonly int Id = Interlocked.Increment(ref s_ids);
 
     private Theme(ThemeVariant variant, AccentPalette palette, HighContrastColors highContrast, ThemeOverrides? overrides)

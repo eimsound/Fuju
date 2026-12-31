@@ -71,7 +71,7 @@ public sealed partial class TextNode
                 break;
             ParagraphLayout paragraph = layout.Paragraph(p);
             int paragraphStart = layout.ParagraphStart(p);
-            ReadOnlySpan<char> paragraphText = context.PaintsIntoSink ? layout.Source.ParagraphText(p) : default; // Only a sink reads it.
+            ReadOnlySpan<char> paragraphText = context.ReadsText ? layout.Source.ParagraphText(p) : default; // Only a target that draws text reads it.
             ReadOnlySpan<LayoutLine> lines = paragraph.Lines;
             for (int l = 0; l < lines.Length; l++)
             {

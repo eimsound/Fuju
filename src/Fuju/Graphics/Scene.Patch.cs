@@ -2,7 +2,7 @@ using System.Runtime.CompilerServices;
 
 namespace Fuju.Graphics;
 
-/// <summary>Writing a node's range again in a finished scene, in place, for a patched frame (see PaintContext.Patch.cs).</summary>
+/// <summary>Writing a node's range again in a finished scene, in place, for a patched frame (see ScenePaintTarget.Patch.cs).</summary>
 /// <remarks>
 /// A range painted again can replace its old self without anything else in the scene being built again when it has the
 /// old one's shape: the same operations; primitives of the same kinds, dropped by their clip or not alike, at the same draw

@@ -2,10 +2,10 @@ using Fuju.Graphics;
 
 namespace Fuju;
 
-// Finding what a patched frame paints again (see PaintContext.Patch.cs).
+// Finding what a patched frame paints again (see ScenePaintTarget.Patch.cs).
 public abstract partial class Node
 {
-    /// <summary>The node's paint record, for a paint context that puts it back after a patch it gave up.</summary>
+    /// <summary>The node's paint record, for a paint target that puts it back after a patch it gave up.</summary>
     internal ref PaintRecord PaintRecordRef => ref _paint;
 
     /// <summary>The theme the node inherited when it was last entered (beside <see cref="PaintRecord.Entry"/>).</summary>
@@ -22,20 +22,20 @@ public abstract partial class Node
     /// <summary>
     /// Follows the paint marks down from this node, which its parent's range (version <paramref name="parentVersion"/>,
     /// starting at operation <paramref name="parentStart"/> of the last scene) holds: the topmost marked nodes become the
-    /// context's candidates, the nodes above them are passed through. False if the frame cannot be patched.
+    /// target's candidates, the nodes above them are passed through. False if the frame cannot be patched.
     /// </summary>
-    /// <param name="context">The paint context collecting.</param>
+    /// <param name="context">The paint target collecting.</param>
     /// <param name="parentVersion">The version of the parent's range (for a root, of the last frame).</param>
     /// <param name="parentStart">Where the parent's range starts in the last scene.</param>
     /// <param name="changed">The last frame in which the entry of any ancestor changed.</param>
-    internal bool CollectPatch(PaintContext context, ulong parentVersion, int parentStart, uint changed)
+    internal bool CollectPatch(ScenePaintTarget context, ulong parentVersion, int parentStart, uint changed)
     {
         if ((_flags & (NodeFlags.PaintDirty | NodeFlags.SubtreePaintDirty)) == 0)
             return true;
         ref PaintRecord record = ref _paint;
 
         // Painted detached (for a drag image) since its parent last painted it: its record is no longer from this window's scene.
-        if (record.Version >= PaintContext.DetachedVersions)
+        if (record.Version >= ScenePaintTarget.DetachedVersions)
             return context.RefusePatch("painted detached since");
 
         // Not painted by the parent's last paint (a child it skips, or one never painted): its next paint, which a full frame

@@ -2,7 +2,7 @@ using System.Runtime.CompilerServices;
 
 namespace Fuju.Graphics;
 
-/// <summary>What a patched frame changed (see PaintContext.Patch.cs): rectangles of the surface, and the sprites it wrote.</summary>
+/// <summary>What a patched frame changed (see ScenePaintTarget.Patch.cs): rectangles of the surface, and the sprites it wrote.</summary>
 internal sealed class PatchDamage
 {
     private Rect[] _rects = new Rect[16];

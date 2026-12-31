@@ -2,7 +2,7 @@ using Fuju.Typography;
 
 namespace Fuju.Graphics;
 
-public sealed partial class PaintContext
+internal sealed partial class ScenePaintTarget
 {
     private readonly List<Node> _missingGlyphs = [];
     private int _missingGlyphCount;
@@ -44,7 +44,7 @@ public sealed partial class PaintContext
     /// <param name="opacity">The opacity of a text effect, from 0 to 1; 1 for text drawn as it is.</param>
     private void DrawColorGlyph(in ShapedGlyph glyph, float x, float baseline, float fontSize, float scale, Color color, float opacity)
     {
-        if (!SceneRendering.IsSupported || _sink is not null)
+        if (!SceneRendering.IsSupported)
             return;
         bool paintScaled = _k != 1;
         float rasterScale = ColorGlyphAtlas.RasterScale(scale, paintScaled);

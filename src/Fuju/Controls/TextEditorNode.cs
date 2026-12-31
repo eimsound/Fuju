@@ -1770,7 +1770,7 @@ public sealed partial class TextEditorNode : Node, ITextInputTarget, IPointerTra
             Color color = _owner.CaretColorIn(environment.Theme, text);
 
             // Hidden, it is drawn fully transparent rather than not at all: a blink then changes one colour, which a frame
-            // writes over the last one in place (PaintContext.Patch.cs) instead of building the scene again.
+            // writes over the last one in place (ScenePaintTarget.Patch.cs) instead of building the scene again.
             context.FillRectKeepingPlace(new Rect(0, 0, Size.Width, Size.Height), _owner.CaretVisible ? color : color.WithAlpha(0));
         }
     }

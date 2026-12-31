@@ -35,7 +35,7 @@ namespace Fuju;
 //   the range are intersected again and primitives are dropped (and kept for later frames) again;
 // - a clip pushed inside its range would, where the node is now and under the clip around it, leave nothing
 //   visible: painting skips such a subtree (PushClip), so the node paints instead of replaying, and its
-//   children replay or skip on their own (PaintContext.ClipsVanish, scanned only for ranges that push clips);
+//   children replay or skip on their own (ScenePaintTarget.ClipsVanish, scanned only for ranges that push clips);
 // - it moved or the clip around it changed, and a node's range inside it would now be left out because nothing of it
 //   can be seen (see below): the node paints, and its children replay, skip or paint on their own;
 // - it was unmounted since it last painted: its record numbers paintings of the window it left, which another window's

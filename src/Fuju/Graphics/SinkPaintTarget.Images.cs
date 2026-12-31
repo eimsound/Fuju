@@ -15,9 +15,9 @@ namespace Fuju.Graphics;
 // held. The numbers start far above
 // any a scene window reaches and below those of a detached painting, so a node that moves to a scene window never
 // matches there what was written here.
-public sealed partial class PaintContext
+internal sealed partial class SinkPaintTarget
 {
-    /// <summary>The first painting number of a context that paints into a sink, above any a scene window's context reaches.</summary>
+    /// <summary>The first painting number of a target that paints into a sink, above any a scene window's target reaches.</summary>
     internal const ulong SinkVersions = 1UL << 61;
 
     private Node? _sinkNode; // The innermost node being painted into the sink.
@@ -68,7 +68,7 @@ public sealed partial class PaintContext
                 continue; // Unmounted.
             SinkImages images = node.SinkImages!;
             if (!ReferenceEquals(images.ListedIn, this))
-                continue; // Listed by another window's context since.
+                continue; // Listed by another window's target since.
             if (images.Count == 0)
             {
                 images.ListedIn = null;
@@ -133,7 +133,7 @@ public sealed partial class PaintContext
     /// through every node around it, from the last frame. While a frame is painted, or after one that threw, the answer is
     /// yes.
     /// </summary>
-    internal bool SinkShows(Bitmap bitmap)
+    internal override bool Shows(Bitmap bitmap)
     {
         if (!_sinkFrameEnded || _sinkLooseImages)
             return true;
@@ -167,7 +167,7 @@ public sealed partial class PaintContext
     /// A node unmounted from the window dropped the bitmaps it drew: it leaves the list now, so that a window that paints
     /// no frame for a while does not keep it; the list closes the gap at the end of the next frame.
     /// </summary>
-    internal void OnSinkImagesReleased(Node node)
+    internal override void OnImagesReleased(Node node)
     {
         SinkImages images = node.SinkImages!;
         if (!ReferenceEquals(images.ListedIn, this))
@@ -190,7 +190,7 @@ public sealed partial class PaintContext
     }
 
     /// <summary>The window closed: no node is listed here any longer, and none keeps the bitmaps it drew.</summary>
-    internal void ForgetSinkImages()
+    internal override void ForgetImages()
     {
         for (int i = 0; i < _imageNodeCount; i++)
         {
@@ -208,8 +208,8 @@ public sealed partial class PaintContext
 }
 
 /// <summary>
-/// The bitmaps a node drew the last time it was painted into a sink, and the context that lists it among the nodes that
-/// drew one (see <see cref="PaintContext.SinkShows"/>).
+/// The bitmaps a node drew the last time it was painted into a sink, and the target that lists it among the nodes that
+/// drew one (see <see cref="SinkPaintTarget.Shows"/>).
 /// </summary>
 internal sealed class SinkImages
 {
@@ -218,10 +218,10 @@ internal sealed class SinkImages
     /// <summary>How many bitmaps the node drew.</summary>
     public int Count { get; private set; }
 
-    /// <summary>The context that lists the node, if any.</summary>
-    public PaintContext? ListedIn;
+    /// <summary>The target that lists the node, if any.</summary>
+    public SinkPaintTarget? ListedIn;
 
-    /// <summary>Where that context lists the node.</summary>
+    /// <summary>Where that target lists the node.</summary>
     public int ListIndex;
 
     /// <summary>Whether the node drew <paramref name="bitmap"/>.</summary>

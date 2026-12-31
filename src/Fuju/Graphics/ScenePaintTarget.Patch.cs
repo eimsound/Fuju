@@ -30,7 +30,7 @@ namespace Fuju.Graphics;
 // entry changed after it was taken (an ancestor that moved or was clipped differently since replays its range there, with the
 // node inside it, but the node was not entered again). An ancestor that painted again entered its children again, so their
 // entries are its.
-public sealed partial class PaintContext
+internal sealed partial class ScenePaintTarget
 {
     /// <summary>A candidate's share of the scene's operations above which a full frame is painted instead (one in this many).</summary>
     private const int PatchShare = 3;
@@ -74,23 +74,12 @@ public sealed partial class PaintContext
     // whenever any of it changes and given back by Node.PaintTree, which leaves the state exactly as it found it: siblings
     // entered one after another see the same number. With the environment's version, it says when the fingerprint of all
     // but a node's position, computed for the first of them, holds for the next (NoteEntry).
-    private ulong _epoch;
     private ulong _epochs;
     private ulong _keyEpoch = ulong.MaxValue;
     private int _keyEnvironment;
     private ulong _contextKey;
 
-    /// <summary>The number of the state nodes are entered with now; see <see cref="RestoreEpoch"/>.</summary>
-    internal ulong Epoch => _epoch;
-
-    /// <summary>Gives back the number of a state that <see cref="Node.PaintTree"/> has just restored exactly.</summary>
-    internal void RestoreEpoch(ulong epoch)
-    {
-        if (SceneRendering.IsSupported && _sink is null)
-            _epoch = epoch;
-    }
-
-    private void StateChanged() => _epoch = ++_epochs;
+    private void StateChanged() => Epoch = ++_epochs;
 
     private Candidate[] _candidates = new Candidate[8];
     private int _candidateCount;
@@ -104,41 +93,6 @@ public sealed partial class PaintContext
     private int _undoCount;
     private bool _patching;
 
-    /// <summary>
-    /// What nodes inherit while they paint (the window's <see cref="PaintEnvironment"/>), which entries note and a patch puts
-    /// back; none for a context that paints on its own (a drag image), which then notes no entries.
-    /// </summary>
-    internal PaintEnvironment? Environment { get; set; }
-
-    /// <summary>
-    /// The theme in effect at the node being painted: the window's theme with every <c>.Theme(...)</c> above the node
-    /// applied. A context that paints on its own (a drag image) has the application's light theme.
-    /// </summary>
-    public Theming.Theme Theme => Environment?.Theme ?? Theming.AppTheme.Light;
-
-    /// <summary>
-    /// The colour text and icons take at the node being painted when they set none: the foreground a node above set, else
-    /// <see cref="Theming.ThemeColors.Foreground"/>.
-    /// </summary>
-    public Color Foreground => Environment is { HasForeground: true } environment ? environment.Foreground : Theme.Get(Theming.ThemeColors.Foreground);
-
-    /// <summary>Whether the node being painted is disabled, itself or through an ancestor.</summary>
-    public bool IsDisabled => Environment is { DisabledDepth: > 0 };
-
-    /// <summary>
-    /// Whether translucent surfaces in the window being painted fall back to solid fills: follows
-    /// <see cref="Theming.AppTheme.ReducesTransparency"/> and the system's setting.
-    /// </summary>
-    public bool ReducesTransparency => Environment?.ReducesTransparency ?? _reducesTransparency;
-
-    internal void SetReducesTransparency(bool value) => _reducesTransparency = value;
-
-    /// <summary>The number of nodes the last patched frame painted again in place.</summary>
-    internal int PatchedNodes { get; private set; }
-
-    /// <summary>Why the last frame that could have been patched was not, for tests and diagnostics; null if it was.</summary>
-    internal string? PatchRefusal { get; private set; }
-
     /// <summary>Gives up a patch, saying why; false, for the caller to return.</summary>
     internal bool RefusePatch(string reason)
     {
@@ -148,19 +102,19 @@ public sealed partial class PaintContext
 
     /// <summary>
     /// Notes what a node is entered with, before its position is applied: what a patched frame paints it again from. Called by
-    /// <see cref="Node.PaintTree"/> before anything else touches the record.
+    /// <see cref="EnterNode"/> before anything else touches the record.
     /// </summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-    internal void NoteEntry(Node node, ref PaintRecord record, Point position)
+    private void NoteEntry(Node node, ref PaintRecord record, Point position)
     {
-        if (!SceneRendering.IsSupported || _sink is not null)
+        if (!SceneRendering.IsSupported)
             return;
 
         // Most nodes are entered as they were the time before, one after another under one parent: the fingerprint of all
         // but the position, computed for the first, holds, and theirs, beside what replaying reads, says nothing changed.
         // Only the frame is written.
         PaintEnvironment? environment = Environment;
-        if (environment is not null && !_patching && _epoch == _keyEpoch && environment.Version == _keyEnvironment &&
+        if (environment is not null && !_patching && Epoch == _keyEpoch && environment.Version == _keyEnvironment &&
             record.EntryFrame != 0 && record.EntryKey == unchecked(_contextKey + (PaintEntry.Pair(position.X, position.Y) * PaintEntry.PositionFactor)))
         {
             record.EntryFrame = _stamp;
@@ -183,10 +137,10 @@ public sealed partial class PaintContext
             _undo[_undoCount++] = new UndoEntry { Node = node, Record = record, Theme = node.EntryTheme, Flags = node.PaintFlags };
         }
 
-        if (_epoch != _keyEpoch || environment.Version != _keyEnvironment)
+        if (Epoch != _keyEpoch || environment.Version != _keyEnvironment)
         {
             _contextKey = CurrentEntry(environment).ContextKey(environment.Theme.Id);
-            _keyEpoch = _epoch;
+            _keyEpoch = Epoch;
             _keyEnvironment = environment.Version;
         }
 
@@ -263,13 +217,13 @@ public sealed partial class PaintContext
     /// </summary>
     /// <param name="root">The window's root.</param>
     /// <param name="layers">The window's overlays, if any.</param>
-    /// <param name="scene">The last scene this context painted, finished.</param>
+    /// <param name="scene">The last scene this target painted, finished.</param>
     /// <param name="scratch">A scene to paint the candidates into.</param>
     /// <param name="scale">The scale, which must be the last frame's.</param>
     /// <param name="damage">Where the rectangles that changed go.</param>
     internal bool TryPatch(Node root, WindowLayers? layers, Scene scene, Scene scratch, float scale, PatchDamage damage)
     {
-        if (!SceneRendering.IsSupported || _sink is not null)
+        if (!SceneRendering.IsSupported)
             return false;
         if (Environment is null || !ReferenceEquals(scene, _lastScene) || scale != _lastScale || Surface != _lastSurface ||
             Environment.ReducesTransparency != _lastReducesTransparency || _lastFrameVersion == 0)
@@ -408,7 +362,7 @@ public sealed partial class PaintContext
             candidate.From = from;
             candidate.EntryClip = _clip.Index;
             candidate.Undo = _undoCount;
-            node.PaintTree(this);
+            node.PaintTree(Context);
             candidate.Count = scratch.OpCount - from;
             candidate.Deferred = false;
             if (_undoCount <= candidate.Undo || !ReferenceEquals(_undo[candidate.Undo].Node, node))

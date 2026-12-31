@@ -215,7 +215,7 @@ public sealed partial class TextLayout
         if (end <= start)
             return;
         Span<float> extents = stackalloc float[32];
-        LineWalk walk = new(this, origin, originY, first, last, context.PaintsIntoSink);
+        LineWalk walk = new(this, origin, originY, first, last, context.ReadsText);
         while (walk.Next())
         {
             if (!clauses.IsEmpty)
@@ -241,7 +241,7 @@ public sealed partial class TextLayout
         if (end <= start)
             return;
         Span<float> extents = stackalloc float[32];
-        LineWalk walk = new(this, origin, originY, first, last, context.PaintsIntoSink);
+        LineWalk walk = new(this, origin, originY, first, last, context.ReadsText);
         while (walk.Next())
         {
             int s = start - walk.ParagraphStart;
@@ -266,7 +266,7 @@ public sealed partial class TextLayout
         if (end <= start)
             return;
         Span<float> extents = stackalloc float[32];
-        LineWalk walk = new(this, origin, originY, first, last, context.PaintsIntoSink);
+        LineWalk walk = new(this, origin, originY, first, last, context.ReadsText);
         while (walk.Next())
         {
             int s = start - walk.ParagraphStart;
@@ -291,7 +291,7 @@ public sealed partial class TextLayout
     /// <summary>The glyphs of a range in a colour over paragraphs <paramref name="first"/> to <paramref name="last"/> (exclusive).</summary>
     internal void PaintText(PaintContext context, Point origin, Color color, int start, int end, int first, int last, double originY)
     {
-        LineWalk walk = new(this, origin, originY, first, last, context.PaintsIntoSink);
+        LineWalk walk = new(this, origin, originY, first, last, context.ReadsText);
         while (walk.Next())
         {
             int s = start - walk.ParagraphStart;
