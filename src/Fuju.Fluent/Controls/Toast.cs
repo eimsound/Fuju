@@ -25,7 +25,7 @@ public enum ToastPosition : byte
     TopStart,
 
     /// <summary>The middle of the top edge.</summary>
-    Top,
+    Top, // The last one: ToastStack sizes by it.
 }
 
 /// <summary>A toast that was shown, to dismiss or change it; returned by <see cref="Toast.Show(ContentSlot, InfoBarSeverity, int, bool, ContentSlot?, ContentSlot?)"/>.</summary>
@@ -105,7 +105,7 @@ public static class Toast
 
     private static int s_limit = MaxShown;
 
-    /// <summary>Where toasts are shown, in every window; <see cref="ToastPosition.BottomEnd"/> by default.</summary>
+    /// <summary>Where toasts that say no place of their own are shown, in every window; <see cref="ToastPosition.BottomEnd"/> by default.</summary>
     public static ToastPosition Position { get; set; }
 
     /// <summary>How many toasts a window shows at once; <see cref="MaxShown"/> by default.</summary>
@@ -134,7 +134,11 @@ public static class Toast
     /// </param>
     /// <exception cref="InvalidOperationException">No window's code is running.</exception>
     public static ToastHandle Show(ContentSlot message, InfoBarSeverity severity = InfoBarSeverity.Informational, int durationMilliseconds = DefaultDurationMilliseconds,
-        bool closable = false, ContentSlot? body = null, ContentSlot? footer = null)
+        bool closable = false, ContentSlot? body = null, ContentSlot? footer = null) =>
+        ShowHere(message, null, severity, durationMilliseconds, closable, body, footer);
+
+    private static ToastHandle ShowHere(ContentSlot message, ToastPosition? position, InfoBarSeverity severity, int durationMilliseconds, bool closable,
+        ContentSlot? body, ContentSlot? footer)
     {
         if (WindowHost.Current is not { } host)
         {
@@ -143,20 +147,43 @@ public static class Toast
             throw new InvalidOperationException("A toast is shown from code that runs in a window, such as a click handler; use Show(node, ...) elsewhere.");
         }
 
-        return Show(host, host.FocusedNode ?? host.LastFocused, message, severity, durationMilliseconds, closable, body, footer);
+        return Show(host, host.FocusedNode ?? host.LastFocused, message, position, severity, durationMilliseconds, closable, body, footer);
     }
+
+    /// <summary>Shows a toast in the window whose code is running, at a place of its own instead of <see cref="Position"/>.</summary>
+    /// <returns>The toast, to dismiss or change it.</returns>
+    /// <param name="message">The message.</param>
+    /// <param name="position">Where it is shown. The toasts of each place stack there; <see cref="Limit"/> counts all of them.</param>
+    /// <param name="severity">Its severity.</param>
+    /// <param name="durationMilliseconds">How long it stays once shown.</param>
+    /// <param name="closable">Whether it has a close button.</param>
+    /// <param name="body">More text or content below the message, if any.</param>
+    /// <param name="footer">Actions below the body, if any.</param>
+    /// <exception cref="InvalidOperationException">No window's code is running.</exception>
+    /// <example><c>Toast.Show("Copied", ToastPosition.Top)</c></example>
+    public static ToastHandle Show(ContentSlot message, ToastPosition position, InfoBarSeverity severity = InfoBarSeverity.Informational,
+        int durationMilliseconds = DefaultDurationMilliseconds, bool closable = false, ContentSlot? body = null, ContentSlot? footer = null) =>
+        ShowHere(message, position, severity, durationMilliseconds, closable, body, footer);
 
     /// <summary>Shows a toast in the window a node is in.</summary>
     /// <returns>The toast, to dismiss or change it.</returns>
     public static ToastHandle Show(Node node, ContentSlot message, InfoBarSeverity severity = InfoBarSeverity.Informational, int durationMilliseconds = DefaultDurationMilliseconds,
-        bool closable = false, ContentSlot? body = null, ContentSlot? footer = null)
+        bool closable = false, ContentSlot? body = null, ContentSlot? footer = null) =>
+        Show(HostOf(node), node, message, null, severity, durationMilliseconds, closable, body, footer);
+
+    /// <summary>Shows a toast in the window a node is in, at a place of its own instead of <see cref="Position"/>.</summary>
+    /// <returns>The toast, to dismiss or change it.</returns>
+    public static ToastHandle Show(Node node, ContentSlot message, ToastPosition position, InfoBarSeverity severity = InfoBarSeverity.Informational,
+        int durationMilliseconds = DefaultDurationMilliseconds, bool closable = false, ContentSlot? body = null, ContentSlot? footer = null) =>
+        Show(HostOf(node), node, message, position, severity, durationMilliseconds, closable, body, footer);
+
+    private static WindowHost HostOf(Node node)
     {
         ArgumentNullException.ThrowIfNull(node);
-        WindowHost host = node.WindowHost ?? throw new InvalidOperationException("The node is in no window.");
-        return Show(host, node, message, severity, durationMilliseconds, closable, body, footer);
+        return node.WindowHost ?? throw new InvalidOperationException("The node is in no window.");
     }
 
-    private static ToastHandle Show(WindowHost host, Node? opener, ContentSlot message, InfoBarSeverity severity, int durationMilliseconds, bool closable,
+    private static ToastHandle Show(WindowHost host, Node? opener, ContentSlot message, ToastPosition? position, InfoBarSeverity severity, int durationMilliseconds, bool closable,
         ContentSlot? body, ContentSlot? footer)
     {
         ArgumentNullException.ThrowIfNull(message);
@@ -164,7 +191,7 @@ public static class Toast
         host = host.TopLevel;
         ToastStack stack = ToastStack.GetOrCreate(host);
         ToastStack.Item item = stack.Enqueue(
-            new ToastStack.Item(stack, message, severity, durationMilliseconds * TimeSpan.TicksPerMillisecond, closable) { Body = body, Footer = footer }, opener);
+            new ToastStack.Item(stack, message, severity, durationMilliseconds * TimeSpan.TicksPerMillisecond, closable) { Body = body, Footer = footer, Position = position }, opener);
         return new ToastHandle(item, severity);
     }
 }
@@ -704,15 +731,16 @@ internal sealed partial class ToastStack : Layout, IAnimator
     {
         Size area = constraints.Constrain(new Size(constraints.MaxWidth, constraints.MaxHeight));
         float width = Math.Min(Width, Math.Max(0, area.Width - (2 * HorizontalOffset)));
-        ToastPosition position = Toast.Position;
-        bool top = position is ToastPosition.Top or ToastPosition.TopStart or ToastPosition.TopEnd;
-        float y = top ? VerticalOffset : area.Height - VerticalOffset;
+        Span<float> taken = stackalloc float[(int)ToastPosition.Top + 1]; // From the edge inwards, at each place.
         for (int i = children.Count - 1; i >= 0; i--)
         {
             // The newest is last and nearest the window's edge. A toast entering or leaving takes only part of its height and
             // of the gap above it (Collapse animates the size and the whitespace together); it is transparent meanwhile.
             LayoutChild child = children[i];
             float extent = i < _shown.Count ? _shown[i].Extent : 1;
+            ToastPosition position = (i < _shown.Count ? _shown[i].Position : null) ?? Toast.Position;
+            bool top = position is ToastPosition.Top or ToastPosition.TopStart or ToastPosition.TopEnd;
+            ref float used = ref taken[(int)position];
             Size s = child.Measure(new Constraints(width, width, 0, float.PositiveInfinity));
             float x = position switch // Start and end; the container mirrors them.
             {
@@ -720,8 +748,8 @@ internal sealed partial class ToastStack : Layout, IAnimator
                 ToastPosition.Top or ToastPosition.Bottom => (area.Width - s.Width) / 2,
                 _ => area.Width - HorizontalOffset - s.Width,
             };
-            child.Place(x, top ? y : y - s.Height);
-            y += (top ? 1 : -1) * (s.Height + Gap) * extent;
+            child.Place(x, top ? VerticalOffset + used : area.Height - VerticalOffset - used - s.Height);
+            used += (s.Height + Gap) * extent;
         }
 
         return area;
@@ -769,6 +797,9 @@ internal sealed partial class ToastStack : Layout, IAnimator
         public ContentSlot? Body { get; init; }
 
         public ContentSlot? Footer { get; init; }
+
+        /// <summary>Its own place; the application's (<see cref="Toast.Position"/>) without one.</summary>
+        public ToastPosition? Position { get; init; }
 
         public InfoBarSeverity Severity { get; private set; } = severity;
 

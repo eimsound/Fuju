@@ -618,7 +618,8 @@ toast.Dismiss();
 ```
 <!-- endsnippet -->
 
-`Toast.Position` (a corner or the middle of the top or bottom edge) and `Toast.Limit` apply to every window. A toast
+`Toast.Position` (a corner or the middle of the top or bottom edge) and `Toast.Limit` apply to every window. One toast
+goes elsewhere with `Toast.Show("Copied", ToastPosition.Top)`; the toasts of each place stack there. A toast
 reads in the language and direction of the node or handler it was shown from.
 
 The message, the `body` under it and the `footer` of actions are each

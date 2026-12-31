@@ -136,6 +136,24 @@ public sealed class InfoBarTests
     }
 
     [TestMethod]
+    public void AToastWithAPlaceOfItsOwnStacksThereApartFromTheOthers()
+    {
+        using var ui = Harness.Open(() => Column(Button("Go", () =>
+        {
+            Toast.Show("Saved");
+            Toast.Show("Copied", ToastPosition.TopStart);
+            Toast.Show("Pasted", ToastPosition.TopStart, InfoBarSeverity.Success);
+        })), 600, 400);
+        ui.Window.Click(ui.All<StackLayout>()[0]);
+        ui.Window.Wait(TimeSpan.FromMilliseconds(700));
+        var stack = ToastStack.Find(ui.Host)!;
+        Node saved = stack.Children[0], copied = stack.Children[1], pasted = stack.Children[2];
+        Assert.AreEqual(400 - 16, saved.Bounds.Bottom, 0.01f, "at the application's place, by the edge");
+        Assert.AreEqual(new Point(20, 16), pasted.Position, "the newest by its edge");
+        Assert.AreEqual(new Point(20, pasted.Bounds.Bottom + 16), copied.Position);
+    }
+
+    [TestMethod]
     public void TheBarsTextsAndSeverityFollowStateWhileShownAndWhenShownAgain()
     {
         var error = new Signal<string>("Disk full");

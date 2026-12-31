@@ -1,5 +1,6 @@
 using Fuju.Controls;
 using Fuju.Accessibility;
+using Fuju.Input;
 using Fuju.Platform;
 using Fuju.Styling;
 using Fuju.Theming;
@@ -191,12 +192,15 @@ public static partial class FluentUI
     /// <param name="appearance">The visual appearance of the tag.</param>
     /// <remarks>
     /// Accessibility: the label text is exposed as a label; when <paramref name="onDismiss"/> is given, the dismiss
-    /// button is focusable and exposed as a button named <see cref="ControlStrings.Close"/>.
+    /// button is focusable and exposed as a button named <see cref="ControlStrings.Close"/>; <c>Delete</c> and
+    /// <c>Backspace</c> on it dismiss the tag too.
     /// </remarks>
     public static RowLayout Tag(ContentSlot label, IconSlot? icon = null, Action? onDismiss = null, TagAppearance appearance = TagAppearance.Filled)
     {
         ArgumentNullException.ThrowIfNull(label);
-        return DismissibleTag(TagRow(icon, label), onDismiss, appearance);
+        RowLayout tag = AddDismiss(TagRow(icon, label), onDismiss, appearance, null);
+        tag.Style(TagStyles.For(appearance));
+        return tag;
     }
 
     private static RowLayout TagRow(IconSlot? icon, ContentSlot label)
@@ -215,7 +219,7 @@ public static partial class FluentUI
         return row;
     }
 
-    private static RowLayout DismissibleTag(RowLayout row, Action? onDismiss, TagAppearance appearance)
+    private static RowLayout AddDismiss(RowLayout row, Action? onDismiss, TagAppearance appearance, Func<bool>? isChecked)
     {
         if (onDismiss is not null)
         {
@@ -223,14 +227,22 @@ public static partial class FluentUI
                 .AlignItems(Align.Center)
                 .Width(TagStyles.DismissButtonSize)
                 .Height(TagStyles.DismissButtonSize)
-                .Style(appearance == TagAppearance.Brand ? TagStyles.BrandDismissButton : TagStyles.DismissButton)
+                .Style(() => isChecked?.Invoke() ?? appearance == TagAppearance.Brand ? TagStyles.BrandDismissButton : TagStyles.DismissButton)
                 .Clickable(onDismiss)
                 .Semantics(static s => s.Name(ControlStrings.Current.Close));
             dismiss.ContentPadding = default;
             row.Add(dismiss.AlignSelf(Align.Center)); // A button centred in the tag.
+            // Source: Fluent UI's useTag and useInteractionTagSecondary (react-tags): Delete and Backspace dismiss a focused tag.
+            row.OnControlKeyDown(e =>
+            {
+                if (e.Handled || e.Key.Named is not (NamedKey.Delete or NamedKey.Backspace) || e.Modifiers != KeyModifiers.None)
+                    return;
+                e.Handled = true;
+                if (!e.IsRepeat)
+                    onDismiss();
+            });
         }
 
-        row.Style(TagStyles.For(appearance));
         return row;
     }
 
@@ -250,6 +262,23 @@ public static partial class FluentUI
     {
         ArgumentNullException.ThrowIfNull(label);
         return Toggleable(TagRow(icon, label), isChecked, setChecked, appearance);
+    }
+
+    /// <summary>A <see cref="ToggleTag(ContentSlot, Func{bool}, Action{bool}, IconSlot, TagAppearance)"/> with a dismiss button at its end.</summary>
+    /// <param name="label">What the tag shows: text, or any content with <c>Slot</c>, whose text is 12 px too.</param>
+    /// <param name="isChecked">Reads the checked state; tracked.</param>
+    /// <param name="setChecked">Writes the new checked state when the user toggles the tag.</param>
+    /// <param name="onDismiss">Called when the dismiss button is clicked, or <c>Delete</c> or <c>Backspace</c> is pressed in the tag; it does not toggle the tag.</param>
+    /// <param name="icon">An optional leading icon, 12 x 12 logical pixels: a path, an image, or any content with <c>Slot</c>.</param>
+    /// <param name="appearance">The unchecked visual appearance of the tag.</param>
+    /// <remarks>Accessibility: as without one, and the dismiss button is a focusable button of its own named <see cref="ControlStrings.Close"/>.</remarks>
+    public static RowLayout ToggleTag(ContentSlot label, Func<bool> isChecked, Action<bool> setChecked, Action onDismiss, IconSlot? icon = null,
+        TagAppearance appearance = TagAppearance.Filled)
+    {
+        ArgumentNullException.ThrowIfNull(label);
+        ArgumentNullException.ThrowIfNull(isChecked);
+        ArgumentNullException.ThrowIfNull(onDismiss);
+        return Toggleable(AddDismiss(TagRow(icon, label), onDismiss, appearance, isChecked), isChecked, setChecked, appearance);
     }
 
     private static RowLayout Toggleable(RowLayout row, Func<bool> isChecked, Action<bool> setChecked, TagAppearance appearance)
