@@ -109,6 +109,58 @@ public sealed class SemanticZoomTests
     }
 
     [TestMethod]
+    public void MarkedGroupsKeepThePlaceAcrossASwitchHoweverItIsMade()
+    {
+        SemanticZoomNode zoom = null!;
+        ScrollViewNode items = null!, index = null!;
+        var headers = new Dictionary<string, Node>();
+        var tiles = new Dictionary<string, Node>();
+        using UITest ui = UITest.Mount(() => ScrollView(Column(
+            zoom = SemanticZoom(
+                z =>
+                {
+                    var column = Column();
+                    foreach (ContactGroup group in Groups)
+                    {
+                        column.Add(headers[group.Key] = Button($"Group {group.Key}", () => z.ZoomOut(group.Key)).ZoomGroup(group.Key));
+                        foreach (string name in group.Names)
+                            column.Add(Text(name).Height(60));
+                    }
+
+                    return items = ScrollView(column);
+                },
+                z =>
+                {
+                    var column = Column();
+                    foreach (ContactGroup group in Groups)
+                        column.Add(tiles[group.Key] = Button($"Tile {group.Key}", () => z.ZoomIn(group.Key)).Height(100).ZoomGroup(group.Key));
+                    return index = ScrollView(column);
+                }).Width(400).Height(240),
+            Spacer().Height(1000))), new Size(400, 240));
+
+        ui.Click(zoom.ToggleButton);
+        ui.RunAnimations();
+        Assert.AreEqual("A", zoom.ActiveGroup, "what is at the top");
+        ui.Scroll(index, 0, 1000);
+        ui.Click(tiles["C"]);
+        ui.RunAnimations();
+        Assert.AreEqual(0, headers["C"].BoundsInWindow.Y, 0.5f, "its header is at the top");
+        Assert.AreEqual(headers["C"], ui.Host.FocusedNode);
+
+        // The wheel over an item far below its header, with the focus elsewhere.
+        items.ScrollTo(0, headers["D"].Bounds.Y - 100);
+        ui.RunUntilIdle();
+        ui.Window.Scroll(new ScrollEvent(new Point(20, 60), 0f, 120f) { Modifiers = KeyModifiers.Control, IsPrecise = true });
+        ui.RunAnimations();
+        Assert.AreEqual("C", zoom.ActiveGroup);
+        Assert.IsTrue(new Rect(0, 0, 400, 240).Contains(UITest.CenterOf(tiles["C"])), "its tile is in view");
+        ui.Press(Key.Escape);
+        ui.RunAnimations();
+        Assert.AreEqual(0, headers["C"].BoundsInWindow.Y, 0.5f, "a key goes to the focused tile's group");
+        Assert.AreEqual(0, zoom.BoundsInWindow.Y, "the page around does not move");
+    }
+
+    [TestMethod]
     public void ControlWheelZoomsBetweenViewsWithoutScrollingInnerScrollView()
     {
         var (ui, zoom, scroller) = MountGroupedDirectory();

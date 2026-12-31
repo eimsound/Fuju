@@ -562,9 +562,13 @@ preserved, and switches between the item list and group index via two-finger tou
 keyboard (`Control`/`Command` + `-`/`+`, `Escape` when zoomed out), clickable group headers (`ZoomOut`/`ZoomIn`), or the
 bottom-end toggle button (`.ShowsZoomToggle(false)` leaves it out).
 
-`ZoomOut(group)` and `ZoomIn(group)` name the group a switch is about. A pinch, the wheel, a shortcut and the toggle
-button name none, so `.GroupAt(...)` asks the view being left, from where the pointer is or what has focus. Scroll the
-view being shown to the group in `.OnViewChanged(...)`.
+`.ZoomGroup(key)` marks a group's header in one view and its tile in the other with the same key, and a switch then keeps
+the place: the view being shown scrolls to the group and gives it the focus. `ZoomOut(group)` and `ZoomIn(group)` name
+the group; for a pinch, the wheel, a shortcut and the toggle button it is the one where the pointer or the focus is, or
+else at the top of the view. `.GroupAt(...)` answers that itself instead.
+
+A virtual list builds only the headers in view, so scroll it to the group's index or key in `.OnViewChanged(e => ...)`,
+where `e.Group` is the group.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsData/Orders.cs#semantic-zoom -->
 ```csharp
@@ -579,9 +583,6 @@ public sealed class GroupedContacts : Component
 
     protected override Node Build()
     {
-        ScrollViewNode scroller = null!;
-        var anchors = new Dictionary<string, Node>();
-
         return SemanticZoom(
                 zoom =>
                 {
@@ -589,16 +590,16 @@ public sealed class GroupedContacts : Component
                     foreach ((string letter, string[] members) in Groups)
                     {
                         string key = letter;
-                        Node header = Row(Text($"Group {key}"))
-                            .Style(SemanticZoomStyles.GroupHeader)
-                            .Clickable(() => zoom.ZoomOut(key));
-                        anchors[key] = header;
-                        rows.Add(header);
+                        rows.Add(
+                            Row(Text($"Group {key}"))
+                                .Style(SemanticZoomStyles.GroupHeader)
+                                .Clickable(() => zoom.ZoomOut(key))
+                                .ZoomGroup(key));
                         foreach (string member in members)
                             rows.Add(Text(member).Padding(new Insets(12, 6)));
                     }
 
-                    return scroller = ScrollView(rows).Grow();
+                    return ScrollView(rows).Grow();
                 },
                 zoom =>
                 {
@@ -613,24 +614,12 @@ public sealed class GroupedContacts : Component
                                 .AlignItems(Align.Center)
                                 .Justify(Justify.Center)
                                 .Style(SemanticZoomStyles.GroupTile)
-                                .Clickable(() => zoom.ZoomIn(key)));
+                                .Clickable(() => zoom.ZoomIn(key))
+                                .ZoomGroup(key));
                     }
 
                     return tiles;
                 })
-            .GroupAt(request =>
-            {
-                if (!request.IsSourceZoomedInView)
-                    return null;
-                // The group of the last header at or above where the user is.
-                float y = scroller.PointToWindow(request.Position ?? default).Y;
-                return Groups.LastOrDefault(g => anchors[g.Letter].BoundsInWindow.Y <= y).Letter;
-            })
-            .OnViewChanged(e =>
-            {
-                if (!e.IsSourceZoomedInView && e.Group is string key && anchors.TryGetValue(key, out Node? header))
-                    scroller.ScrollIntoView(header, ScrollAlignment.Start);
-            })
             .Grow();
     }
 }

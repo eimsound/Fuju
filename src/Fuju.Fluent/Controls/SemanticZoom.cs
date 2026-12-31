@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Fuju.Accessibility;
 using Fuju.Animation;
 using Fuju.Controls;
@@ -27,7 +28,7 @@ public sealed class SemanticZoomViewChangedEventArgs
     /// <summary>
     /// The group the switch is about, if any: the value passed to <see cref="SemanticZoomNode.ZoomOut"/>,
     /// <see cref="SemanticZoomNode.ZoomIn"/>, or <see cref="SemanticZoomNode.ToggleView"/>, or else the answer of
-    /// <see cref="FluentModifiers.GroupAt"/>.
+    /// <see cref="FluentModifiers.GroupAt"/>, or the group marked with <see cref="FluentModifiers.ZoomGroup{T}"/> where the user is.
     /// </summary>
     public object? Group { get; }
 }
@@ -261,11 +262,32 @@ public static partial class FluentModifiers
     }
 
     /// <summary>
+    /// Marks a node as a group's place in a view of a <see cref="SemanticZoomNode"/>: its header in the zoomed-in view, its
+    /// tile in the zoomed-out one. With the groups of both views marked, a switch keeps the place: it finds the group the
+    /// user is at (a pinch's or the wheel's position, the focus, or what is at the top of the view), scrolls the view being
+    /// shown to the node marked with an equal group, and gives it the focus the other view had.
+    /// </summary>
+    /// <param name="node">The group's node, inside either view.</param>
+    /// <param name="group">What identifies the group, equal in both views: <see cref="SemanticZoomNode.ActiveGroup"/>.</param>
+    /// <remarks>
+    /// A virtual list builds only the headers in view: scroll it to a group of its own in <see cref="OnViewChanged"/>.
+    /// </remarks>
+    /// <example><c>Text(group.Name).Clickable(() =&gt; zoom.ZoomOut(group.Key)).ZoomGroup(group.Key)</c></example>
+    public static T ZoomGroup<T>(this T node, object group)
+        where T : Node
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        ArgumentNullException.ThrowIfNull(group);
+        SemanticZoomNode.Mark(node, group);
+        return node;
+    }
+
+    /// <summary>
     /// Names the group a switch is about when it names none itself (a pinch, <c>Control</c>/<c>Command</c> + wheel, a
     /// shortcut, the toggle button, a change of the bound state): <paramref name="groupAt"/> reads it from the view being
     /// left. The answer is the <see cref="SemanticZoomViewChangedEventArgs.Group"/> and
-    /// <see cref="SemanticZoomNode.ActiveGroup"/>; scroll the view being shown to it in
-    /// <see cref="OnViewChanged"/>.
+    /// <see cref="SemanticZoomNode.ActiveGroup"/>. It takes the place of what <see cref="ZoomGroup{T}"/> finds; the view being
+    /// shown scrolls to the node marked with it, or scroll it yourself in <see cref="OnViewChanged"/>.
     /// </summary>
     public static SemanticZoomNode GroupAt(this SemanticZoomNode node, Func<SemanticZoomGroupRequest, object?> groupAt)
     {
@@ -303,6 +325,8 @@ public static partial class FluentModifiers
 /// </remarks>
 public sealed class SemanticZoomNode : Layout, ISemanticBehaviour
 {
+    private static readonly ConditionalWeakTable<Node, object> s_groups = [];
+
     private readonly Func<bool> _isZoomedInView;
     private readonly Action<bool> _setIsZoomedInView;
     private readonly Signal<bool> _uncontrolledZoomedIn;
@@ -446,7 +470,7 @@ public sealed class SemanticZoomNode : Layout, ISemanticBehaviour
     /// <summary>Switches to the zoomed-out group index view, optionally recording the source <paramref name="group"/>.</summary>
     public void ZoomOut(object? group = null) => SetZoomedInView(zoomedIn: false, group);
 
-    /// <summary>Switches to the zoomed-in detail view, optionally passing a selected <paramref name="group"/> for callers to scroll into view.</summary>
+    /// <summary>Switches to the zoomed-in detail view, scrolled to <paramref name="group"/> if a node in it is marked with it (<see cref="FluentModifiers.ZoomGroup{T}"/>).</summary>
     public void ZoomIn(object? group = null) => SetZoomedInView(zoomedIn: true, group);
 
     /// <summary>Toggles between the zoomed-in and zoomed-out views.</summary>
@@ -454,16 +478,81 @@ public sealed class SemanticZoomNode : Layout, ISemanticBehaviour
 
     private object? ResolveGroup(bool isSourceZoomedInView, Point? windowPosition)
     {
-        if (GroupResolver is not { } resolver)
-            return null;
-
         Node source = isSourceZoomedInView ? ZoomedInView : ZoomedOutView;
         Node? focused = WindowHost?.FocusedNode;
+        if (GroupResolver is not { } resolver)
+            return MarkedGroupAt(source, isSourceZoomedInView, windowPosition, focused);
+
         var request = new SemanticZoomGroupRequest(
             isSourceZoomedInView,
             windowPosition is { } position ? source.PointFromWindow(position) : null,
             focused is not null && source.IsAncestorOrSelf(focused) ? focused : null);
         return Reactive.Untracked(() => resolver(request));
+    }
+
+    internal static void Mark(Node node, object group) => s_groups.AddOrUpdate(node, group);
+
+    /// <summary>The group marked where the user is in the view being left, or null.</summary>
+    private object? MarkedGroupAt(Node source, bool isSourceZoomedInView, Point? windowPosition, Node? focused)
+    {
+        bool hasFocus = focused is not null && source.IsAncestorOrSelf(focused);
+        if (windowPosition is null && !hasFocus && !isSourceZoomedInView)
+            return null; // The items stay where they were.
+        for (Node? n = windowPosition is null && hasFocus ? focused : null; n is not null && n != this; n = n.Parent)
+        {
+            if (s_groups.TryGetValue(n, out object? own))
+                return own;
+        }
+
+        // Ours: without a pointer or focus, what is at the top of the view, where a switch back scrolls a group to.
+        Rect view = source.BoundsInWindow;
+        Point at = windowPosition ?? (hasFocus ? Middle(focused!.BoundsInWindow) : new Point(view.X, view.Y + 1));
+        object? found = null;
+        float nearest = float.PositiveInfinity;
+        foreach ((Node node, object group) in Marked(source))
+        {
+            Rect bounds = node.BoundsInWindow;
+            if (bounds.Contains(at))
+                return group;
+            // A header is above the items of its group; a tile is by itself.
+            float distance = isSourceZoomedInView
+                ? bounds.Y <= at.Y ? at.Y - bounds.Y : 1e6f + bounds.Y - at.Y
+                : Distance(Middle(bounds), at);
+            if (distance < nearest)
+                (found, nearest) = (group, distance);
+        }
+
+        return found;
+    }
+
+    private static Point Middle(Rect r) => new(r.X + (r.Width / 2), r.Y + (r.Height / 2));
+
+    private static float Distance(Point a, Point b) => MathF.Sqrt(((a.X - b.X) * (a.X - b.X)) + ((a.Y - b.Y) * (a.Y - b.Y)));
+
+    private static IEnumerable<(Node Node, object Group)> Marked(Node root)
+    {
+        if (s_groups.TryGetValue(root, out object? group))
+            yield return (root, group);
+        for (int i = 0; i < root.Children.Length; i++)
+        {
+            foreach ((Node, object) found in Marked(root.Children[i]))
+                yield return found;
+        }
+    }
+
+    /// <summary>The node marked with a group in a view, or null.</summary>
+    private static Node? PlaceOf(Node view, object? group)
+    {
+        if (group is not null)
+        {
+            foreach ((Node node, object marked) in Marked(view))
+            {
+                if (marked.Equals(group))
+                    return node;
+            }
+        }
+
+        return null;
     }
 
     // position: where, in the window, the gesture that switches is.
@@ -485,7 +574,7 @@ public sealed class SemanticZoomNode : Layout, ISemanticBehaviour
             ViewChangeStarted?.Invoke(args);
             _appliedZoomedIn = zoomedIn;
             _setIsZoomedInView(zoomedIn);
-            ApplyViewState(zoomedIn, animate: true);
+            ApplyViewState(zoomedIn, animate: true, group);
             ViewChanged?.Invoke(args);
         }
         finally
@@ -500,16 +589,17 @@ public sealed class SemanticZoomNode : Layout, ISemanticBehaviour
             return;
 
         bool current = _appliedZoomedIn;
-        if (GroupResolver is not null)
-            _activeGroup.Value = ResolveGroup(current, windowPosition: null);
+        object? group = ResolveGroup(current, windowPosition: null);
+        if (GroupResolver is not null || group is not null)
+            _activeGroup.Value = group;
         var args = new SemanticZoomViewChangedEventArgs(isSourceZoomedInView: current, _activeGroup.Peek());
         ViewChangeStarted?.Invoke(args);
         _appliedZoomedIn = zoomedIn;
-        ApplyViewState(zoomedIn, animate: IsMounted);
+        ApplyViewState(zoomedIn, animate: IsMounted, _activeGroup.Peek());
         ViewChanged?.Invoke(args);
     }
 
-    private void ApplyViewState(bool zoomedIn, bool animate)
+    private void ApplyViewState(bool zoomedIn, bool animate, object? group)
     {
         bool hadFocusInside = IsAncestorOrSelf(WindowHost?.FocusedNode);
 
@@ -527,11 +617,14 @@ public sealed class SemanticZoomNode : Layout, ISemanticBehaviour
             ApplyTransition(1f);
         }
 
-        if (hadFocusInside)
+        Node targetHost = zoomedIn ? _zoomedInHost : _zoomedOutHost;
+        Node? place = PlaceOf(targetHost, group);
+        if (hadFocusInside && !(place is not null && TryFocusFirstDescendant(place)) && !TryFocusFirstDescendant(targetHost))
+            this.Focus();
+        for (Node? n = place?.Parent; n is not null && n != this; n = n.Parent)
         {
-            Node targetHost = zoomedIn ? _zoomedInHost : _zoomedOutHost;
-            if (!TryFocusFirstDescendant(targetHost))
-                this.Focus();
+            if (n is Scroller scroller)
+                scroller.ScrollIntoView(place!, zoomedIn ? ScrollAlignment.Start : ScrollAlignment.Nearest); // After focus, which scrolls only as far as it needs.
         }
 
         InvalidateLayout();

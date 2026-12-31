@@ -123,9 +123,6 @@ public sealed class GroupedContacts : Component
 
     protected override Node Build()
     {
-        ScrollViewNode scroller = null!;
-        var anchors = new Dictionary<string, Node>();
-
         return SemanticZoom(
                 zoom =>
                 {
@@ -133,16 +130,16 @@ public sealed class GroupedContacts : Component
                     foreach ((string letter, string[] members) in Groups)
                     {
                         string key = letter;
-                        Node header = Row(Text($"Group {key}"))
-                            .Style(SemanticZoomStyles.GroupHeader)
-                            .Clickable(() => zoom.ZoomOut(key));
-                        anchors[key] = header;
-                        rows.Add(header);
+                        rows.Add(
+                            Row(Text($"Group {key}"))
+                                .Style(SemanticZoomStyles.GroupHeader)
+                                .Clickable(() => zoom.ZoomOut(key))
+                                .ZoomGroup(key));
                         foreach (string member in members)
                             rows.Add(Text(member).Padding(new Insets(12, 6)));
                     }
 
-                    return scroller = ScrollView(rows).Grow();
+                    return ScrollView(rows).Grow();
                 },
                 zoom =>
                 {
@@ -157,24 +154,12 @@ public sealed class GroupedContacts : Component
                                 .AlignItems(Align.Center)
                                 .Justify(Justify.Center)
                                 .Style(SemanticZoomStyles.GroupTile)
-                                .Clickable(() => zoom.ZoomIn(key)));
+                                .Clickable(() => zoom.ZoomIn(key))
+                                .ZoomGroup(key));
                     }
 
                     return tiles;
                 })
-            .GroupAt(request =>
-            {
-                if (!request.IsSourceZoomedInView)
-                    return null;
-                // The group of the last header at or above where the user is.
-                float y = scroller.PointToWindow(request.Position ?? default).Y;
-                return Groups.LastOrDefault(g => anchors[g.Letter].BoundsInWindow.Y <= y).Letter;
-            })
-            .OnViewChanged(e =>
-            {
-                if (!e.IsSourceZoomedInView && e.Group is string key && anchors.TryGetValue(key, out Node? header))
-                    scroller.ScrollIntoView(header, ScrollAlignment.Start);
-            })
             .Grow();
     }
 }
