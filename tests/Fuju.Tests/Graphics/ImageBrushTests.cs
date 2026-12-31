@@ -71,6 +71,30 @@ public sealed class ImageBrushTests
     }
 
     [TestMethod]
+    public void AnyOfTheTexturesAPathReadsDamagesItWhenItIsWrittenAgain()
+    {
+        PathPaint Reads(uint texture) => new() { Kind = PathPaintKind.Image, Color = Color.White, A = 0.1f, D = 0.1f, Texture = new TextureId(texture), Source = new Rect(0, 0, 2, 2) };
+        var scene = new Scene();
+        Point[] triangle = [new Point(0, 0), new Point(20, 0), new Point(0, 20)];
+        scene.Add(new PathFill { Bounds = new Rect(100, 100, 20, 20), Color = Color.White },
+            [new PathPiece(3, false, 2u), new PathPiece(3, false, 1u)], [.. triangle, .. triangle], [Reads(1), Reads(2), Reads(3)], []);
+        scene.Finish();
+
+        var surface = new PixelSize(640, 480);
+        var damage = new DamageTracker();
+        damage.Compute(scene, surface, Color.White);
+        for (uint texture = 1; texture <= 4; texture++)
+        {
+            DamageKind expected = texture <= 3 ? DamageKind.Partial : DamageKind.None;
+            damage.TextureChanged(new TextureId(texture), default);
+            Assert.AreEqual(expected, damage.Compute(scene, surface, Color.White), $"texture {texture}, comparing scenes");
+            damage.TextureChanged(new TextureId(texture), default);
+            Assert.AreEqual(expected, damage.ComputePatched(scene, surface, Color.White, new PatchDamage()), $"texture {texture}, in a patched frame");
+            damage.Compute(scene, surface, Color.White);
+        }
+    }
+
+    [TestMethod]
     public void APaintSinkIsHandedTheImageBrush()
     {
         var builder = new PathBuilder().MoveTo(0, 0).LineTo(30, 0).LineTo(30, 20).Close();

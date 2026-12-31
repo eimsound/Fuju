@@ -96,9 +96,9 @@ internal sealed partial class DamageTracker
             // external surface's new frame) by any sprite of the scene.
             if (scan)
             {
-                ScanSprites(scene.MonoSprites, scene.Clips);
-                ScanSprites(scene.PolySprites, scene.Clips);
-                ScanSprites(scene.PathFills, scene.Clips);
+                ScanSprites(scene.MonoSprites, scene);
+                ScanSprites(scene.PolySprites, scene);
+                ScanSprites(scene.PathFills, scene);
             }
             else
             {
@@ -146,13 +146,14 @@ internal sealed partial class DamageTracker
     }
 
     /// <summary>Damages the tiles a sprite sampling changed texels touches, for every sprite of a kind.</summary>
-    private void ScanSprites<T>(ReadOnlySpan<T> items, ReadOnlySpan<ClipRect> clips)
+    private void ScanSprites<T>(ReadOnlySpan<T> items, Scene scene)
         where T : struct, IScenePrimitive
     {
+        ReadOnlySpan<ClipRect> clips = scene.Clips;
         for (int i = 0; i < items.Length; i++)
         {
             ref T p = ref Unsafe.AsRef(in items[i]);
-            if (!Sampled(p.SampledTexture, p.SampledSource))
+            if (!SamplesChanged(ref p, scene))
                 continue;
             Rect drawn = p.DrawnBounds;
             uint clip = p.ClipIndex;

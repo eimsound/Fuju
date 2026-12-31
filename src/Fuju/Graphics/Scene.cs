@@ -676,8 +676,8 @@ public sealed partial class Scene
             bool gradient = PathPaint.IsGradient(paint.Kind);
             if (gradient && (paint.StopCount == 0 || (ulong)paint.StopStart + paint.StopCount > (ulong)stops.Length))
                 throw new ArgumentException("A gradient's stops must be in the stops given.", nameof(paints));
-            if (paint.Kind == PathPaintKind.Image && sampled.Value == 0)
-                sampled = paint.Texture;
+            if (paint.Kind == PathPaintKind.Image && paint.Texture.Value != 0 && paint.Texture != sampled)
+                sampled = sampled.Value == 0 ? paint.Texture : PathFill.SeveralTextures;
         }
 
         path.SetSampled(sampled);
@@ -2648,7 +2648,7 @@ internal interface IScenePrimitive
 
     uint ClipIndex { get; }
 
-    /// <summary>The texture it samples; none (zero) for the kinds that sample none.</summary>
+    /// <summary>The texture it samples; none (zero) for the kinds that sample none, <see cref="PathFill.SeveralTextures"/> for a path that reads several.</summary>
     /// <remarks>Implemented by every kind, not a default member, which a call on a value type would box.</remarks>
     TextureId SampledTexture { get; }
 

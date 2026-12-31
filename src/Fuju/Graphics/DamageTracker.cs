@@ -375,22 +375,22 @@ internal sealed partial class DamageTracker
             switch (batch.Kind)
             {
                 case PrimitiveKind.Quad:
-                    HashBatch(scene.Quads.Slice(batch.Start, batch.Count), scene.QuadIds.Slice(batch.Start, batch.Count), layer, clips);
+                    HashBatch(scene.Quads.Slice(batch.Start, batch.Count), scene.QuadIds.Slice(batch.Start, batch.Count), layer, clips, scene);
                     break;
                 case PrimitiveKind.MonoSprite:
-                    HashBatch(scene.MonoSprites.Slice(batch.Start, batch.Count), scene.MonoSpriteIds.Slice(batch.Start, batch.Count), layer, clips);
+                    HashBatch(scene.MonoSprites.Slice(batch.Start, batch.Count), scene.MonoSpriteIds.Slice(batch.Start, batch.Count), layer, clips, scene);
                     break;
                 case PrimitiveKind.Shadow:
-                    HashBatch(scene.Shadows.Slice(batch.Start, batch.Count), scene.ShadowIds.Slice(batch.Start, batch.Count), layer, clips);
+                    HashBatch(scene.Shadows.Slice(batch.Start, batch.Count), scene.ShadowIds.Slice(batch.Start, batch.Count), layer, clips, scene);
                     break;
                 case PrimitiveKind.Underline:
-                    HashBatch(scene.Underlines.Slice(batch.Start, batch.Count), scene.UnderlineIds.Slice(batch.Start, batch.Count), layer, clips);
+                    HashBatch(scene.Underlines.Slice(batch.Start, batch.Count), scene.UnderlineIds.Slice(batch.Start, batch.Count), layer, clips, scene);
                     break;
                 case PrimitiveKind.PolySprite:
-                    HashBatch(scene.PolySprites.Slice(batch.Start, batch.Count), scene.PolySpriteIds.Slice(batch.Start, batch.Count), layer, clips);
+                    HashBatch(scene.PolySprites.Slice(batch.Start, batch.Count), scene.PolySpriteIds.Slice(batch.Start, batch.Count), layer, clips, scene);
                     break;
                 case PrimitiveKind.Path:
-                    HashBatch(scene.PathFills.Slice(batch.Start, batch.Count), scene.PathFillIds.Slice(batch.Start, batch.Count), layer, clips);
+                    HashBatch(scene.PathFills.Slice(batch.Start, batch.Count), scene.PathFillIds.Slice(batch.Start, batch.Count), layer, clips, scene);
                     break;
                 case PrimitiveKind.Layer:
                 {
@@ -414,7 +414,7 @@ internal sealed partial class DamageTracker
     /// whose state stays in registers. A run of primitives in one tile (a line of glyphs) is mixed in a register and
     /// stored once, which is where most of a frame's primitives are.
     /// </summary>
-    private void HashBatch<T>(ReadOnlySpan<T> items, ReadOnlySpan<ulong> ids, ulong layer, ReadOnlySpan<ClipRect> clips)
+    private void HashBatch<T>(ReadOnlySpan<T> items, ReadOnlySpan<ulong> ids, ulong layer, ReadOnlySpan<ClipRect> clips, Scene scene)
         where T : struct, IScenePrimitive
     {
         ulong[] tiles = _tiles;
@@ -450,7 +450,7 @@ internal sealed partial class DamageTracker
             int x1 = right + 1 >= width ? columns - 1 : (int)(right + 1) >> TileShift;
             int y1 = bottom + 1 >= height ? rows - 1 : (int)(bottom + 1) >> TileShift;
             ulong hash = PrimitiveIds.Placed(ids[i] ^ layer, p.Anchor, clip < (uint)clipCount ? clipHashes[clip] : clip);
-            bool forced = changes && p.SampledTexture.Value != 0 && Sampled(p.SampledTexture, p.SampledSource);
+            bool forced = changes && SamplesChanged(ref p, scene);
 
             if (x0 == x1 && y0 == y1 && !forced)
             {
@@ -494,6 +494,24 @@ internal sealed partial class DamageTracker
     }
 
     private ulong ClipHash(uint clip) => clip < (uint)_clipCount ? _clipHashes[clip] : clip;
+
+    /// <summary>Whether a primitive of a scene samples texels that changed since the last frame, in any of the textures it reads.</summary>
+    private bool SamplesChanged<T>(ref T p, Scene scene)
+        where T : struct, IScenePrimitive
+    {
+        TextureId texture = p.SampledTexture;
+        if (texture.Value == 0)
+            return false;
+        if (texture != PathFill.SeveralTextures)
+            return Sampled(texture, p.SampledSource);
+        foreach (ref readonly PathPaint paint in scene.PaintsOf(Unsafe.As<T, PathFill>(ref p)))
+        {
+            if (paint.Kind == PathPaintKind.Image && Sampled(paint.Texture, PathFill.WholeTexture))
+                return true;
+        }
+
+        return false;
+    }
 
     /// <summary>Whether a sprite samples texels that changed since the last frame.</summary>
     private bool Sampled(TextureId texture, Rect source)

@@ -312,8 +312,18 @@ public sealed partial class Scene
                 damage.Add(now.DrawnBounds.Intersect(clip.NewBounds));
             }
 
-            if (now.SampledTexture.Value != 0)
+            if (now.SampledTexture == PathFill.SeveralTextures)
+            {
+                foreach (ref readonly PathPaint paint in scene.PaintsOf(Unsafe.As<T, PathFill>(ref now)))
+                {
+                    if (paint.Kind == PathPaintKind.Image)
+                        damage.AddSample(paint.Texture, PathFill.WholeTexture, now.DrawnBounds.Intersect(clip.NewBounds));
+                }
+            }
+            else if (now.SampledTexture.Value != 0)
+            {
                 damage.AddSample(now.SampledTexture, now.SampledSource, now.DrawnBounds.Intersect(clip.NewBounds));
+            }
         }
 
         T item = now;

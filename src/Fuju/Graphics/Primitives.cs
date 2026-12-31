@@ -486,11 +486,16 @@ public struct PathFill : IScenePrimitive
 
     readonly uint IScenePrimitive.ClipIndex => Clip;
 
-    // The texture of the first image paint, in the scene's copy; a renderer's copy uses the word for its offset (SetCoverage).
+    /// <summary>What <see cref="IScenePrimitive.SampledTexture"/> is when the path's paints read several textures: the paints tell which.</summary>
+    internal static readonly TextureId SeveralTextures = new(uint.MaxValue);
+
+    // The texture its image paints read, or SeveralTextures, in the scene's copy; a renderer's copy uses the word for its offset (SetCoverage).
     readonly TextureId IScenePrimitive.SampledTexture => new(_rendererY);
 
     // Any texel of the texture: a path's paints may read any part of it.
-    readonly Rect IScenePrimitive.SampledSource => _rendererY == 0 ? default : new Rect(0, 0, 1e6f, 1e6f);
+    readonly Rect IScenePrimitive.SampledSource => _rendererY == 0 ? default : WholeTexture;
+
+    internal static Rect WholeTexture => new(0, 0, 1e6f, 1e6f);
 
     void IScenePrimitive.Place(uint order, uint layer, uint clip)
     {
@@ -531,7 +536,7 @@ public struct PathFill : IScenePrimitive
         _rendererY = BitConverter.SingleToUInt32Bits(offset.Y);
     }
 
-    /// <summary>Records in the scene's copy the texture its paints read, so that changed texels damage the path (<see cref="IScenePrimitive.SampledTexture"/>).</summary>
+    /// <summary>Records in the scene's copy the texture its paints read, or <see cref="SeveralTextures"/>, so that changed texels damage the path (<see cref="IScenePrimitive.SampledTexture"/>).</summary>
     internal void SetSampled(TextureId texture) => _rendererY = texture.Value;
 }
 
