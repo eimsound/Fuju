@@ -9,13 +9,21 @@ using Fuju.Windows.Win32;
 namespace Fuju.Windows.Tests.Win32;
 
 /// <summary>
-/// The clipboard's text and other formats, read back through the Win32 clipboard. The clipboard is the window
-/// station's, so a test run in a session of its own does not touch the desktop user's.
+/// The clipboard's text and other formats, read back through the Win32 clipboard. What the person
+/// at the machine had on it is put back after the tests (<see cref="PersonsClipboard"/>).
 /// </summary>
 [TestClass]
 public sealed unsafe class ClipboardTests
 {
     private const string Custom = "application/x-fuju-test";
+
+    private static PersonsClipboard? s_persons;
+
+    [ClassInitialize]
+    public static void Save(TestContext context) => s_persons = PersonsClipboard.Save();
+
+    [ClassCleanup]
+    public static void Restore() => s_persons?.Restore();
 
     [TestMethod]
     public void ContentPutsHtmlWithExactOffsetsAndACustomFormatBesideTheText()

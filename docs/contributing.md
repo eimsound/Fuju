@@ -213,6 +213,7 @@ dotnet publish samples/Gallery/Gallery -c Release -r win-x64
 
 `tests/Fuju.Windows.Tests` needs the logged-on user's desktop session, where its windows are real and fully
 transparent (`Support/Unseen.cs`): a test opens them inside `UiThread.Run` or `StaThread.Run`.
+A test class that writes to the system's clipboard saves what is on it and puts it back (`Support/PersonsClipboard.cs`).
 
 ### On Linux
 
