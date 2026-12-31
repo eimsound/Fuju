@@ -21,6 +21,32 @@ public sealed class ClipboardFormatsTests
     }
 
     [TestMethod]
+    public void FilesAreWrittenAsEachFileManagerReadsThemAndReadBack()
+    {
+        ClipboardFiles cut = ClipboardFiles.From([StorageItem.FromPath("/tmp/a b é.txt"), StorageItem.FromPath("/tmp/100%")], cut: true)!;
+        Assert.AreEqual("file:///tmp/a%20b%20%C3%A9.txt\r\nfile:///tmp/100%25\r\n", cut.Get("text/uri-list"));
+        Assert.AreEqual("cut\nfile:///tmp/a%20b%20%C3%A9.txt\nfile:///tmp/100%25", cut.Get("x-special/gnome-copied-files"));
+        Assert.AreEqual("1", cut.Get("application/x-kde-cutselection"));
+        Assert.IsNull(cut.Get("text/plain"));
+        ClipboardFiles copied = ClipboardFiles.From([StorageItem.FromPath("/tmp/a")], cut: false)!;
+        Assert.AreEqual("copy\nfile:///tmp/a", copied.Get("x-special/gnome-copied-files"));
+        Assert.IsNull(ClipboardFiles.From([], cut: false));
+
+        foreach (string type in ClipboardFiles.ReadTypes)
+        {
+            StorageItem[]? files = ClipboardFiles.Read(Encoding.UTF8.GetBytes(cut.Get(type)!));
+            CollectionAssert.AreEqual(new[] { "/tmp/a b é.txt", "/tmp/100%" }, Array.ConvertAll(files!, f => f.LocalPath), type);
+        }
+
+        Assert.IsNull(ClipboardFiles.Read("https://example.com/\r\n"u8.ToArray()), "a list of web links names no files");
+        foreach (string type in ClipboardFiles.CutTypes)
+        {
+            Assert.IsTrue(ClipboardFiles.SaysCut(Encoding.UTF8.GetBytes(cut.Get(type)!)), type);
+            Assert.IsFalse(ClipboardFiles.SaysCut(Encoding.UTF8.GetBytes(copied.Get(type)!)), type);
+        }
+    }
+
+    [TestMethod]
     public void ImageTypesAreRecognizedAndPngDataIsKeptAsItIs()
     {
         byte[] png = Convert.FromBase64String(

@@ -4,7 +4,7 @@ using Fuju.Web.Interop;
 namespace Fuju.Web;
 
 /// <summary>
-/// The page's clipboard for text, HTML beside it, and PNG images.
+/// The page's clipboard for text, HTML beside it, and PNG images, and for files pasted into it.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -35,6 +35,11 @@ namespace Fuju.Web;
 /// type, converted to PNG through a canvas when it is not PNG; both need the asynchronous Clipboard API (a secure
 /// context) and user input. Bytes travel base64-encoded through the page's scratch buffer.
 /// </para>
+/// <para>
+/// Files come only with a <c>paste</c> event (<c>clipboardData.files</c>), on every page alike: the asynchronous
+/// Clipboard API gives none, and no API of a browser writes files. They are read from the handler of a key press, as
+/// text is over plain HTTP. A copied image arrives there as a file too, which browsers name <c>image.png</c>.
+/// </para>
 /// </remarks>
 internal sealed unsafe class WebClipboard : IClipboard
 {
@@ -43,11 +48,15 @@ internal sealed unsafe class WebClipboard : IClipboard
     private readonly Dictionary<int, TaskCompletionSource<string?>> _formats = [];
     private readonly Dictionary<int, TaskCompletionSource<bool>> _checks = [];
     private readonly Dictionary<int, TaskCompletionSource<byte[]?>> _images = [];
+    private readonly Dictionary<int, TaskCompletionSource<StorageItem[]?>> _files = [];
     private readonly WebPlatform _platform;
     private int _nextRequest;
 
     /// <inheritdoc/>
     public bool SupportsImages => _platform.IsSecureContext;
+
+    /// <inheritdoc/>
+    public bool SupportsFiles => true;
 
     public WebClipboard(WebPlatform platform)
     {
@@ -89,6 +98,20 @@ internal sealed unsafe class WebClipboard : IClipboard
         _images.Add(request, completion);
         CancelWith(cancellationToken, _images, request);
         return new ValueTask<byte[]?>(completion.Task);
+    }
+
+    /// <inheritdoc />
+    public ValueTask<StorageItem[]?> GetFilesAsync(CancellationToken cancellationToken = default)
+    {
+        if (cancellationToken.IsCancellationRequested)
+            return ValueTask.FromCanceled<StorageItem[]?>(cancellationToken);
+        int request = ++_nextRequest;
+        if (Browser.fuju_web_clipboard_read_files(request) < 0)
+            return ValueTask.FromResult<StorageItem[]?>(null);
+        var completion = new TaskCompletionSource<StorageItem[]?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _files.Add(request, completion);
+        CancelWith(cancellationToken, _files, request);
+        return new ValueTask<StorageItem[]?>(completion.Task);
     }
 
     /// <inheritdoc />
@@ -213,6 +236,8 @@ internal sealed unsafe class WebClipboard : IClipboard
             check.TrySetResult(status == 1 && text.SequenceEqual("1"));
         else if (_writes.Remove(request, out TaskCompletionSource<bool>? write))
             write.TrySetResult(status == 2);
+        else if (_files.Remove(request, out TaskCompletionSource<StorageItem[]?>? files))
+            files.TrySetResult(status == 1 && !text.IsEmpty && _platform.Files.Items(new string(text)) is { Length: > 0 } items ? items : null);
         else if (_images.Remove(request, out TaskCompletionSource<byte[]?>? image))
         {
             byte[]? bytes = null;

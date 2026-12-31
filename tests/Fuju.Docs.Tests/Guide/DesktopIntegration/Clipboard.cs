@@ -94,3 +94,38 @@ public sealed partial class PicturePad : Component
     }
 }
 // endsnippet: clipboard-image
+
+// snippet: clipboard-files
+public sealed partial class FileShelf : Component
+{
+    private static readonly KeyChord Copy = new('c', KeyModifiers.Primary);
+    private static readonly KeyChord Paste = new('v', KeyModifiers.Primary);
+
+    [State] public partial StorageItem[] Files { get; set; } = [];
+
+    protected override Node Build() =>
+        Text(() => Files is [] ? "Paste files" : string.Join(", ", Files.Select(file => file.Name)))
+            .Padding(8).Focusable().TestId("shelf")
+            .OnKeyDown(e =>
+            {
+                if (e.Window.Clipboard is not { SupportsFiles: true } clipboard)
+                    return;
+                if (e.Matches(Copy))
+                {
+                    _ = clipboard.SetFilesAsync(Files);
+                    e.Handled = true;
+                }
+                else if (e.Matches(Paste))
+                {
+                    _ = PasteAsync(clipboard);
+                    e.Handled = true;
+                }
+            });
+
+    private async Task PasteAsync(IClipboard clipboard)
+    {
+        if (await clipboard.GetFilesAsync() is { } files)
+            Files = files; // FileItem.OpenReadAsync reads one, as after a drop or a file picker.
+    }
+}
+// endsnippet: clipboard-files

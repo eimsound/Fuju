@@ -213,7 +213,7 @@ internal sealed class iOSDragData : IPlatformDragData
     /// Whether an item is a file: one that can be opened in place (from Files), or one whose types include content that
     /// is neither text nor a URL (a photo, a PDF).
     /// </summary>
-    private static bool IsFile(NSItemProvider provider)
+    internal static bool IsFile(NSItemProvider provider)
     {
         if (provider.RegisteredContentTypesForOpenInPlace is { Length: > 0 })
             return true;
@@ -258,7 +258,7 @@ internal sealed class iOSDragData : IPlatformDragData
         {
             DataFormatKind.Text => new ValueTask<object?>(LoadString(items, UTTypes.PlainText, "NSString")),
             DataFormatKind.Url => new ValueTask<object?>(LoadString(items, UTTypes.Url, "NSURL")),
-            DataFormatKind.Files => new ValueTask<object?>(LoadFiles(items)),
+            DataFormatKind.Files => new ValueTask<object?>(DroppedFiles(items)),
             _ => new ValueTask<object?>(LoadBytes(items, format.Name!)),
         };
     }
@@ -319,15 +319,18 @@ internal sealed class iOSDragData : IPlatformDragData
         return Task.FromResult<object?>(null);
     }
 
-    /// <summary>Every item that is a file, as a <see cref="StorageItem"/>: the original where it is offered in place, else a read-only copy.</summary>
-    private static async Task<object?> LoadFiles(UIDragItem[] items)
+    private static async Task<object?> DroppedFiles(UIDragItem[] items) =>
+        await LoadFiles(Array.FindAll(Array.ConvertAll(items, item => item.ItemProvider), IsFile)).ConfigureAwait(true);
+
+    /// <summary>
+    /// The files of item providers that are files, each as a <see cref="StorageItem"/>: the original where it is offered in
+    /// place, else a read-only copy; null when none could be loaded.
+    /// </summary>
+    internal static async Task<StorageItem[]?> LoadFiles(NSItemProvider[] providers)
     {
-        var loads = new List<Task<StorageItem?>>();
-        foreach (UIDragItem item in items)
-        {
-            if (IsFile(item.ItemProvider))
-                loads.Add(LoadFile(item.ItemProvider));
-        }
+        var loads = new List<Task<StorageItem?>>(providers.Length);
+        foreach (NSItemProvider provider in providers)
+            loads.Add(LoadFile(provider));
 
         var files = new List<StorageItem>(loads.Count);
         foreach (Task<StorageItem?> load in loads)
@@ -375,7 +378,7 @@ internal sealed class iOSDragData : IPlatformDragData
     /// Copies a file the system gives only for the duration of the call into the temporary folder, read-only; null if it
     /// cannot be copied.
     /// </summary>
-    private static StorageItem? Copy(NSUrl url)
+    internal static StorageItem? Copy(NSUrl url)
     {
         if (url.Path is not { Length: > 0 } source)
             return null;

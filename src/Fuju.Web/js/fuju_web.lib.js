@@ -22,7 +22,7 @@ addToLibrary({
     popups: new Map(),
     channel: null,
     pendingRead: -1,
-    pendingReadType: 'text/plain', // what the pending read wants from the paste event
+    pendingReadType: 'text/plain', // what the pending read wants from the paste event; 'Files' is its files
     pendingReadCheck: false, // whether it only asks whether the type is there
     pendingCopy: null,
     pendingCopyHtml: null,
@@ -901,7 +901,8 @@ addToLibrary({
           FujuWeb.pendingReadType = 'text/plain';
           FujuWeb.pendingReadCheck = false;
           const data = e.clipboardData;
-          if (check) FujuWeb.clipboardResult(request, 1, data && Array.from(data.types).includes(type) ? '1' : '');
+          if (type === 'Files') FujuWeb.clipboardResult(request, 1, data && data.files.length ? FujuWeb.fileEntries(Array.from(data.files)) : '');
+          else if (check) FujuWeb.clipboardResult(request, 1, data && Array.from(data.types).includes(type) ? '1' : '');
           else FujuWeb.clipboardResult(request, 1, type === 'text/plain' ? text : data ? data.getData(type) : '');
         } else if (w.textInput.active && text) {
           FujuWeb.sendText(w, 0, text, 0, 0); // a paste from the browser's own menu
@@ -1905,6 +1906,17 @@ addToLibrary({
     // clipboard's text, so that key keeps its default action.
     if (!FujuWeb.keyDispatching || FujuWeb.pendingRead >= 0) return -1;
     FujuWeb.pendingRead = request;
+    FujuWeb.keyKeepsDefault = true;
+    return 0;
+  },
+
+  // Reads the clipboard's files, answered as a file picker's items ('' for none). navigator.clipboard.read gives none,
+  // so they come only from the paste event of the key being handled. Returns as fuju_web_clipboard_read does.
+  fuju_web_clipboard_read_files__deps: ['$FujuWeb'],
+  fuju_web_clipboard_read_files: (request) => {
+    if (!FujuWeb.keyDispatching || FujuWeb.pendingRead >= 0) return -1;
+    FujuWeb.pendingRead = request;
+    FujuWeb.pendingReadType = 'Files';
     FujuWeb.keyKeepsDefault = true;
     return 0;
   },

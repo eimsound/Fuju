@@ -682,7 +682,7 @@ implement them answers `false` and `null`). The image methods replace the clipbo
 Other applications' images are converted to PNG when pasted: a Windows CF_DIBV5 or CF_DIB, a macOS or iOS pasteboard
 image type (`public.tiff` and the other image types), a Linux image type the platform decodes, an Android `content://`
 image clip, and a browser's `image/*` clipboard item (through a canvas when it is not PNG). A file copied in a file
-manager is not an image: `HasImage` answers `false` and `GetImageAsync` returns `null`. Copying gives the system its
+manager is not an image: `HasImage` answers `false` and `GetImageAsync` returns `null`; it is a file (below). Copying gives the system its
 own image formats beside PNG where it has them (CF_DIBV5, CF_DIB and the registered `PNG` format on Windows,
 `public.png` on macOS and iOS, `image/png` on Linux, an image clip on Android, an `image/png` clipboard item in a
 browser). In a browser images need the asynchronous Clipboard API — a secure context — and user input, as text does;
@@ -718,6 +718,69 @@ public sealed partial class PicturePad : Component
 }
 ```
 <!-- endsnippet -->
+
+### Files
+
+`GetFilesAsync()` pastes the files and folders a file manager copied, as the `StorageItem`s a file picker or a drop
+gives, and `SetFilesAsync(files)` copies files for a file manager or another application to paste. `HasFiles` says
+whether there are any where the system tells without a read, and `SupportsFiles` whether the platform pastes files at
+all. The clipboard names the files and does not hold their contents. On a desktop a file is copied by its path, so each
+item needs a `LocalPath`; `SetFilesAsync` returns `false` and leaves the clipboard as it was when one has none.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/Clipboard.cs#clipboard-files -->
+```csharp
+public sealed partial class FileShelf : Component
+{
+    private static readonly KeyChord Copy = new('c', KeyModifiers.Primary);
+    private static readonly KeyChord Paste = new('v', KeyModifiers.Primary);
+
+    [State] public partial StorageItem[] Files { get; set; } = [];
+
+    protected override Node Build() =>
+        Text(() => Files is [] ? "Paste files" : string.Join(", ", Files.Select(file => file.Name)))
+            .Padding(8).Focusable().TestId("shelf")
+            .OnKeyDown(e =>
+            {
+                if (e.Window.Clipboard is not { SupportsFiles: true } clipboard)
+                    return;
+                if (e.Matches(Copy))
+                {
+                    _ = clipboard.SetFilesAsync(Files);
+                    e.Handled = true;
+                }
+                else if (e.Matches(Paste))
+                {
+                    _ = PasteAsync(clipboard);
+                    e.Handled = true;
+                }
+            });
+
+    private async Task PasteAsync(IClipboard clipboard)
+    {
+        if (await clipboard.GetFilesAsync() is { } files)
+            Files = files; // FileItem.OpenReadAsync reads one, as after a drop or a file picker.
+    }
+}
+```
+<!-- endsnippet -->
+
+| | Pasting | Copying | Cut |
+|---|---|---|---|
+| Windows | `CF_HDROP`, or files a program offers as contents (a mail's attachments), written to a temporary folder | `CF_HDROP` | `Preferred DropEffect` |
+| macOS | Each item's `public.file-url` | A file URL per item | None |
+| Linux | `text/uri-list`, or `x-special/gnome-copied-files` | Both of them | `x-special/gnome-copied-files`, and `application/x-kde-cutselection` for KDE |
+| iOS | A read-only copy of each file, or the original where it is offered in place | An item per file; one outside the application's container is copied first | None |
+| Android | The clip's `content://` items | A clip of `content://` items; a file with a path of its own is copied to the cache first. Files only, no folders | None |
+| Browser | The files of the paste event | Not possible: `SetFilesAsync` returns `false` | None |
+
+Windows and Linux file managers mark files that were cut, and whoever pastes them moves them. `SupportsCutFiles` says
+whether the system has that mark, `HasCutFilesAsync()` whether the files on the clipboard carry it, and
+`SetFilesAsync(files, cut: true)` writes it. It is the pasting application that moves the files: after a paste of cut
+files, move them rather than copy them. The Finder has no Cut for files; it moves copied ones pasted with `⌥⌘V`, which
+is a command of the pasting application. Elsewhere `cut` is ignored.
+
+A browser gives a page files only with the paste event, so call `GetFilesAsync` from the handler of the paste key, as
+above, and not from a button. An image copied as an image arrives there as a file too, named `image.png` by the browser.
 
 ## Opening links
 

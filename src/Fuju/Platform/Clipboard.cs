@@ -32,6 +32,19 @@ public interface IClipboard
     bool SupportsImages => false;
 
     /// <summary>
+    /// Whether <see cref="GetFilesAsync"/> pastes files and folders. The default is false: on a platform that does not
+    /// implement it, reading files returns <see langword="null"/> and copying them returns false. In a browser files
+    /// can be pasted but not copied, which <see cref="SetFilesAsync"/> answers with false.
+    /// </summary>
+    bool SupportsFiles => false;
+
+    /// <summary>
+    /// Whether the system's clipboard says that files were cut rather than copied, as Windows and Linux do. The default
+    /// is false: macOS, iOS, Android and browsers have no such mark, so files are always copied there.
+    /// </summary>
+    bool SupportsCutFiles => false;
+
+    /// <summary>
     /// Whether the clipboard offers text for pasting, or <see langword="null"/> if finding out would need a read,
     /// a permission prompt or a wait for another application. An edit menu hides Paste only on a definite negative.
     /// This checks available formats where possible. A text format can still yield an empty string.
@@ -46,6 +59,13 @@ public interface IClipboard
     /// reading them.
     /// </summary>
     bool? HasImage => null;
+
+    /// <summary>
+    /// Whether the clipboard offers files or folders for pasting, or <see langword="null"/> if finding out would need a
+    /// read, a permission prompt or a wait for another application: on X11 while another application owns the
+    /// selection, and in a browser. This checks the offered formats only, on Android the clip's description.
+    /// </summary>
+    bool? HasFiles => null;
 
     /// <summary>Reads the clipboard as plain text.</summary>
     /// <param name="cancellationToken">Cancels a read that has not completed (one waiting on another application, say).</param>
@@ -133,6 +153,61 @@ public interface IClipboard
     /// </returns>
     ValueTask<bool> SetImageAsync(ReadOnlyMemory<byte> png) => ValueTask.FromResult(false);
 
+    /// <summary>
+    /// Reads the files and folders on the clipboard, as a file manager puts them there: the same items a drop of them
+    /// gives.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Windows reads <c>CF_HDROP</c>, or files offered as contents (a mail client's attachments), which are written to a
+    /// temporary folder first; macOS each pasteboard item's <c>public.file-url</c>; Linux <c>text/uri-list</c> or the
+    /// file managers' <c>x-special/gnome-copied-files</c>; iOS a copy of each item's file; Android the clip's
+    /// <c>content://</c> items. A browser gives files only with the paste event of the key being handled: call this from
+    /// the handler of <c>Ctrl</c>+<c>V</c> (<c>⌘V</c> on a Mac), and not beside another read of the clipboard.
+    /// </para>
+    /// <para>
+    /// A copied image file is a file and not an image: <see cref="GetImageAsync"/> does not read it. Reading may tell
+    /// the user, as reading a format does. <see cref="HasCutFilesAsync"/> says whether the files are to be moved.
+    /// </para>
+    /// </remarks>
+    /// <param name="cancellationToken">Cancels a read that has not completed (one waiting on another application, say).</param>
+    /// <returns>The items, or <see langword="null"/> when the clipboard holds none or access was refused.</returns>
+    ValueTask<StorageItem[]?> GetFilesAsync(CancellationToken cancellationToken = default) =>
+        cancellationToken.IsCancellationRequested ? ValueTask.FromCanceled<StorageItem[]?>(cancellationToken) : ValueTask.FromResult<StorageItem[]?>(null);
+
+    /// <summary>
+    /// Whether the files on the clipboard were cut: whoever pastes them moves them instead of copying them. The default
+    /// is false, as on systems without the mark (<see cref="SupportsCutFiles"/>).
+    /// </summary>
+    /// <remarks>
+    /// Windows says it with <c>Preferred DropEffect</c>, Linux with the first line of
+    /// <c>x-special/gnome-copied-files</c> or KDE's <c>application/x-kde-cutselection</c>. The Finder has no Cut for
+    /// files; it moves copied ones when they are pasted with <c>⌥⌘V</c>, which is the pasting application's command.
+    /// </remarks>
+    /// <param name="cancellationToken">Cancels a check that has not completed.</param>
+    ValueTask<bool> HasCutFilesAsync(CancellationToken cancellationToken = default) =>
+        cancellationToken.IsCancellationRequested ? ValueTask.FromCanceled<bool>(cancellationToken) : ValueTask.FromResult(false);
+
+    /// <summary>Replaces the clipboard's contents with files and folders, for a file manager or another application to paste.</summary>
+    /// <remarks>
+    /// The clipboard names the files and does not hold their contents: a file changed or deleted before it is pasted is
+    /// pasted as it then is, or not at all.
+    /// </remarks>
+    /// <param name="files">The files and folders. On a desktop each needs a <see cref="StorageItem.LocalPath"/>.</param>
+    /// <param name="cut">
+    /// Whether whoever pastes them should move them. It is the pasting application that moves the files; nothing happens
+    /// to them here. Ignored where the system has no such mark (<see cref="SupportsCutFiles"/>).
+    /// </param>
+    /// <returns>
+    /// Whether the clipboard now holds the files; <see langword="false"/>, with its contents unchanged, when there are
+    /// none, one of them cannot be given to another application, access was refused, or the platform cannot copy files.
+    /// </returns>
+    ValueTask<bool> SetFilesAsync(IReadOnlyList<StorageItem> files, bool cut = false)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        return ValueTask.FromResult(false);
+    }
+
     /// <summary>Replaces the clipboard's contents with plain text.</summary>
     /// <param name="text">The text.</param>
     /// <returns>Whether the clipboard now holds the text; <see langword="false"/> when access was refused.</returns>
@@ -167,7 +242,7 @@ public interface IClipboard
 
 /// <summary>
 /// What is put on the clipboard as text: plain text, which every clipboard takes, and other text formats by MIME
-/// type. Images are copied with <see cref="IClipboard.SetImageAsync"/>.
+/// type. Images are copied with <see cref="IClipboard.SetImageAsync"/>, files with <see cref="IClipboard.SetFilesAsync"/>.
 /// </summary>
 public sealed class ClipboardContent
 {

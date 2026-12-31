@@ -326,6 +326,42 @@ public sealed class X11WindowTests
         }
     }
 
+    [TestMethod]
+    public void TheClipboardRoundTripsFilesWithXclipAndSaysWhichWereCut()
+    {
+        using Xvfb x = new();
+        (LinuxPlatform platform, X11Window window, RecordingEvents events) = Open(x);
+        using (platform)
+        {
+            DrawAndSettle(platform, window, events);
+            X11Clipboard clipboard = (X11Clipboard)platform.Clipboard!;
+            string first = Path.Combine(x.RuntimeDirectory, "a b é.txt"), second = Path.Combine(x.RuntimeDirectory, "100% #1.png");
+            File.WriteAllText(first, "a");
+            File.WriteAllText(second, "b");
+
+            Assert.IsTrue(clipboard.SetFilesAsync([StorageItem.FromPath(first), StorageItem.FromPath(second)], cut: true).Result);
+            Assert.AreEqual(true, clipboard.HasFiles);
+            Assert.AreEqual(false, clipboard.HasText);
+            Assert.AreEqual(false, clipboard.HasImage);
+            Assert.IsTrue(clipboard.HasCutFilesAsync().Result);
+            CollectionAssert.AreEqual(new[] { first, second }, Array.ConvertAll(clipboard.GetFilesAsync().Result!, f => f.LocalPath));
+            Task<string> paste = Task.Run(() => x.Run("xclip", "-o -selection clipboard -t x-special/gnome-copied-files"));
+            _ = paste.ContinueWith(_ => platform.Loop.Wake(), TaskContinuationOptions.ExecuteSynchronously);
+            Assert.IsTrue(platform.Pump(() => paste.IsCompleted, 15_000), "xclip -o finished");
+            Assert.AreEqual("cut\n" + DragFormats.FileUri(first) + "\n" + DragFormats.FileUri(second), paste.Result);
+
+            string theirs = WriteFile(x, "copy\n" + DragFormats.FileUri(second));
+            x.Run("sh", "-c \"xclip -i -selection clipboard -t x-special/gnome-copied-files < " + theirs + " > /dev/null 2>&1\"");
+            Assert.IsTrue(platform.Pump(() => !clipboard.OwnsSelection, 5000), "xclip took the selection");
+            ValueTask<StorageItem[]?> files = clipboard.GetFilesAsync();
+            ValueTask<bool> cut = clipboard.HasCutFilesAsync();
+            Assert.IsTrue(platform.Pump(() => files.IsCompleted && cut.IsCompleted, 15_000), "the reads completed");
+            CollectionAssert.AreEqual(new[] { second }, Array.ConvertAll(files.Result!, f => f.LocalPath));
+            Assert.IsFalse(cut.Result);
+            window.Close();
+        }
+    }
+
     private static byte[] ReadImage(X11Clipboard clipboard, LinuxPlatform platform, string what)
     {
         byte[]? data = null;

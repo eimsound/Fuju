@@ -144,6 +144,19 @@ public sealed class DesktopIntegrationTests
             Assert.AreEqual("plain", ui.FindByTestId<TextNode>("pad").Content);
         }
 
+        using (var ui = UITest.Mount(() => new FileShelf()))
+        {
+            StorageItem[] files = [StorageItem.FromPath("/tmp/a.txt"), StorageItem.FromPath("/tmp/b.png")];
+            ui.Focus(ui.FindByTestId("shelf"));
+            ui.Platform.TestClipboard.Files = files;
+            ui.PressShortcut('v');
+            ui.RunUntilIdle();
+            Assert.AreEqual("a.txt, b.png", ui.FindByTestId<TextNode>("shelf").Content);
+            ui.Platform.TestClipboard.Text = "text";
+            ui.PressShortcut('c');
+            CollectionAssert.AreEqual(files, ui.Platform.TestClipboard.Files);
+        }
+
         using (var ui = UITest.Mount(() => new PicturePad()))
         {
             ui.Focus(ui.FindByTestId("picture-pad"));

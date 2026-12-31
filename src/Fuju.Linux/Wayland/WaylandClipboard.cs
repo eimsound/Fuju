@@ -27,7 +27,8 @@ namespace Fuju.Linux.Wayland;
 /// recent input event (the platform keeps the last one). Each request for the text gets a descriptor that is written
 /// from the event loop without blocking. The source stays until another client takes the selection. Content with other
 /// formats offers each under its MIME type (<c>text/html</c>, <c>text/markdown</c>, …) beside the text types and serves
-/// it as UTF-8 when that type is asked for.
+/// it as UTF-8 when that type is asked for. Files are offered in the types of <see cref="ClipboardFiles"/>, without the
+/// text ones.
 /// </para>
 /// </remarks>
 internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDisposable
@@ -55,6 +56,7 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
     private byte[]? _sourceText;
     private string? _sourceString;
     private byte[]? _sourceImage; // PNG.
+    private ClipboardFiles? _sourceFiles;
     private byte[][]? _sourceTypes; // The other formats' MIME types, null-terminated.
     private byte[][]? _sourceData; // Their data, as UTF-8.
     private ClipboardContent? _sourceContent;
@@ -91,10 +93,19 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
     public bool SupportsImages => true;
 
     /// <inheritdoc/>
+    public bool SupportsFiles => true;
+
+    /// <inheritdoc/>
+    public bool SupportsCutFiles => true;
+
+    /// <inheritdoc/>
     public bool? HasText => _source != 0 ? !string.IsNullOrEmpty(_sourceString) : _selection != 0 && _selectionTypes != 0;
 
     /// <inheritdoc/>
-    public bool? HasImage => _source != 0 ? _sourceImage is not null : _selection != 0 && OfferedImageType() is not null;
+    public bool? HasImage => _source != 0 ? _sourceImage is not null : Offered(ClipboardFormats.ImageTypes) is not null;
+
+    /// <inheritdoc/>
+    public bool? HasFiles => _source != 0 ? _sourceFiles is not null : Offered(ClipboardFiles.ReadTypes) is not null;
 
     /// <inheritdoc />
     public ValueTask<string?> GetTextAsync(CancellationToken cancellationToken = default)
@@ -119,9 +130,53 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
             return ValueTask.FromResult<byte[]?>(_sourceImage is { } own ? [.. own] : null);
         if (cancellationToken.IsCancellationRequested)
             return ValueTask.FromCanceled<byte[]?>(cancellationToken);
-        if (OfferedImageType() is not { } source)
+        if (Offered(ClipboardFormats.ImageTypes) is not { } source)
             return ValueTask.FromResult<byte[]?>(null);
-        return new ValueTask<byte[]?>(ClipboardFormats.ReadImage(ReceiveBytes(Encoding.UTF8.GetBytes(source.Offered + "\0"), cancellationToken), source.Mime, cancellationToken));
+        return new ValueTask<byte[]?>(ClipboardFormats.ReadImage(ReceiveBytes(source.Offered, cancellationToken), source.Mime, cancellationToken));
+    }
+
+    /// <inheritdoc />
+    public ValueTask<StorageItem[]?> GetFilesAsync(CancellationToken cancellationToken = default)
+    {
+        _display.Platform.RequireUiThread();
+        if (cancellationToken.IsCancellationRequested)
+            return ValueTask.FromCanceled<StorageItem[]?>(cancellationToken);
+        if (_source != 0)
+            return ValueTask.FromResult(_sourceFiles?.Items);
+        return Offered(ClipboardFiles.ReadTypes) is { } type
+            ? new ValueTask<StorageItem[]?>(ClipboardFiles.ReadAsync(ReceiveBytes(type.Offered, cancellationToken)))
+            : ValueTask.FromResult<StorageItem[]?>(null);
+    }
+
+    /// <inheritdoc />
+    public ValueTask<bool> HasCutFilesAsync(CancellationToken cancellationToken = default)
+    {
+        _display.Platform.RequireUiThread();
+        if (cancellationToken.IsCancellationRequested)
+            return ValueTask.FromCanceled<bool>(cancellationToken);
+        if (_source != 0)
+            return ValueTask.FromResult(_sourceFiles is { IsCut: true });
+        return Offered(ClipboardFiles.CutTypes) is { } type
+            ? new ValueTask<bool>(ClipboardFiles.SaysCutAsync(ReceiveBytes(type.Offered, cancellationToken)))
+            : ValueTask.FromResult(false);
+    }
+
+    /// <inheritdoc />
+    public ValueTask<bool> SetFilesAsync(IReadOnlyList<StorageItem> files, bool cut = false)
+    {
+        if (ClipboardFiles.From(files, cut) is not { } copied || !CreateSource())
+            return ValueTask.FromResult(false);
+        byte[][] types = Array.ConvertAll(copied.Types, type => Encoding.UTF8.GetBytes(type + "\0"));
+        foreach (byte[] mime in types)
+        {
+            fixed (byte* p = mime)
+                WlDataSource.Offer(_source, p);
+        }
+
+        _sourceFiles = copied;
+        _sourceTypes = types;
+        _sourceData = copied.Data;
+        return SetSelection();
     }
 
     /// <inheritdoc />
@@ -134,12 +189,12 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
             return ValueTask.FromResult<string?>(null);
         _display.Platform.RequireUiThread();
         if (_source != 0)
-            return ValueTask.FromResult(_sourceContent?.Get(mimeType));
+            return ValueTask.FromResult(_sourceContent?.Get(mimeType) ?? _sourceFiles?.Get(mimeType));
         if (OfferedType(mimeType) is not { } offered)
             return ValueTask.FromResult<string?>(null);
         if (cancellationToken.IsCancellationRequested)
             return ValueTask.FromCanceled<string?>(cancellationToken);
-        return new ValueTask<string?>(ClipboardFormats.ReadText(ReceiveBytes(Encoding.UTF8.GetBytes(offered + "\0"), cancellationToken)));
+        return new ValueTask<string?>(ClipboardFormats.ReadText(ReceiveBytes(offered, cancellationToken)));
     }
 
     /// <inheritdoc />
@@ -152,7 +207,7 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
         if (ClipboardFormats.IsPlainText(mimeType))
             return ValueTask.FromResult(_source != 0 ? _sourceString is not null : _selection != 0 && _selectionTypes != 0);
         if (_source != 0)
-            return ValueTask.FromResult(_sourceContent?.Get(mimeType) is not null || (_sourceImage is not null && ClipboardFormats.IsPng(mimeType)));
+            return ValueTask.FromResult(_sourceContent?.Get(mimeType) is not null || _sourceFiles?.Get(mimeType) is not null || (_sourceImage is not null && ClipboardFormats.IsPng(mimeType)));
         return ValueTask.FromResult(OfferedType(mimeType) is not null);
     }
 
@@ -171,14 +226,14 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
     }
 
     /// <summary>
-    /// The selection's image type in preference order, as the offer spells it and the MIME type it matched; null if
-    /// it offers no image.
+    /// The first of the types, in preference order, that the selection has, as the offer spells it and the MIME type it
+    /// matched; null if it offers none of them.
     /// </summary>
-    private (string Offered, string Mime)? OfferedImageType()
+    private (string Offered, string Mime)? Offered(string[] types)
     {
         if (_selection == 0 || !_offers.TryGetValue(_selection, out Offer? offer))
             return null;
-        foreach (string preferred in ClipboardFormats.ImageTypes)
+        foreach (string preferred in types)
         {
             foreach (string type in offer.Types)
             {
@@ -189,6 +244,9 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
 
         return null;
     }
+
+    private Task<byte[]?> ReceiveBytes(string type, CancellationToken cancellationToken) =>
+        ReceiveBytes(Encoding.UTF8.GetBytes(type + "\0"), cancellationToken);
 
     /// <summary>Asks the selection for a type (null-terminated) into a pipe, read from the event loop.</summary>
     private Task<byte[]?> ReceiveBytes(byte[] mime, CancellationToken cancellationToken)
@@ -311,6 +369,8 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
     {
         if (_sourceImage is not null)
             return OfferedType("image/png") is not null;
+        if (_sourceFiles is { } files)
+            return Array.TrueForAll(files.Types, type => OfferedType(type) is not null);
         if (_selectionTypes != (1 << TextTypes.Length) - 1)
             return false;
         if (_sourceContent is { } content)
@@ -492,6 +552,7 @@ internal sealed unsafe class WaylandClipboard : WaylandListener, IClipboard, IDi
         _sourceText = null;
         _sourceString = null;
         _sourceImage = null;
+        _sourceFiles = null;
         _sourceTypes = null;
         _sourceData = null;
         _sourceContent = null;

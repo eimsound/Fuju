@@ -44,4 +44,29 @@ public sealed class ClipboardPageTests
             ui.Expect("clipboard-image-pasted").IsAbsent();
         }
     }
+
+    [TestMethod]
+    public void TheFilesExamplePastesFilesAndCutsThem()
+    {
+        (UITest ui, AppState state) = GalleryHarness.Mount();
+        using (ui)
+        {
+            GalleryHarness.Show(ui, state, "clipboard");
+            ui.Click("clipboard-files-copy");
+            ui.Expect("clipboard-files-status").ContainsText("Paste files first");
+
+            StorageItem file = StorageItem.FromPath("/tmp/notes.txt");
+            ui.Platform.TestClipboard.Files = [file];
+            ui.Focus(ui.FindByTestId("clipboard-files-target"));
+            ui.PressShortcut('v');
+            ui.RunUntilIdle();
+            ui.Expect("clipboard-files-status").HasText("Pasted:");
+
+            ui.Platform.TestClipboard.Text = "text";
+            ui.Click("clipboard-files-cut");
+            ui.Expect("clipboard-files-status").HasText("Cut:");
+            CollectionAssert.AreEqual(new[] { file }, ui.Platform.TestClipboard.Files);
+            Assert.IsTrue(ui.Platform.TestClipboard.FilesAreCut);
+        }
+    }
 }

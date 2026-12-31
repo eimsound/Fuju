@@ -413,7 +413,10 @@ part, so one source states them all without conditional compilation.
   browser's `image/*` clipboard item through a canvas), and copying writes PNG beside the system's own formats
   where they differ. A file list (Windows `CF_HDROP`, macOS `public.file-url`, a Linux `text/uri-list`) is not an
   image: the platforms look only for image formats. The default returns `null` and `false`; `TestClipboard` keeps a
-  PNG in `Image`. Converting uses the shared `ClipboardImage` helper (compiled into the native platform assemblies):
+  PNG in `Image`.
+  Files have theirs too: `GetFilesAsync` gives the `StorageItem`s a drop gives and `SetFilesAsync` takes them, with
+  `HasFiles` and `SupportsFiles`; `HasCutFilesAsync` and `cut` carry the mark that whoever pastes moves the files,
+  which Windows and Linux have (`SupportsCutFiles`). `TestClipboard` keeps them in `Files` and `FilesAreCut`. Converting an image uses the shared `ClipboardImage` helper (compiled into the native platform assemblies):
   it checks PNG structure and encodes straight-alpha RGBA as PNG.
 - **Window focus.** `IPlatformWindow.IsFocused` and `OnFocusChanged` report whether the window has keyboard focus (on
   macOS: the key window of the active application). Shortcuts, focus styles and popup dismissal depend on it.
@@ -738,7 +741,9 @@ assumptions the web and the mobile systems cannot meet:
   to PNG. `AndroidClipboard` writes text, HTML and images: an image is a `content://` `ClipData` URI in the
   application's cache, served by `ClipboardImageProvider` (a `[ContentProvider]` under
   `${applicationId}.clipboard`), and another application's image clip URI is read through the content resolver,
-  converted with `BitmapFactory` when it is not PNG.
+  converted with `BitmapFactory` when it is not PNG. Files are item providers on iOS, loaded as a drop's are
+  (`iOSDragData.LoadFiles`), and `content://` clip items on Android; both copy what another application could not open
+  where it is, on Android into the cache, from where `ClipboardImageProvider` serves it too.
 - **Drag and drop.** A browser decides when a drag starts and wants every format in `dragstart`, so the source
   contract lets a platform call `IPlatformDragSource.Provide` for every format when the drag starts, and drop data is
   read only after the drop (see "File pickers and drag and drop"). `Fuju.Web` receives files as a copy.
@@ -750,7 +755,9 @@ assumptions the web and the mobile systems cannot meet:
   the paste event of the key being handled, as text is. An image is one `image/png` `ClipboardItem` written through
   `navigator.clipboard.write`, and a read takes the first `image/*` item, converting it to PNG on a canvas when it
   is not PNG; both need the asynchronous Clipboard API (a secure context) and user input. Bytes travel base64-encoded
-  through the scratch buffer with the text clipboard callbacks, so no additional callback slots are needed.
+  through the scratch buffer with the text clipboard callbacks, so no additional callback slots are needed. Files come
+  only from the paste event (`clipboardData.files`), on secure pages too, and are registered as a drop's are; browsers
+  have no way to write them.
 - **Accessibility.** `WebAccessibility` reads `AccessibilityTree.ReadRoot()`, acknowledges delivery and sends the tree
   as JSON to `fuju_web.lib.js`, which mirrors it into a transparent DOM tree inside the window's container element and
   routes the DOM's clicks, focus and slider changes back to `tree.Perform`.
@@ -826,7 +833,8 @@ feature parts reach AppKit only when their feature is used.
   (`availableTypeFromArray:` would also answer for types the system converts to, plain text from HTML). An image is
   written as `public.png` data (`setData:forType:`) and pasted from `public.png` as it is, else from the first
   offered image pasteboard type (`public.tiff`, `public.jpeg`, HEIC, WebP, GIF, BMP, AVIF) decoded by
-  `ImageIODecoder` and encoded as PNG; `HasImage` checks the pasteboard's `types` for those image types.
+  `ImageIODecoder` and encoded as PNG; `HasImage` checks the pasteboard's `types` for those image types. Files are
+  written as `NSURL` objects, one item each, and read as a drop's (`MacDragData.Read`).
 - **Unused load commands are dropped.** `Fuju.Apple.targets` links with `-Wl,-dead_strip_dylibs`, which removes the libraries the
   .NET link line names for runtime features Fuju does not use (the Swift runtime, ICU, CryptoKit, Network, Security, GSS) and AppKit's.
 
@@ -907,7 +915,8 @@ WIC, written against Windows 11 only. The window's parts are partial files of `W
   alpha), a `CF_DIB` block (BITMAPINFOHEADER, 32-bit BI_RGB, opaque) and the registered `PNG` format with the PNG
   bytes, and pasted from `PNG` as it is when it is a valid PNG, else from `CF_DIBV5` or `CF_DIB` (8, 16, 24 or 32
   bits, BI_RGB or BI_BITFIELDS masks) converted to PNG; `HasImage` checks those formats and `CF_BITMAP` without
-  opening the clipboard.
+  opening the clipboard. Files are `CF_HDROP` with `Preferred DropEffect` (copy, or move when cut); files offered as
+  contents are read through `OleGetClipboard` and `OleVirtualFiles`, as a drop's are.
 - **Popups** are owned `WS_POPUP` windows with `WS_EX_NOACTIVATE` and `WS_EX_TOOLWINDOW` that answer `WM_MOUSEACTIVATE`
   with `MA_NOACTIVATE` and are shown with `SW_SHOWNA` after their first frame; placement uses the monitor that holds
   the anchor's centre, and a DPI change places them again from the request (`Win32Window.Popup.cs`).
@@ -1013,7 +1022,9 @@ Wayland and X11 (the table under "Windows and window features").
   `UTF8_STRING`, `text/plain`, `TEXT` and `STRING`, and a content's other formats beside it under their MIME types
   (Wayland's offered types, X11 targets whose atoms are named by them), as UTF-8. An image is offered as `image/png` and
   pasted from the first of `image/png`, `image/x-png`, `image/webp`, `image/jpeg`, `image/jpg` and `image/gif` the
-  selection offers: PNG as it is, others decoded by `NativeImageDecoder` and encoded as PNG. **Cursors**: Wayland's cursor-shape-v1 by name, else the
+  selection offers: PNG as it is, others decoded by `NativeImageDecoder` and encoded as PNG. Files (`Platform/ClipboardFiles.cs`) are offered as
+  `text/uri-list`, `x-special/gnome-copied-files` (the GNOME family's, whose first line is `copy` or `cut`) and
+  `application/x-kde-cutselection` (KDE's `1` for cut), and pasted from the first of the first two. **Cursors**: Wayland's cursor-shape-v1 by name, else the
   cursor theme through libwayland-cursor (`XCURSOR_THEME`, `XCURSOR_SIZE`); X11 through libXcursor, else the core
   cursor font.
 - **Windows and title bars.** Wayland: server-side decorations through xdg-decoration where offered; otherwise the

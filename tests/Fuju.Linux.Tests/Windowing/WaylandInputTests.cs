@@ -1,3 +1,4 @@
+using Fuju.Linux.Platform;
 using Fuju.Linux.Wayland;
 using Fuju.Platform;
 
@@ -284,6 +285,37 @@ public sealed class WaylandInputTests
         s.Pump(() => html.IsCompleted, "GetFormatAsync completes");
         Assert.AreEqual("<b>héllo</b> 世界", html.Result);
         Assert.IsNull(clipboard.GetFormatAsync("text/markdown").Result);
+    }
+
+    [TestMethod]
+    public void TheClipboardRoundTripsFilesWithOtherClientsAndSaysWhichWereCut()
+    {
+        using Session s = new();
+        IClipboard clipboard = s.Platform.Clipboard ?? throw new AssertFailedException("no clipboard");
+        s.Input.Tap(KeyA);
+        s.Pump(() => s.Events.Keys.Count >= 2, "keys");
+        string file = Path.Combine(s.Sway.RuntimeDirectory, "a b é.txt");
+        File.WriteAllText(file, "a");
+
+        ValueTask<bool> set = clipboard.SetFilesAsync([StorageItem.FromPath(file)], cut: true);
+        s.Pump(() => set.IsCompleted, "SetFilesAsync completes");
+        Assert.IsTrue(set.Result);
+        Assert.AreEqual(true, clipboard.HasFiles);
+        Assert.AreEqual(false, clipboard.HasText);
+        Assert.IsTrue(clipboard.HasCutFilesAsync().Result);
+        Assert.AreEqual(file, clipboard.GetFilesAsync().Result!.Single().LocalPath);
+        Task<string> paste = Task.Run(() => s.Sway.Run("wl-paste", "--no-newline --type x-special/gnome-copied-files"));
+        _ = paste.ContinueWith(_ => s.Platform.Loop.Wake(), TaskContinuationOptions.ExecuteSynchronously);
+        s.Pump(() => paste.IsCompleted, "wl-paste finished");
+        Assert.AreEqual("cut\n" + DragFormats.FileUri(file), paste.Result);
+
+        s.Sway.Run("wl-copy", "--type text/uri-list -- " + DragFormats.FileUri(file));
+        s.Pump(() => !((WaylandClipboard)clipboard).OwnsSelection, "the selection moved to wl-copy");
+        s.Pump(() => clipboard.HasFiles == true, "the file offer arrived");
+        ValueTask<StorageItem[]?> get = clipboard.GetFilesAsync();
+        s.Pump(() => get.IsCompleted, "GetFilesAsync completes");
+        Assert.AreEqual(file, get.Result!.Single().LocalPath);
+        Assert.IsFalse(clipboard.HasCutFilesAsync().Result, "no type says so");
     }
 
     [TestMethod]

@@ -54,6 +54,39 @@ public sealed unsafe class ClipboardTests
     }
 
     [TestMethod]
+    public void FilesAreCopiedAndCutAsExplorerWritesThem()
+    {
+        UiThread.Run(() =>
+        {
+            using WindowsPlatform platform = new();
+            IClipboard clipboard = platform.Clipboard!;
+            string first = Path.Combine(Path.GetTempPath(), "a b é.txt");
+            string second = Path.Combine(Path.GetTempPath(), "100% #1.png");
+            Assert.IsTrue(clipboard.SetTextAsync("text").Result);
+            Assert.IsFalse(clipboard.HasFiles);
+            Assert.IsNull(clipboard.GetFilesAsync().Result);
+            Assert.IsFalse(clipboard.SetFilesAsync([]).Result);
+            Assert.AreEqual("text", clipboard.GetTextAsync().Result, "no files leave the clipboard as it was");
+
+            Assert.IsTrue(clipboard.SetFilesAsync([StorageItem.FromPath(first), StorageItem.FromPath(second)]).Result);
+            Assert.IsTrue(clipboard.HasFiles);
+            Assert.IsFalse(clipboard.HasImage, "an image file is a file, not an image");
+            Assert.IsFalse(clipboard.HasText);
+            Assert.AreEqual(1u, BitConverter.ToUInt32(Read(Win32Clipboard.DropEffectFormatName)));
+            Assert.IsFalse(clipboard.HasCutFilesAsync().Result);
+            CollectionAssert.AreEqual(new[] { first, second }, Array.ConvertAll(clipboard.GetFilesAsync().Result!, f => f.LocalPath));
+
+            Assert.IsTrue(clipboard.SetFilesAsync([StorageItem.FromPath(first)], cut: true).Result);
+            Assert.AreEqual(2u, BitConverter.ToUInt32(Read(Win32Clipboard.DropEffectFormatName)));
+            Assert.IsTrue(clipboard.HasCutFilesAsync().Result);
+
+            Assert.IsTrue(clipboard.SetTextAsync("text").Result);
+            Assert.IsFalse(clipboard.HasFiles);
+            Assert.IsFalse(clipboard.HasCutFilesAsync().Result);
+        });
+    }
+
+    [TestMethod]
     public void AnotherProgramsHtmlIsReadAsItsFragmentAndItsFormatsAreSeenWithoutReading()
     {
         UiThread.Run(() =>

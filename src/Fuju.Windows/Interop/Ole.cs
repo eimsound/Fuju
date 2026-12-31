@@ -229,6 +229,9 @@ internal static unsafe partial class Ole
     internal static partial int OleInitialize(void* reserved);
 
     [LibraryImport(Libraries.Ole32)]
+    internal static partial int OleGetClipboard(void** dataObject);
+
+    [LibraryImport(Libraries.Ole32)]
     internal static partial int CoGetApartmentType(int* type, int* qualifier);
 
     [LibraryImport(Libraries.Ole32)]

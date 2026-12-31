@@ -65,6 +65,44 @@ public sealed class ClipboardFormatTests
     }
 
     [TestMethod]
+    public void AClipboardWithoutFilesOffersNoneAndTakesNone()
+    {
+        IClipboard clipboard = new TextOnly("a");
+        Assert.IsFalse(clipboard.SupportsFiles);
+        Assert.IsFalse(clipboard.SupportsCutFiles);
+        Assert.IsNull(clipboard.HasFiles);
+        Assert.IsNull(clipboard.GetFilesAsync().Result);
+        Assert.IsFalse(clipboard.HasCutFilesAsync().Result);
+        Assert.IsFalse(clipboard.SetFilesAsync([StorageItem.FromPath("/a.txt")]).Result);
+        Assert.IsTrue(clipboard.GetFilesAsync(new CancellationToken(true)).IsCanceled);
+        Assert.IsTrue(clipboard.HasCutFilesAsync(new CancellationToken(true)).IsCanceled);
+    }
+
+    [TestMethod]
+    public void TheTestClipboardHoldsFilesInPlaceOfEverythingElse()
+    {
+        var clipboard = new TestClipboard { Text = "text" };
+        StorageItem file = StorageItem.FromPath("/a.txt");
+        Assert.IsFalse(clipboard.SetFilesAsync([]).Result);
+        Assert.AreEqual("text", clipboard.Text);
+
+        Assert.IsTrue(clipboard.SetFilesAsync([file], cut: true).Result);
+        Assert.IsTrue(clipboard.HasFiles);
+        Assert.IsTrue(clipboard.HasCutFilesAsync().Result);
+        Assert.IsNull(clipboard.Text);
+        CollectionAssert.AreEqual(new[] { file }, clipboard.GetFilesAsync().Result);
+
+        clipboard.Files = [file];
+        Assert.IsFalse(clipboard.HasCutFilesAsync().Result);
+        clipboard.Text = "text";
+        Assert.IsFalse(clipboard.HasFiles);
+        Assert.IsNull(clipboard.GetFilesAsync().Result);
+        clipboard.Files = [file];
+        clipboard.Image = [1];
+        Assert.IsNull(clipboard.Files);
+    }
+
+    [TestMethod]
     public void TheTestClipboardReadsTheFormatsOfTheContentLastPutOnIt()
     {
         var clipboard = new TestClipboard();

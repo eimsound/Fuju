@@ -309,7 +309,8 @@ Set `IClipboard.SupportsCustomFormats` only when an application-defined MIME typ
 plain text and HTML. Otherwise the drawn editor copies and pastes the token's alternative text. Set
 `IClipboard.SupportsImages` and implement `SetImageAsync`/`GetImageAsync` (and `HasImage` where the system knows)
 only when the system's clipboard carries images: PNG bytes in and out, other formats converted where the platform
-has an image decoder.
+has an image decoder. Set `IClipboard.SupportsFiles` and implement `GetFilesAsync`/`SetFilesAsync` (and `HasFiles`)
+when it carries files, and `SupportsCutFiles` with `HasCutFilesAsync` when it says whether they were cut.
 
 - Route every key on the control through `IWindowEvents.OnKey` first and prevent the control's own action when the
   core handled it.

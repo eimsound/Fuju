@@ -10,7 +10,7 @@ namespace Fuju.iOS;
 
 /// <summary>
 /// The iOS clipboard over <see cref="UIPasteboard.General"/>: plain text, <c>text/html</c> and PNG images written,
-/// those and other formats read.
+/// those and other formats read; files as item providers, one for each.
 /// </summary>
 internal sealed class iOSClipboard : IClipboard
 {
@@ -25,10 +25,69 @@ internal sealed class iOSClipboard : IClipboard
     public bool SupportsImages => true;
 
     /// <inheritdoc/>
+    public bool SupportsFiles => true;
+
+    /// <inheritdoc/>
     public bool? HasText => UIPasteboard.General.HasStrings;
 
     /// <inheritdoc/>
     public bool? HasImage => UIPasteboard.General.Contains(ImageTypes);
+
+    /// <summary>Whether an item is a file, by the types and names its providers list, which loads none of their data.</summary>
+    /// <inheritdoc/>
+    public bool? HasFiles => Array.Exists(UIPasteboard.General.ItemProviders, IsFile);
+
+    /// <summary>
+    /// Whether an item is a file, as in a drag. An image copied as an image also has content that is neither text nor a
+    /// URL, but no name and nothing to open in place; that is not a file.
+    /// </summary>
+    private static bool IsFile(NSItemProvider provider) =>
+        iOSDragData.IsFile(provider) &&
+        (provider.SuggestedName is { Length: > 0 } || provider.RegisteredContentTypesForOpenInPlace is { Length: > 0 } ||
+         !Array.Exists(ImageTypes, provider.HasItemConformingTo));
+
+    /// <inheritdoc/>
+    public ValueTask<StorageItem[]?> GetFilesAsync(CancellationToken cancellationToken = default)
+    {
+        if (cancellationToken.IsCancellationRequested)
+            return ValueTask.FromCanceled<StorageItem[]?>(cancellationToken);
+        NSItemProvider[] providers = Array.FindAll(UIPasteboard.General.ItemProviders, IsFile);
+        return providers.Length == 0
+            ? ValueTask.FromResult<StorageItem[]?>(null)
+            : new ValueTask<StorageItem[]?>(iOSDragData.LoadFiles(providers).WaitAsync(cancellationToken));
+    }
+
+    /// <summary>
+    /// Copies files as item providers of their URLs. The system reads a file from its URL when it is pasted, so one
+    /// outside the application's container, readable only through its security scope, is copied into the temporary
+    /// folder first.
+    /// </summary>
+    /// <inheritdoc/>
+    public ValueTask<bool> SetFilesAsync(IReadOnlyList<StorageItem> files, bool cut = false)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        return files.Count == 0 ? ValueTask.FromResult(false) : new ValueTask<bool>(WriteFiles([.. files]));
+    }
+
+    private static async Task<bool> WriteFiles(StorageItem[] files)
+    {
+        var providers = new NSItemProvider[files.Length];
+        for (int i = 0; i < files.Length; i++)
+        {
+            string? path = files[i].LocalPath ?? files[i] switch
+            {
+                iOSFileItem file => await Task.Run(() => iOSStorage.Access(file.Scope, () => iOSDragData.Copy(file.Url))?.LocalPath).ConfigureAwait(true),
+                iOSFolderItem folder => await Task.Run(() => iOSStorage.Access(folder.Scope, () => iOSDragData.Copy(folder.Url))?.LocalPath).ConfigureAwait(true),
+                _ => null,
+            };
+            if (path is null || !(File.Exists(path) || Directory.Exists(path)))
+                return false;
+            providers[i] = new NSItemProvider(NSUrl.CreateFileUrl(path)) { SuggestedName = Path.GetFileName(path) };
+        }
+
+        UIPasteboard.General.ItemProviders = providers;
+        return true;
+    }
 
     /// <inheritdoc/>
     public ValueTask<string?> GetTextAsync(CancellationToken cancellationToken = default)

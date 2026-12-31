@@ -4,6 +4,14 @@ using Fuju.Platform;
 
 namespace Fuju.Linux.Platform;
 
+/// <summary>What a read of the first offered one of several types gave: the type as it was asked for, and the bytes.</summary>
+internal sealed class ClipboardData(string type, byte[] bytes)
+{
+    public string Type => type;
+
+    public byte[] Bytes => bytes;
+}
+
 /// <summary>How the clipboard's formats other than plain text are read on Linux, where Wayland and X11 name them by MIME type.</summary>
 internal static class ClipboardFormats
 {
@@ -59,12 +67,13 @@ internal static class ClipboardFormats
         return data is null ? null : Decode(data);
     }
 
-    /// <summary>Decodes a format's bytes as text, waiting with a cancellation token; null when it gave none.</summary>
-    public static async Task<string?> ReadText(Task<byte[]?> bytes, CancellationToken cancellationToken)
-    {
-        byte[]? data = await (cancellationToken.CanBeCanceled ? bytes.WaitAsync(cancellationToken) : bytes).ConfigureAwait(true);
-        return data is null ? null : Decode(data);
-    }
+    /// <inheritdoc cref="ReadText(Task{byte[]})"/>
+    public static async Task<string?> ReadText(Task<ClipboardData?> read) =>
+        await read.ConfigureAwait(true) is { } data ? Decode(data.Bytes) : null;
+
+    /// <summary>The image a read of the first of <see cref="ImageTypes"/> gave, as PNG; null when it gave none.</summary>
+    public static async Task<byte[]?> ReadImage(Task<ClipboardData?> read, CancellationToken cancellationToken) =>
+        await read.ConfigureAwait(true) is { } data ? ImageToPng(data.Bytes, data.Type, cancellationToken) : null;
 
     /// <summary>Reads the first offered image type (Wayland): null when none is offered or its read gave nothing.</summary>
     public static async Task<byte[]?> ReadImage(Task<byte[]?> bytes, string mimeType, CancellationToken cancellationToken)

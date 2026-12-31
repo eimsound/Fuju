@@ -193,6 +193,13 @@ internal static unsafe class Browser
     public static extern int fuju_web_clipboard_read_image(int request);
 
     /// <summary>
+    /// Reads the clipboard's files from the paste event of the key being handled, answered as a file picker's items;
+    /// 0 the result arrives through the clipboard callback, -1 not possible now.
+    /// </summary>
+    [DllImport(Libraries.Browser)]
+    public static extern int fuju_web_clipboard_read_files(int request);
+
+    /// <summary>
     /// Reads a format of the clipboard by MIME type, or with <paramref name="check"/> 1 only whether it is there (the
     /// result <c>"1"</c>, else empty); returns as <see cref="fuju_web_clipboard_read"/> does, the result empty where
     /// the clipboard has no such type.

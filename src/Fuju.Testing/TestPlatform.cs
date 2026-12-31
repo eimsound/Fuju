@@ -299,13 +299,15 @@ public sealed partial class TestPlatform : IPlatform, IPlatformUriLauncher, IPla
     }
 }
 
-/// <summary>A clipboard that holds a string, a PNG image, and the other formats of the content last put on it, in memory.</summary>
+/// <summary>A clipboard that holds a string, a PNG image, files, or the other formats of the content last put on it, in memory.</summary>
 public sealed class TestClipboard : IClipboard
 {
     private string? _text;
     private byte[]? _image;
+    private StorageItem[]? _files;
+    private bool _cut;
 
-    /// <summary>The text on the clipboard, or <see langword="null"/>. Setting it drops the other formats and any image.</summary>
+    /// <summary>The text on the clipboard, or <see langword="null"/>. Setting it drops the other formats, any image and any files.</summary>
     public string? Text
     {
         get => _text;
@@ -314,6 +316,7 @@ public sealed class TestClipboard : IClipboard
             _text = value;
             Content = null;
             _image = null;
+            SetFiles(null, false);
         }
     }
 
@@ -329,10 +332,38 @@ public sealed class TestClipboard : IClipboard
             _image = value;
             _text = null;
             Content = null;
+            SetFiles(null, false);
         }
     }
 
-    /// <summary>The content last put on the clipboard with <see cref="SetContentAsync"/>, or <see langword="null"/> after text or an image alone was.</summary>
+    /// <summary>
+    /// The files on the clipboard, or <see langword="null"/>. Setting it drops the text, the other formats and the image
+    /// and marks the files as copied; as a file manager's copy puts them on the clipboard in a test.
+    /// </summary>
+    public StorageItem[]? Files
+    {
+        get => _files;
+        set
+        {
+            Text = null;
+            SetFiles(value, false);
+        }
+    }
+
+    /// <summary>Whether <see cref="Files"/> were cut rather than copied (<see cref="SetFilesAsync"/>). Settable, for a file manager's cut in a test.</summary>
+    public bool FilesAreCut
+    {
+        get => _cut;
+        set => _cut = value;
+    }
+
+    private void SetFiles(StorageItem[]? files, bool cut)
+    {
+        _files = files;
+        _cut = cut;
+    }
+
+    /// <summary>The content last put on the clipboard with <see cref="SetContentAsync"/>, or <see langword="null"/> after text, an image or files alone were.</summary>
     public ClipboardContent? Content { get; private set; }
 
     /// <summary>The clipboard's data in a format other than plain text, or <see langword="null"/> if it has none in it.</summary>
@@ -346,10 +377,19 @@ public sealed class TestClipboard : IClipboard
     public bool SupportsImages => true;
 
     /// <inheritdoc/>
+    public bool SupportsFiles => true;
+
+    /// <inheritdoc/>
+    public bool SupportsCutFiles => true;
+
+    /// <inheritdoc/>
     public bool? HasText => !string.IsNullOrEmpty(Text);
 
     /// <inheritdoc/>
     public bool? HasImage => Image is { Length: > 0 };
+
+    /// <inheritdoc/>
+    public bool? HasFiles => Files is { Length: > 0 };
 
     /// <inheritdoc/>
     public ValueTask<string?> GetTextAsync(CancellationToken cancellationToken = default) => new(Text);
@@ -365,9 +405,34 @@ public sealed class TestClipboard : IClipboard
     /// <inheritdoc/>
     public ValueTask<bool> SetImageAsync(ReadOnlyMemory<byte> png)
     {
-        _image = png.ToArray();
-        _text = null;
-        Content = null;
+        Image = png.ToArray();
+        return new ValueTask<bool>(true);
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<StorageItem[]?> GetFilesAsync(CancellationToken cancellationToken = default)
+    {
+        if (cancellationToken.IsCancellationRequested)
+            return ValueTask.FromCanceled<StorageItem[]?>(cancellationToken);
+        return new(Files is { Length: > 0 } files ? [.. files] : null);
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<bool> HasCutFilesAsync(CancellationToken cancellationToken = default)
+    {
+        if (cancellationToken.IsCancellationRequested)
+            return ValueTask.FromCanceled<bool>(cancellationToken);
+        return new(FilesAreCut && Files is { Length: > 0 });
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<bool> SetFilesAsync(IReadOnlyList<StorageItem> files, bool cut = false)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        if (files.Count == 0)
+            return new ValueTask<bool>(false);
+        Files = [.. files];
+        FilesAreCut = cut;
         return new ValueTask<bool>(true);
     }
 
@@ -406,8 +471,7 @@ public sealed class TestClipboard : IClipboard
     public ValueTask<bool> SetContentAsync(ClipboardContent content)
     {
         ArgumentNullException.ThrowIfNull(content);
-        _text = content.Text;
-        _image = null;
+        Text = content.Text;
         Content = content;
         return new ValueTask<bool>(true);
     }

@@ -42,6 +42,11 @@ namespace Fuju.Windows.Win32;
 /// HTML after the header is returned. Another MIME type is read from the format registered under it, as UTF-8 up to
 /// the first null. Whether a format is there is <c>IsClipboardFormatAvailable</c>, which does not open the clipboard.
 /// </para>
+/// <para>
+/// Files are <c>CF_HDROP</c> with <c>Preferred DropEffect</c> beside it, a <c>DWORD</c> that says copy or move, as
+/// Explorer writes Copy and Cut. Files a program offers as contents (<c>FileGroupDescriptorW</c>) need the clipboard's
+/// data object, <c>OleGetClipboard</c>, since a clipboard handle cannot ask for one file of the list.
+/// </para>
 /// </remarks>
 internal sealed unsafe class Win32Clipboard : IClipboard
 {
@@ -53,6 +58,9 @@ internal sealed unsafe class Win32Clipboard : IClipboard
 
     /// <summary>The registered name of PNG images on the Windows clipboard.</summary>
     internal const string PngFormatName = "PNG";
+
+    /// <summary>The shell's name for whether files were copied or cut, <c>CFSTR_PREFERREDDROPEFFECT</c>.</summary>
+    internal const string DropEffectFormatName = "Preferred DropEffect";
 
     private const string HtmlStart = "<html>\r\n<body>\r\n<!--StartFragment-->";
     private const string HtmlEnd = "<!--EndFragment-->\r\n</body>\r\n</html>";
@@ -74,6 +82,12 @@ internal sealed unsafe class Win32Clipboard : IClipboard
     public bool SupportsImages => true;
 
     /// <inheritdoc/>
+    public bool SupportsFiles => true;
+
+    /// <inheritdoc/>
+    public bool SupportsCutFiles => true;
+
+    /// <inheritdoc/>
     public bool? HasText => User32.IsClipboardFormatAvailable(User32.CF_UNICODETEXT) != 0;
 
     /// <inheritdoc/>
@@ -87,6 +101,18 @@ internal sealed unsafe class Win32Clipboard : IClipboard
                 return true;
             uint png = RegisterFormat(PngFormatName);
             return png != 0 && User32.IsClipboardFormatAvailable(png) != 0;
+        }
+    }
+
+    /// <inheritdoc/>
+    public bool? HasFiles
+    {
+        get
+        {
+            if (User32.IsClipboardFormatAvailable(Ole.CF_HDROP) != 0)
+                return true;
+            uint descriptor = RegisterFormat(OleVirtualFiles.DescriptorFormatName);
+            return descriptor != 0 && User32.IsClipboardFormatAvailable(descriptor) != 0;
         }
     }
 
@@ -343,6 +369,90 @@ internal sealed unsafe class Win32Clipboard : IClipboard
         }
 
         return new ValueTask<bool>(Write(formats, memories));
+    }
+
+    /// <inheritdoc />
+    public ValueTask<StorageItem[]?> GetFilesAsync(CancellationToken cancellationToken = default)
+    {
+        if (cancellationToken.IsCancellationRequested)
+            return ValueTask.FromCanceled<StorageItem[]?>(cancellationToken);
+        if (User32.IsClipboardFormatAvailable(Ole.CF_HDROP) == 0)
+            return new ValueTask<StorageItem[]?>(HasFiles == true ? VirtualFiles() : null);
+        if (!Open(cancellationToken))
+        {
+            return cancellationToken.IsCancellationRequested
+                ? ValueTask.FromCanceled<StorageItem[]?>(cancellationToken)
+                : new ValueTask<StorageItem[]?>((StorageItem[]?)null);
+        }
+
+        try
+        {
+            nint drop = User32.GetClipboardData(Ole.CF_HDROP);
+            return new ValueTask<StorageItem[]?>(drop != 0 && OleThread.Files(drop) is { Length: > 0 } files ? files : null);
+        }
+        finally
+        {
+            User32.CloseClipboard();
+        }
+    }
+
+    /// <summary>The files a program offers as contents, written to a temporary folder.</summary>
+    private static StorageItem[]? VirtualFiles()
+    {
+        void* dataObject = null;
+        if (!OleThread.TryEnsureInitialized() || Ole.OleGetClipboard(&dataObject) < 0 || dataObject == null)
+            return null;
+        try
+        {
+            return OleVirtualFiles.Read(dataObject);
+        }
+        finally
+        {
+            Com.Release(dataObject);
+        }
+    }
+
+    /// <inheritdoc />
+    public ValueTask<bool> HasCutFilesAsync(CancellationToken cancellationToken = default)
+    {
+        if (cancellationToken.IsCancellationRequested)
+            return ValueTask.FromCanceled<bool>(cancellationToken);
+        uint format = RegisterFormat(DropEffectFormatName);
+        if (HasFiles != true || format == 0 || User32.IsClipboardFormatAvailable(format) == 0)
+            return new ValueTask<bool>(false);
+        byte[]? effect = ReadBytes(format, cancellationToken);
+        if (effect is null && cancellationToken.IsCancellationRequested)
+            return ValueTask.FromCanceled<bool>(cancellationToken);
+        // Explorer writes copy and link together for Copy, so a move is the move bit without the copy bit.
+        return new ValueTask<bool>(effect is { Length: >= sizeof(uint) }
+            && (BinaryPrimitives.ReadUInt32LittleEndian(effect) & (Ole.DROPEFFECT_COPY | Ole.DROPEFFECT_MOVE)) == Ole.DROPEFFECT_MOVE);
+    }
+
+    /// <inheritdoc />
+    public ValueTask<bool> SetFilesAsync(IReadOnlyList<StorageItem> files, bool cut = false)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        var paths = new string[files.Count];
+        for (int i = 0; i < paths.Length; i++)
+        {
+            if (files[i].LocalPath is not { Length: > 0 } path)
+                return new ValueTask<bool>(false);
+            paths[i] = path;
+        }
+
+        uint effectFormat = RegisterFormat(DropEffectFormatName);
+        if (paths.Length == 0 || effectFormat == 0)
+            return new ValueTask<bool>(false);
+        Span<byte> effect = stackalloc byte[sizeof(uint)];
+        BinaryPrimitives.WriteUInt32LittleEndian(effect, cut ? Ole.DROPEFFECT_MOVE : Ole.DROPEFFECT_COPY);
+        Span<nint> memories = [OleThread.GlobalFiles(paths), BytesMemory(effect)];
+        if (memories[0] == 0 || memories[1] == 0)
+        {
+            Free(memories);
+            return new ValueTask<bool>(false);
+        }
+
+        return new ValueTask<bool>(Write([Ole.CF_HDROP, effectFormat], memories));
     }
 
     /// <summary>Reads a format's bytes as they are, without trimming at a null; null when absent or the clipboard was refused.</summary>

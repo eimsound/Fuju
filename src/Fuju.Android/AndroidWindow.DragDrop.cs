@@ -448,7 +448,7 @@ internal sealed class AndroidDragData(ClipDescription? description, IPlatformDra
         {
             DataFormatKind.Text => new ValueTask<object?>(Text(clip)),
             DataFormatKind.Url => new ValueTask<object?>(Url(clip)),
-            DataFormatKind.Files => new ValueTask<object?>(Files(clip)),
+            DataFormatKind.Files => new ValueTask<object?>(DroppedFiles(clip)),
             _ => new ValueTask<object?>((object?)null),
         };
     }
@@ -485,8 +485,10 @@ internal sealed class AndroidDragData(ClipDescription? description, IPlatformDra
         return null;
     }
 
+    private static async Task<object?> DroppedFiles(ClipData clip) => await Files(clip).ConfigureAwait(true);
+
     /// <summary>Every item's <c>content://</c> URI, as a file or a folder; null when there is none.</summary>
-    private static async Task<object?> Files(ClipData clip)
+    internal static async Task<StorageItem[]?> Files(ClipData clip)
     {
         var uris = new List<AndroidUri>();
         for (int i = 0; i < clip.ItemCount; i++)
@@ -497,7 +499,7 @@ internal sealed class AndroidDragData(ClipDescription? description, IPlatformDra
 
         if (uris.Count == 0)
             return null;
-        // Each item asks its provider for its name; the drop's grant decides whether it can be written.
+        // Each item asks its provider for its name; the drop's or the clip's grant decides whether it can be written.
         return await Task.Run(() => uris.ConvertAll(AndroidStorage.ItemFor).ToArray()).ConfigureAwait(true);
     }
 }

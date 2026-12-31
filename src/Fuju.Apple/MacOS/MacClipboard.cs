@@ -24,6 +24,9 @@ namespace Fuju.Apple.MacOS;
 /// whether it is there is whether the pasteboard's <c>types</c> name it, which reads no data (<c>availableTypeFromArray:</c>
 /// also counts types the pasteboard would convert to, as plain text from HTML, that <c>stringForType:</c> then does not give).
 /// </para>
+/// <para>
+/// Files are one item each with its <c>public.file-url</c>, written as <c>NSURL</c> objects as the Finder does.
+/// </para>
 /// </remarks>
 internal sealed unsafe class MacClipboard : IClipboard, IDisposable
 {
@@ -72,6 +75,9 @@ internal sealed unsafe class MacClipboard : IClipboard, IDisposable
     public bool SupportsImages => true;
 
     /// <inheritdoc/>
+    public bool SupportsFiles => true;
+
+    /// <inheritdoc/>
     public bool? HasText => HasFormat("text/plain");
 
     /// <inheritdoc/>
@@ -87,6 +93,48 @@ internal sealed unsafe class MacClipboard : IClipboard, IDisposable
 
             return false;
         }
+    }
+
+    /// <inheritdoc/>
+    public bool? HasFiles
+    {
+        get
+        {
+            using ObjC.AutoreleasePoolScope pool = ObjC.AutoreleasePool();
+            nint type = Foundation.NewString(MacDesktop.TypeFileUrl);
+            nint types = Msg.Id(_pasteboard, ReadSel.Types);
+            bool available = types != 0 && Msg.Bool(types, ReadSel.ContainsObject, type) != 0;
+            ObjC.Release(type);
+            return available;
+        }
+    }
+
+    /// <inheritdoc />
+    public ValueTask<StorageItem[]?> GetFilesAsync(CancellationToken cancellationToken = default) =>
+        cancellationToken.IsCancellationRequested
+            ? ValueTask.FromCanceled<StorageItem[]?>(cancellationToken)
+            : new ValueTask<StorageItem[]?>((StorageItem[]?)MacDragData.Read(_pasteboard, DataFormat.Files));
+
+    /// <inheritdoc />
+    public ValueTask<bool> SetFilesAsync(IReadOnlyList<StorageItem> files, bool cut = false)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        if (files.Count == 0)
+            return new ValueTask<bool>(false);
+        foreach (StorageItem file in files)
+        {
+            if (file.LocalPath is not { Length: > 0 })
+                return new ValueTask<bool>(false);
+        }
+
+        using ObjC.AutoreleasePoolScope pool = ObjC.AutoreleasePool();
+        nint urls = Msg.Id(Msg.Id(ObjC.Class("NSMutableArray"u8), Foundation.Sel.Alloc), Foundation.Sel.Init);
+        foreach (StorageItem file in files)
+            Msg.Void(urls, MacDesktop.Sel.AddObject, MacDesktop.FileUrl(file.LocalPath!));
+        Msg.Int(_pasteboard, AppKit.Sel.ClearContents);
+        bool written = Msg.Bool(_pasteboard, MacDesktop.Sel.WriteObjects, urls) != 0;
+        ObjC.Release(urls);
+        return new ValueTask<bool>(written);
     }
 
     private static readonly string[] ImageMimeTypes =

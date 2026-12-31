@@ -6,7 +6,7 @@ namespace Fuju.Android;
 
 /// <summary>
 /// The Android clipboard through <see cref="ClipboardManager"/>: plain text, <c>text/html</c> and PNG images written,
-/// those and the types a clip's description names read.
+/// those and the types a clip's description names read; files as the <c>content://</c> URIs of a clip's items.
 /// </summary>
 internal sealed class AndroidClipboard : IClipboard
 {
@@ -21,6 +21,9 @@ internal sealed class AndroidClipboard : IClipboard
 
     /// <inheritdoc/>
     public bool SupportsImages => true;
+
+    /// <inheritdoc/>
+    public bool SupportsFiles => true;
 
     /// <inheritdoc/>
     public bool? HasText => HasFormat("text/plain");
@@ -55,6 +58,134 @@ internal sealed class AndroidClipboard : IClipboard
             {
                 return false;
             }
+        }
+    }
+
+    /// <summary>
+    /// Whether the clip has files, from the types its description lists: a clip of URIs lists the type of what they name
+    /// beside <c>text/uri-list</c>. Where they name text, or nothing is said of them, only the clip itself tells.
+    /// </summary>
+    /// <inheritdoc/>
+    public bool? HasFiles
+    {
+        get
+        {
+            try
+            {
+                if (_manager?.PrimaryClipDescription is not { } description)
+                    return false;
+                bool uris = false;
+                for (int i = 0; i < description.MimeTypeCount; i++)
+                {
+                    switch (description.GetMimeType(i))
+                    {
+                        case ClipDescription.MimetypeTextUrilist:
+                            uris = true;
+                            break;
+                        case null or ClipDescription.MimetypeTextIntent:
+                            break;
+                        case string type when !type.StartsWith("text/", StringComparison.Ordinal) && !type.StartsWith("application/vnd.android.", StringComparison.Ordinal):
+                            return true;
+                    }
+                }
+
+                return uris ? null : false;
+            }
+            catch (Java.Lang.RuntimeException)
+            {
+                return false;
+            }
+        }
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<StorageItem[]?> GetFilesAsync(CancellationToken cancellationToken = default)
+    {
+        if (cancellationToken.IsCancellationRequested)
+            return ValueTask.FromCanceled<StorageItem[]?>(cancellationToken);
+        try
+        {
+            return _manager?.PrimaryClip is { } clip
+                ? new ValueTask<StorageItem[]?>(AndroidDragData.Files(clip).WaitAsync(cancellationToken))
+                : ValueTask.FromResult<StorageItem[]?>(null);
+        }
+        catch (Java.Lang.RuntimeException)
+        {
+            return ValueTask.FromResult<StorageItem[]?>(null);
+        }
+    }
+
+    /// <summary>
+    /// Copies files as a clip of their URIs, which whoever pastes them may read. A file with a path of its own is copied
+    /// into the cache and served by <see cref="ClipboardImageProvider"/>, since other applications cannot open the path.
+    /// Android has no folders on the clipboard: a URI's grant does not cover what is in the folder.
+    /// </summary>
+    /// <inheritdoc/>
+    public ValueTask<bool> SetFilesAsync(IReadOnlyList<StorageItem> files, bool cut = false)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        if (_manager is null || files.Count == 0)
+            return ValueTask.FromResult(false);
+        foreach (StorageItem file in files)
+        {
+            if (file is not FileItem || (file is not AndroidFileItem && file.LocalPath is null))
+                return ValueTask.FromResult(false);
+        }
+
+        return new ValueTask<bool>(WriteFiles(_manager, [.. files]));
+    }
+
+    private async Task<bool> WriteFiles(ClipboardManager manager, StorageItem[] files)
+    {
+        string? folder = null;
+        bool written = false;
+        try
+        {
+            (global::Android.Net.Uri Uri, string Type)[] entries = await Task.Run(() =>
+            {
+                folder = ClipboardImageProvider.NewFilesFolder(_context);
+                var list = new (global::Android.Net.Uri, string)[files.Length];
+                for (int i = 0; i < files.Length; i++)
+                {
+                    global::Android.Net.Uri uri;
+                    if (files[i] is AndroidFileItem item)
+                    {
+                        uri = item.Uri;
+                    }
+                    else
+                    {
+                        string number = i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                        string directory = System.IO.Path.Combine(folder, number);
+                        Directory.CreateDirectory(directory);
+                        File.Copy(files[i].LocalPath!, System.IO.Path.Combine(directory, files[i].Name));
+                        uri = ClipboardImageProvider.UriFor(_context.PackageName!, System.IO.Path.GetFileName(folder), number, files[i].Name);
+                    }
+
+                    list[i] = (uri, AndroidStorage.Resolver.GetType(uri) ?? "application/octet-stream");
+                }
+
+                return list;
+            }).ConfigureAwait(true);
+
+            var types = new List<string>(entries.Length + 1);
+            foreach ((_, string type) in entries)
+            {
+                if (!types.Contains(type))
+                    types.Add(type);
+            }
+
+            types.Add(ClipDescription.MimetypeTextUrilist);
+            using var clip = new ClipData("files", [.. types], new ClipData.Item(entries[0].Uri));
+            for (int i = 1; i < entries.Length; i++)
+                clip.AddItem(new ClipData.Item(entries[i].Uri));
+            manager.PrimaryClip = clip;
+            written = true;
+            await Task.Run(() => ClipboardImageProvider.DeleteOtherCopies(folder!)).ConfigureAwait(true);
+            return true;
+        }
+        catch (Exception e) when (e is Java.Lang.RuntimeException or IOException or UnauthorizedAccessException)
+        {
+            return written; // A URI whose permission the application may not pass on is a SecurityException.
         }
     }
 

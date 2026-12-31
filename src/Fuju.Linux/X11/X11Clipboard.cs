@@ -27,6 +27,10 @@ namespace Fuju.Linux.X11;
 /// waiting or running gets the same result.
 /// </para>
 /// <para>
+/// <b>Files</b> are <see cref="ClipboardFiles"/>, a target for each of its types without the text ones, read from the
+/// first of them that <c>TARGETS</c> lists.
+/// </para>
+/// <para>
 /// The selection does not outlive the application: X11 has no clipboard manager protocol that every desktop runs
 /// (<c>CLIPBOARD_MANAGER</c>/<c>SAVE_TARGETS</c> is not implemented), so text copied last is gone when it exits.
 /// </para>
@@ -41,6 +45,7 @@ internal sealed unsafe class X11Clipboard : IClipboard, IDisposable
     private string? _ownedText;
     private byte[]? _ownedUtf8;
     private byte[]? _ownedImage; // PNG.
+    private ClipboardFiles? _ownedFiles;
     private uint _ownedTime;
     private uint[]? _ownedTargets; // The other formats' atoms.
     private byte[][]? _ownedData; // Their data, as UTF-8 (or the PNG for an image).
@@ -56,20 +61,19 @@ internal sealed unsafe class X11Clipboard : IClipboard, IDisposable
     private enum ReadKind
     {
         Text, // UTF8_STRING, then STRING
-        Format, // TARGETS, then the format if it is listed: some owners (xclip) answer every target with their data
+        Listed, // TARGETS, then the first wanted target it lists: some owners (xclip) answer every target with their data
         Targets,
-        Image, // A target already chosen from TARGETS.
     }
 
     private sealed class Read(ReadKind kind, uint target)
     {
         public readonly ReadKind Kind = kind;
         public uint Target = target;
-        public bool Listed; // A format or image read: TARGETS listed the target, which is being read.
-        public uint[]? ImageAtoms; // An image read: the atoms of ClipboardFormats.ImageTypes, in its order.
-        public string? ImageMime;
+        public string[] Types = []; // A listed read: the types to choose from, in order,
+        public uint[] Wanted = []; // and their targets; 0 matches none.
+        public int Chosen = -1; // The index in Wanted of the one TARGETS listed, which is being read.
         public readonly TaskCompletionSource<string?> Text = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public readonly TaskCompletionSource<byte[]?> Bytes = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public readonly TaskCompletionSource<ClipboardData?> Data = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public readonly TaskCompletionSource<uint[]?> Targets = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
@@ -95,7 +99,7 @@ internal sealed unsafe class X11Clipboard : IClipboard, IDisposable
     }
 
     /// <summary>Whether the platform owns the selection.</summary>
-    public bool OwnsSelection => _ownedText is not null || _ownedImage is not null;
+    public bool OwnsSelection => _ownedText is not null || _ownedImage is not null || _ownedFiles is not null;
 
     /// <summary>The hidden window that owns and receives selections, for tests.</summary>
     internal uint Window => _window;
@@ -107,23 +111,29 @@ internal sealed unsafe class X11Clipboard : IClipboard, IDisposable
     public bool SupportsImages => true;
 
     /// <inheritdoc/>
-    public bool? HasText => _ownedText is not null ? _ownedText.Length != 0
-        : _ownedImage is not null ? false
-        : _display.SelectionOwner(_display.Atoms.Clipboard) == 0 ? false : null;
+    public bool SupportsFiles => true;
 
     /// <inheritdoc/>
-    public bool? HasImage => _ownedImage is not null ? true
-        : _ownedText is not null ? false
-        : _display.SelectionOwner(_display.Atoms.Clipboard) == 0 ? false : null;
+    public bool SupportsCutFiles => true;
+
+    /// <inheritdoc/>
+    public bool? HasText => Has(_ownedText is { Length: > 0 });
+
+    /// <inheritdoc/>
+    public bool? HasImage => Has(_ownedImage is not null);
+
+    /// <inheritdoc/>
+    public bool? HasFiles => Has(_ownedFiles is not null);
+
+    /// <summary>What is known without asking: <paramref name="owned"/> for the platform's own selection, false without an owner, else null.</summary>
+    private bool? Has(bool owned) => OwnsSelection ? owned : _display.SelectionOwner(_display.Atoms.Clipboard) == 0 ? false : null;
 
     /// <inheritdoc />
     public ValueTask<string?> GetTextAsync(CancellationToken cancellationToken = default)
     {
         _display.Platform.RequireUiThread();
-        if (_ownedText is not null)
-            return ValueTask.FromResult<string?>(_ownedText);
-        if (_ownedImage is not null)
-            return ValueTask.FromResult<string?>(null);
+        if (OwnsSelection)
+            return ValueTask.FromResult(_ownedText);
         if (cancellationToken.IsCancellationRequested)
             return ValueTask.FromCanceled<string?>(cancellationToken);
         Read? read = _reads.Find(static r => r.Kind == ReadKind.Text);
@@ -141,26 +151,58 @@ internal sealed unsafe class X11Clipboard : IClipboard, IDisposable
     public ValueTask<byte[]?> GetImageAsync(CancellationToken cancellationToken = default)
     {
         _display.Platform.RequireUiThread();
-        if (_ownedImage is not null)
-            return ValueTask.FromResult<byte[]?>([.. _ownedImage]);
-        if (_ownedText is not null)
-            return ValueTask.FromResult<byte[]?>(null);
+        if (OwnsSelection)
+            return ValueTask.FromResult<byte[]?>(_ownedImage is { } own ? [.. own] : null);
         if (cancellationToken.IsCancellationRequested)
             return ValueTask.FromCanceled<byte[]?>(cancellationToken);
         if (_display.SelectionOwner(_display.Atoms.Clipboard) == 0)
             return ValueTask.FromResult<byte[]?>(null);
-        uint[] atoms = InternAll([.. ClipboardFormats.ImageTypes]);
-        return new ValueTask<byte[]?>(Wait(EnqueueImage(atoms).Bytes.Task, cancellationToken));
+        return new ValueTask<byte[]?>(ClipboardFormats.ReadImage(ReadListed(ClipboardFormats.ImageTypes, cancellationToken), cancellationToken));
     }
 
-    /// <summary>Adds an image read: it asks for TARGETS, chooses the first offered image atom, then reads it.</summary>
-    private Read EnqueueImage(uint[] atoms)
+    /// <summary>Asks for TARGETS, then reads the first of the types it lists; null when it lists none or the owner does not answer.</summary>
+    private Task<ClipboardData?> ReadListed(string[] types, CancellationToken cancellationToken)
     {
-        var read = new Read(ReadKind.Image, 0) { ImageAtoms = atoms };
-        _reads.Add(read);
-        if (_reads.Count == 1)
-            Start();
-        return read;
+        var read = new Read(ReadKind.Listed, 0) { Types = types, Wanted = InternAll([.. types]) };
+        Enqueue(read);
+        return Wait(read.Data.Task, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public ValueTask<StorageItem[]?> GetFilesAsync(CancellationToken cancellationToken = default)
+    {
+        _display.Platform.RequireUiThread();
+        if (cancellationToken.IsCancellationRequested)
+            return ValueTask.FromCanceled<StorageItem[]?>(cancellationToken);
+        if (OwnsSelection || _display.SelectionOwner(_display.Atoms.Clipboard) == 0)
+            return ValueTask.FromResult(_ownedFiles?.Items);
+        return new ValueTask<StorageItem[]?>(ClipboardFiles.ReadAsync(ReadListed(ClipboardFiles.ReadTypes, cancellationToken)));
+    }
+
+    /// <inheritdoc />
+    public ValueTask<bool> HasCutFilesAsync(CancellationToken cancellationToken = default)
+    {
+        _display.Platform.RequireUiThread();
+        if (cancellationToken.IsCancellationRequested)
+            return ValueTask.FromCanceled<bool>(cancellationToken);
+        if (OwnsSelection || _display.SelectionOwner(_display.Atoms.Clipboard) == 0)
+            return ValueTask.FromResult(_ownedFiles is { IsCut: true });
+        return new ValueTask<bool>(ClipboardFiles.SaysCutAsync(ReadListed(ClipboardFiles.CutTypes, cancellationToken)));
+    }
+
+    /// <inheritdoc />
+    public ValueTask<bool> SetFilesAsync(IReadOnlyList<StorageItem> files, bool cut = false)
+    {
+        if (ClipboardFiles.From(files, cut) is not { } copied)
+            return ValueTask.FromResult(false);
+        _display.Platform.RequireUiThread();
+        uint[] targets = InternAll([.. copied.Types]);
+        if (targets.AsSpan().Contains(0u) || !TakeSelection())
+            return ValueTask.FromResult(false);
+        _ownedFiles = copied;
+        _ownedTargets = targets;
+        _ownedData = copied.Data;
+        return ValueTask.FromResult(true);
     }
 
     /// <inheritdoc />
@@ -172,18 +214,13 @@ internal sealed unsafe class X11Clipboard : IClipboard, IDisposable
         if (ClipboardFormats.IsImage(mimeType))
             return ValueTask.FromResult<string?>(null);
         _display.Platform.RequireUiThread();
-        if (_ownedText is not null)
-            return ValueTask.FromResult(_ownedContent?.Get(mimeType));
-        if (_ownedImage is not null)
-            return ValueTask.FromResult<string?>(null);
+        if (OwnsSelection)
+            return ValueTask.FromResult(_ownedContent?.Get(mimeType) ?? _ownedFiles?.Get(mimeType));
         if (cancellationToken.IsCancellationRequested)
             return ValueTask.FromCanceled<string?>(cancellationToken);
         if (_display.SelectionOwner(_display.Atoms.Clipboard) == 0)
             return ValueTask.FromResult<string?>(null);
-        uint atom = InternAll([mimeType.ToLowerInvariant()])[0];
-        if (atom == 0)
-            return ValueTask.FromResult<string?>(null);
-        return new ValueTask<string?>(ClipboardFormats.ReadText(Wait(Enqueue(ReadKind.Format, atom).Bytes.Task, cancellationToken), cancellationToken));
+        return new ValueTask<string?>(ClipboardFormats.ReadText(ReadListed([mimeType.ToLowerInvariant()], cancellationToken)));
     }
 
     /// <inheritdoc />
@@ -196,6 +233,8 @@ internal sealed unsafe class X11Clipboard : IClipboard, IDisposable
             return ValueTask.FromResult(!plain && ClipboardFormats.IsPng(mimeType));
         if (_ownedText is not null)
             return ValueTask.FromResult(plain || _ownedContent?.Get(mimeType) is not null);
+        if (_ownedFiles is not null)
+            return ValueTask.FromResult(_ownedFiles.Get(mimeType) is not null);
         if (cancellationToken.IsCancellationRequested)
             return ValueTask.FromCanceled<bool>(cancellationToken);
         if (_display.SelectionOwner(_display.Atoms.Clipboard) == 0)
@@ -208,9 +247,10 @@ internal sealed unsafe class X11Clipboard : IClipboard, IDisposable
         cancellationToken.CanBeCanceled ? task.WaitAsync(cancellationToken) : task;
 
     /// <summary>Adds a read, starting it when no other runs.</summary>
-    private Read Enqueue(ReadKind kind, uint target)
+    private Read Enqueue(ReadKind kind, uint target) => Enqueue(new Read(kind, target));
+
+    private Read Enqueue(Read read)
     {
-        var read = new Read(kind, target);
         _reads.Add(read);
         if (_reads.Count == 1)
             Start();
@@ -220,7 +260,7 @@ internal sealed unsafe class X11Clipboard : IClipboard, IDisposable
     private void Start()
     {
         Read read = _reads[0];
-        Request(read.Kind is ReadKind.Format or ReadKind.Image && !read.Listed ? _display.Atoms.Targets : read.Target);
+        Request(read.Kind == ReadKind.Listed && read.Chosen < 0 ? _display.Atoms.Targets : read.Target);
         _timeout.Start(TimeoutMilliseconds, 0);
     }
 
@@ -270,18 +310,36 @@ internal sealed unsafe class X11Clipboard : IClipboard, IDisposable
     private bool Own(string text, uint[]? targets, byte[][]? data)
     {
         _display.Platform.RequireUiThread();
+        if (!TakeSelection())
+            return false;
+        _ownedText = text;
+        _ownedUtf8 = Encoding.UTF8.GetBytes(text);
+        _ownedTargets = targets;
+        _ownedData = data;
+        return true;
+    }
+
+    /// <summary>Takes the selection's ownership, holding nothing yet; false if the server did not give it.</summary>
+    private bool TakeSelection()
+    {
         uint time = _display.LastInputTime;
         Xcb.SetSelectionOwner(_display.Connection, _window, _display.Atoms.Clipboard, time);
         if (_display.SelectionOwner(_display.Atoms.Clipboard) != _window)
             return false;
-        _ownedText = text;
-        _ownedUtf8 = Encoding.UTF8.GetBytes(text);
-        _ownedImage = null;
+        Forget();
         _ownedTime = time;
-        _ownedTargets = targets;
-        _ownedData = data;
-        _ownedContent = null;
         return true;
+    }
+
+    private void Forget()
+    {
+        _ownedText = null;
+        _ownedUtf8 = null;
+        _ownedImage = null;
+        _ownedFiles = null;
+        _ownedTargets = null;
+        _ownedData = null;
+        _ownedContent = null;
     }
 
     /// <summary>Takes the selection for an image/png target.</summary>
@@ -289,19 +347,11 @@ internal sealed unsafe class X11Clipboard : IClipboard, IDisposable
     {
         _display.Platform.RequireUiThread();
         uint atom = InternAll(["image/png"])[0];
-        if (atom == 0)
+        if (atom == 0 || !TakeSelection())
             return false;
-        uint time = _display.LastInputTime;
-        Xcb.SetSelectionOwner(_display.Connection, _window, _display.Atoms.Clipboard, time);
-        if (_display.SelectionOwner(_display.Atoms.Clipboard) != _window)
-            return false;
-        _ownedText = null;
-        _ownedUtf8 = null;
         _ownedImage = png;
-        _ownedTime = time;
         _ownedTargets = [atom];
         _ownedData = [png];
-        _ownedContent = null;
         return true;
     }
 
@@ -354,30 +404,17 @@ internal sealed unsafe class X11Clipboard : IClipboard, IDisposable
         if (_reads.Count == 0)
             return;
         Read read = _reads[0];
-        if ((read.Kind == ReadKind.Format || read.Kind == ReadKind.Image) && !read.Listed && data is not null && !_disposed)
+        if (read.Kind == ReadKind.Listed && read.Chosen < 0 && data is not null && !_disposed)
         {
             ReadOnlySpan<uint> offered = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(data);
-            if (read.Kind == ReadKind.Format)
+            for (int i = 0; i < read.Wanted.Length; i++)
             {
-                if (offered.Contains(read.Target))
+                if (read.Wanted[i] != 0 && offered.Contains(read.Wanted[i]))
                 {
-                    read.Listed = true;
+                    read.Target = read.Wanted[i];
+                    read.Chosen = i;
                     Start();
                     return;
-                }
-            }
-            else if (read.ImageAtoms is { } atoms)
-            {
-                for (int i = 0; i < atoms.Length; i++)
-                {
-                    if (atoms[i] != 0 && offered.Contains(atoms[i]))
-                    {
-                        read.Target = atoms[i];
-                        read.ImageMime = ClipboardFormats.ImageTypes[i];
-                        read.Listed = true;
-                        Start();
-                        return;
-                    }
                 }
             }
         }
@@ -391,15 +428,8 @@ internal sealed unsafe class X11Clipboard : IClipboard, IDisposable
             case ReadKind.Text:
                 read.Text.TrySetResult(data is null ? null : _readTarget == Xcb.AtomString ? Encoding.Latin1.GetString(data) : Encoding.UTF8.GetString(data));
                 break;
-            case ReadKind.Format:
-                read.Bytes.TrySetResult(data is null || !read.Listed ? null : data);
-                break;
-            case ReadKind.Image:
-                read.Bytes.TrySetResult(data is null || !read.Listed || read.ImageMime is null
-                    ? null : ClipboardFormats.ImageToPng(data, read.ImageMime, CancellationToken.None));
-                break;
             default:
-                read.Bytes.TrySetResult(data);
+                read.Data.TrySetResult(read.Chosen < 0 || data is null ? null : new ClipboardData(read.Types[read.Chosen], data));
                 break;
         }
 
@@ -474,12 +504,7 @@ internal sealed unsafe class X11Clipboard : IClipboard, IDisposable
     {
         if (e->Selection == _display.Atoms.Clipboard && e->Owner == _window)
         {
-            _ownedText = null;
-            _ownedUtf8 = null;
-            _ownedImage = null;
-            _ownedTargets = null;
-            _ownedData = null;
-            _ownedContent = null;
+            Forget();
         }
     }
 
@@ -488,7 +513,7 @@ internal sealed unsafe class X11Clipboard : IClipboard, IDisposable
         X11Atoms atoms = _display.Atoms;
         uint property = e->Property == Xcb.AtomNone ? e->Target : e->Property; // Obsolete clients name no property.
         bool served = false;
-        if (e->Selection == atoms.Clipboard && (_ownedUtf8 is not null || _ownedImage is not null))
+        if (e->Selection == atoms.Clipboard && OwnsSelection)
         {
             int others = _ownedTargets?.Length ?? 0;
             int other = _ownedTargets is { } owned && e->Target != Xcb.AtomNone ? Array.IndexOf(owned, e->Target) : -1;

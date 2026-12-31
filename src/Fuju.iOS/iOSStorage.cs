@@ -137,6 +137,8 @@ internal sealed class iOSFileItem : FileItem
 
     internal NSUrl Url => _url;
 
+    internal NSUrl Scope => _scope;
+
     /// <summary>Whether the file can be opened for writing, tried once.</summary>
     public override bool CanWrite => _canWrite ??= iOSStorage.ProbeWritable(_url, _scope);
 
@@ -259,6 +261,8 @@ internal sealed class iOSFolderItem : FolderItem
     }
 
     internal NSUrl Url => _url;
+
+    internal NSUrl Scope => _scope;
 
     public override string? Remember() => iOSStorage.Remember(_url, _scope);
 

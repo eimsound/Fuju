@@ -631,6 +631,58 @@ public sealed unsafe partial class InputTests
     }
 
     [TestMethod]
+    public void FilesAndFoldersRoundTripThroughAPrivatePasteboard()
+    {
+        string folder = Directory.CreateTempSubdirectory("fuju-clipboard").FullName;
+        string first = Path.Combine(folder, "a b 世界.txt");
+        string second = Path.Combine(folder, "100% #1.png");
+        File.WriteAllText(first, "a");
+        File.WriteAllBytes(second, []);
+        try
+        {
+            MainThread.Invoke(() =>
+            {
+                using ObjC.AutoreleasePoolScope pool = ObjC.AutoreleasePool();
+                AppKit.EnsureLoaded();
+                nint pasteboard = Msg.Id(ObjC.Class("NSPasteboard"u8), ObjC.Sel("pasteboardWithUniqueName"u8));
+                try
+                {
+                    using var clipboard = new MacClipboard(pasteboard);
+                    IClipboard system = clipboard;
+                    Assert.IsTrue(clipboard.SetTextAsync("text").Result);
+                    Assert.IsTrue(clipboard.HasFiles == false);
+                    Assert.IsNull(clipboard.GetFilesAsync().Result);
+
+                    Assert.IsFalse(clipboard.SetFilesAsync([]).Result);
+                    Assert.AreEqual("text", clipboard.GetTextAsync().Result, "no files leave the clipboard as it was");
+
+                    Assert.IsTrue(clipboard.SetFilesAsync([StorageItem.FromPath(first), StorageItem.FromPath(second), StorageItem.FromPath(folder)], cut: true).Result);
+                    Assert.IsTrue(clipboard.HasFiles == true);
+                    Assert.IsTrue(clipboard.HasImage == false, "an image file is a file, not an image");
+                    Assert.IsNull(clipboard.GetImageAsync().Result);
+                    Assert.IsFalse(system.SupportsCutFiles);
+                    Assert.IsFalse(system.HasCutFilesAsync().Result);
+                    StorageItem[]? files = clipboard.GetFilesAsync().Result;
+                    Assert.IsNotNull(files);
+                    CollectionAssert.AreEqual(new[] { Path.GetFileName(first), Path.GetFileName(second), Path.GetFileName(folder) }, Array.ConvertAll(files, f => f.Name));
+                    Assert.IsInstanceOfType<FolderItem>(files[2]);
+
+                    Assert.IsTrue(clipboard.SetTextAsync("text").Result);
+                    Assert.IsTrue(clipboard.HasFiles == false, "text written afterwards replaces the files");
+                }
+                finally
+                {
+                    Msg.Void(pasteboard, ObjC.Sel("releaseGlobally"u8));
+                }
+            }, TestTimeout);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [TestMethod]
     public void ATiffImageOnThePasteboardIsPastedAsPng()
     {
         MainThread.Invoke(() =>
