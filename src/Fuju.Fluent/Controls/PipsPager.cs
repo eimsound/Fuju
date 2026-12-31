@@ -154,6 +154,9 @@ public static class PipsPagerStyles
 /// <remarks>
 /// Accessibility: role radio group with orientation; each visible pip acts as a radio button reporting its
 /// 1-based page position in the total page count, and navigation buttons expose localized previous/next button names.
+/// The pips are one <c>Tab</c> stop, on the selected one. The arrow keys move focus among the pips shown without turning the
+/// page, which <c>Space</c> or <c>Enter</c> on one does, as in WinUI; <c>Home</c> and <c>End</c> go to the first and the
+/// last page.
 /// </remarks>
 public sealed partial class PipsPagerNode : Layout
 {
@@ -177,7 +180,9 @@ public sealed partial class PipsPagerNode : Layout
     private readonly List<Node> _childrenBuffer = [];
     private readonly PagerHoverProbe _hoverProbe;
     private readonly Signal<bool> _pointerOver = new(false);
-    private readonly Signal<bool> _focusInside = new(false);
+    // WinUI's PipsPager::OnKeyDown: left and up go back, right and down forward, whatever the orientation, and only
+    // focus moves (FocusManager.TryMoveFocus): turning a page may load it.
+    private readonly FocusGroup _pips = new() { HomeAndEnd = false, IgnoresShift = true };
     private readonly Signal<bool> _touched = new(false);
     private readonly Signal<bool> _keyboardInside = new(false);
 
@@ -432,6 +437,8 @@ public sealed partial class PipsPagerNode : Layout
             ? 0
             : Math.Clamp(Math.Max(0, selected) - (visibleCount / 2), 0, count < 0 ? int.MaxValue : count - visibleCount);
 
+        int focusedSlot = _pipSlots.FindIndex(static p => p.IsFocused);
+        int focusedPage = focusedSlot < 0 ? -1 : _windowStart + focusedSlot;
         bool countChanged = count != _cachedCount;
         bool selectionChanged = selected != _cachedSelected;
         bool windowChanged = windowStart != _windowStart || visibleCount != _visibleCount;
@@ -495,12 +502,16 @@ public sealed partial class PipsPagerNode : Layout
             });
         }
 
-        if (_pipFocusMovePending && (uint)(selected - windowStart) < (uint)_pipSlots.Count)
+        // Focus stays on its page as the window moves along them, or goes to the selected one when its page left the window.
+        if (_pipFocusMovePending)
+            focusedPage = selected;
+        if (focusedPage >= 0 && _pipSlots.Count > 0)
         {
             _pipFocusMovePending = false;
-            PipButton selectedPip = _pipSlots[selected - windowStart];
-            if (selectedPip.IsMounted)
-                selectedPip.Focus();
+            int slot = focusedPage - windowStart;
+            PipButton pip = _pipSlots[(uint)slot < (uint)_pipSlots.Count ? slot : selected - windowStart];
+            if (pip.IsMounted && !pip.IsFocused)
+                _ = Reactive.Untracked(pip.Focus);
         }
 
         if (countChanged || selectionChanged || windowChanged)
@@ -603,25 +614,6 @@ public sealed partial class PipsPagerNode : Layout
         _keyboardInside.Value = inside && focused!.IsFocusVisible;
     }
 
-    private void OnPipFocusChanged()
-    {
-        bool inside = false;
-        if (WindowHost?.FocusedNode is { } focused)
-        {
-            for (int i = 0; i < _pipSlots.Count; i++)
-            {
-                if (_pipSlots[i].IsAncestorOrSelf(focused))
-                {
-                    inside = true;
-                    break;
-                }
-            }
-        }
-
-        _focusInside.Value = inside;
-        OnFocusMoved();
-    }
-
     private void OnKey(KeyEventArgs e)
     {
         if (!IsAncestorOrSelf(e.Target))
@@ -635,51 +627,26 @@ public sealed partial class PipsPagerNode : Layout
         if (count == 0)
             return;
 
-        int current = SelectedUntracked;
-        int last = count < 0 ? int.MaxValue : count - 1;
-        int target = int.MinValue;
-        if (Orientation == Orientation.Horizontal)
+        int target;
+        switch (e.Key.Named)
         {
-            bool rtl = IsRightToLeft;
-            switch (e.Key.Named)
-            {
-                case NamedKey.ArrowLeft:
-                case NamedKey.ArrowRight:
-                    int delta = (e.Key.Named == NamedKey.ArrowRight) != rtl ? 1 : -1;
-                    target = Math.Clamp(current + delta, 0, last);
-                    break;
-                case NamedKey.Home:
-                    target = 0;
-                    break;
-                case NamedKey.End:
-                    target = count < 0 ? int.MinValue : last;
-                    break;
-            }
+            case NamedKey.ArrowLeft or NamedKey.ArrowRight or NamedKey.ArrowUp or NamedKey.ArrowDown:
+                // On a pip the group has taken it: here the pager itself has focus.
+                if (e.Target == this)
+                    e.Handled = _pips.FocusCurrent();
+                return;
+            case NamedKey.Home:
+                target = 0;
+                break;
+            case NamedKey.End when count > 0:
+                target = count - 1;
+                break;
+            default:
+                return;
         }
-        else
-        {
-            switch (e.Key.Named)
-            {
-                case NamedKey.ArrowUp:
-                    target = Math.Clamp(current - 1, 0, last);
-                    break;
-                case NamedKey.ArrowDown:
-                    target = Math.Clamp(current + 1, 0, last);
-                    break;
-                case NamedKey.Home:
-                    target = 0;
-                    break;
-                case NamedKey.End:
-                    target = count < 0 ? int.MinValue : last;
-                    break;
-            }
-        }
-
-        if (target == int.MinValue)
-            return;
 
         e.Handled = true;
-        if (target != current)
+        if (target != SelectedUntracked)
         {
             if (e.Target is PipButton)
                 _pipFocusMovePending = true;
@@ -824,8 +791,7 @@ public sealed partial class PipsPagerNode : Layout
                 this.Style(PipsPagerStyles.PipContainer)
                     .Selectable(() => _selected.Value, () => _owner.SelectPage(_pageIndex.Value), enterSelects: true)
                     .Role(SemanticRole.RadioButton)
-                    .TabStop(() => !_owner._focusInside.Value && _selected.Value)
-                    .OnFocusChanged(_ => _owner.OnPipFocusChanged())
+                    .OnFocusChanged(_ => _owner.OnFocusMoved())
                     .Semantics(s =>
                     {
                         int page = _pageIndex.Value;
@@ -836,6 +802,7 @@ public sealed partial class PipsPagerNode : Layout
                                 .PositionInSet(page + 1, count);
                         }
                     });
+                _owner._pips.Add(this);
             });
         }
 

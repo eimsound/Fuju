@@ -847,6 +847,8 @@ public sealed partial class SearchResults : Component
 shows at most `.MaxVisiblePips` (5) at once, between previous and next buttons that show while the pointer is over the
 pager. `.Orientation`, `.PreviousButtonVisibility` and `.NextButtonVisibility` can change while it runs, and
 `.WrapMode(PipsPagerWrapMode.Wrap)` makes the buttons go round. A page count of `-1` means the total is not known yet.
+The arrow keys move focus among the dots shown and `Space` or `Enter` goes to the page; `Home` and `End` go to the first
+and the last page.
 `.NormalPipStyle`, `.SelectedPipStyle`, `.NormalPipSize` and `.SelectedPipSize` change how the pips of one pager look.
 
 <!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsContainers/Panels.cs#pips-pager -->

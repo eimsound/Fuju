@@ -144,4 +144,37 @@ public sealed class PipsPagerTests
         ui.Settle();
         Assert.AreEqual(rest, Pips(pager)[1].BoundsInWindow.X);
     }
+
+    [TestMethod]
+    public void TheArrowsMoveFocusAndEnterTurnsThePage()
+    {
+        Signal<int> page = new(5);
+        PipsPagerNode pager = null!;
+        using Harness ui = Harness.Open(() => Column(pager = FluentUI.PipsPager(() => 20, () => page.Value, i => page.Value = i)), 400, 300);
+        ui.Window.Press(Key.Tab);
+        ui.Pump();
+        Assert.IsTrue(Pips(pager)[2].IsFocused, "Tab stops at the selected page, in the middle of the window");
+
+        ui.Window.Press(NamedKey.ArrowRight);
+        ui.Window.Press(NamedKey.ArrowDown);
+        ui.Window.Press(NamedKey.ArrowRight);
+        ui.Pump();
+        Assert.IsTrue(Pips(pager)[4].IsFocused, "at the last pip shown, focus stays");
+        Assert.AreEqual(5, page.Value, "passing a page does not turn to it");
+
+        ui.Window.Press(Key.Enter);
+        ui.Settle();
+        Assert.AreEqual(7, page.Value);
+        Assert.IsTrue(Pips(pager)[2].IsFocused, "focus is on the same page, whose pip moved to the middle");
+
+        ui.Window.Press(NamedKey.ArrowLeft);
+        page.Value = 8;
+        ui.Settle();
+        Assert.IsTrue(Pips(pager)[0].IsFocused, "page 7 is now the window's first");
+
+        ui.Window.Press(NamedKey.End);
+        ui.Settle();
+        Assert.AreEqual(19, page.Value);
+        Assert.IsTrue(Pips(pager)[4].IsFocused);
+    }
 }
