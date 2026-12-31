@@ -10,7 +10,7 @@ namespace Fuju.Apple.Tests.MacOS;
 /// <summary>
 /// The status item of a tray icon (<see cref="MacStatusItem"/>): created in the real menu bar and read back as AppKit
 /// holds it (image, template flag, title, tool tip, menu, action), changed, and removed. It is never clicked and its menu
-/// never opened.
+/// never opened, and it is not visible (<see cref="Unseen"/>).
 /// </summary>
 [TestClass]
 public sealed class StatusItemTests
