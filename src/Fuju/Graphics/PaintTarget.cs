@@ -25,6 +25,13 @@ namespace Fuju.Graphics;
 /// gives the state back through <see cref="TransformState"/>, which only it reads.
 /// </para>
 /// <para>
+/// <b>Commands.</b> A command has one description, the one a sink receives (<see cref="PaintGlyphRun"/>,
+/// <see cref="PaintPath"/> with <see cref="PaintBrush"/>, <see cref="PaintLayer"/>), relative to the current origin. Every
+/// target draws the abstract ones. A richer one is a <c>Try</c> method, which a target that draws it better as a whole takes;
+/// where it returns <see langword="false"/> the context makes the command of simpler ones, as the method says, and no target
+/// does so itself: a target never calls the context back.
+/// </para>
+/// <para>
 /// <b>Checked before.</b> The context has checked every argument and left out what shows nothing (a transparent
 /// colour, an empty path) before it calls, so a target draws what it is given. Clips and layers a target is asked to
 /// pop were pushed.
@@ -38,11 +45,15 @@ namespace Fuju.Graphics;
 /// node (<see cref="LeaveNode"/>).
 /// </para>
 /// <para>
-/// <b>Capabilities.</b> What only some targets can do is asked, never assumed from the kind of target: effect shaders
-/// (<see cref="Supports"/>), text drawn as text (<see cref="ReadsText"/>), and the members that do nothing by default
-/// (external and video textures, native text fields).
+/// <b>Capabilities.</b> What only some targets do is asked, never assumed from the kind of target, and only where painting
+/// must know before it paints: effect shaders (<see cref="Supports"/>), what costs work to find for a target that does not
+/// read it (<see cref="ReadsText"/>, <see cref="ReadsAnew"/>), strokes across runs (<see cref="StrokesGlyphsAcrossRuns"/>) and
+/// native text fields (<see cref="PlacesTextFields"/>). A command a target has nothing to draw with does nothing by default.
 /// </para>
-/// <para>A frame is started on the target itself, with what that kind of target needs for one.</para>
+/// <para>
+/// A frame is started on the target itself, with what that kind of target needs for one and the context its nodes paint
+/// through.
+/// </para>
 /// </remarks>
 internal abstract class PaintTarget
 {
@@ -189,7 +200,9 @@ internal abstract class PaintTarget
     /// <summary>Draws the shadow of a rounded box.</summary>
     internal abstract void DrawShadow(Rect bounds, CornerRadii cornerRadii, in BoxShadow shadow);
 
-    /// <summary>Draws a straight line that fills <paramref name="bounds"/>, or a wavy one of its height centred on its top.</summary>
+    /// <summary>
+    /// Draws a straight line that fills <paramref name="bounds"/>, or a wavy one along the top of it whose thickness is its height.
+    /// </summary>
     internal abstract void DrawUnderline(Rect bounds, Color color, bool wavy);
 
     /// <summary>
@@ -269,7 +282,7 @@ internal abstract class PaintTarget
 
     /// <summary>
     /// Fills a path of several layers (<see cref="PaintPath.Source"/>), each at its own alpha, with a solid brush. Not taken, it
-    /// is a path for each layer.
+    /// is a path for each layer, those without alpha included.
     /// </summary>
     internal virtual bool TryDrawLayers(in PaintPath path, in PaintBrush brush) => false;
 

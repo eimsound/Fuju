@@ -73,7 +73,7 @@ UI thread.
   `subpixelX = X - floor(X)` and puts the mask's left edge at `floor(X) + Left`. There is no vertical subpixel
   position: the baseline plus the glyph's `Y` is rounded to a whole device pixel `B`, and the mask's top edge goes at
   `B + Top`. The glyph atlas quantises `subpixelX` to quarter pixels (`GlyphAtlas.SubpixelSteps`), and
-  `ScenePaintTarget.DrawGlyphs` applies the rule to the quantised position, carrying a fourth quarter into the next
+  `ScenePaintTarget.FillGlyphs` applies the rule to the quantised position, carrying a fourth quarter into the next
   pixel (see [graphics.md](graphics.md) for the atlas).
 - **Paragraph direction** reaches the text system only through each run's level: the core resolves it per
   paragraph (see "Paragraph layout"). `CoreTextSystem.ShapeLine` and `DirectWriteTextSystem.ShapeLine`, which shape a
@@ -393,7 +393,7 @@ The conclusions:
   stroke's Gaussian silhouette and nothing sharp, and a sink gets the blur with the run, to draw as CSS's
   `text-shadow` with no offset. It never lays out again, and it is not inherited: like a span's decorations it belongs to the text it is set
   on, and a container's would reach every control's label. A span's own replaces the node's (`TextSpan.Stroke`).
-- **Pay for use.** Text without a stroke runs none of it: `PaintContext.DrawGlyphs` strokes only a run whose stroke is
+- **Pay for use.** Text without a stroke runs none of it: `ScenePaintTarget.DrawGlyphs` strokes only a run whose stroke is
   visible, through `StrokeGlyphs` (`ScenePaintTarget.TextStroke.cs`), which builds the run's outlines into one reused
   `PathBuilder` and strokes it with the path primitives, under the atlas's masks or over them. Each glyph's outline is
   placed where the mask is drawn (its origin on the same quarter pixel across, its baseline on the same whole pixel),
@@ -941,7 +941,7 @@ application loaded has them). The path, from shaping to the screen:
 - **Detection.** `RasterizeGlyph` answers `GlyphBitmap.ColorGlyph` for a glyph with a colour representation. The
   glyph atlas keeps that fact per face, glyph and size (`GlyphAtlas`, an entry without a mask), so neither a frame
   nor a scale animation asks the text system again.
-- **Drawing.** `ScenePaintTarget.DrawGlyphs` takes one branch for such a glyph (`ScenePaintTarget.ColorGlyphs.cs`): the
+- **Drawing.** `ScenePaintTarget.FillGlyphs` takes one branch for such a glyph (`ScenePaintTarget.ColorGlyphs.cs`): the
   pixels come from the window's colour glyph cache and are drawn as a `PolySprite`, in the run's order with its other
   glyphs, so batching and z-order are those of text. The selected-text pass of the editor (`TextPainter`) skips
   colour glyphs, so they are not composited twice; `SelectionLayerNode` draws them above its opaque highlight.

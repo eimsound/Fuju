@@ -1093,8 +1093,9 @@ public abstract partial class Node : Observable
     /// </summary>
     /// <remarks>
     /// The transform is handed over between entering the node and retaining or beginning it
-    /// (<see cref="PaintTarget.TransformNode"/>). What the node passes to its subtree (theme, foreground, disabled, scale) is compared with what it passed when it last painted; a difference marks the whole subtree
-    /// as needing paint, since descendants' recorded ranges were painted under the old values.
+    /// (<see cref="PaintTarget.TransformNode"/>). What the node passes to its subtree (theme, foreground, disabled, scale) is
+    /// compared with what it passed when it last painted; a difference marks the whole subtree as needing paint, since
+    /// descendants' recorded ranges were painted under the old values.
     /// </remarks>
     private void PaintStyledTree(PaintContext context, NodeExtras? extras, ref NodeEntry entry)
     {

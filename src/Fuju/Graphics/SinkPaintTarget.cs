@@ -6,9 +6,9 @@ using TransformState = Fuju.Graphics.PaintContext.TransformState;
 namespace Fuju.Graphics;
 
 /// <summary>
-/// The paint target of a window that paints into an <see cref="IPaintSink"/>: sends what nodes paint as the sink's
-/// commands, grouped by node, in logical pixels relative to the node being painted and with nothing snapped, and keeps
-/// count of what the sink holds (SinkPaintTarget.Images.cs).
+/// The paint target of a window that paints into an <see cref="IPaintSink"/>: moves each command to the coordinates of the
+/// node being painted, in logical pixels with nothing snapped, sends it on as it is, grouped by node, and keeps count of
+/// what the sink holds (SinkPaintTarget.Images.cs).
 /// </summary>
 internal sealed partial class SinkPaintTarget : PaintTarget
 {
