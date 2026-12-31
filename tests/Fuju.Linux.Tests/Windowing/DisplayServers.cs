@@ -400,11 +400,15 @@ internal sealed class Xvfb : DisplayServer
         }
         finally
         {
-            if (_claimPath is not null)
+            // Killed, the server leaves its lock and its socket behind, which would keep its number taken.
+            string number = _display is null ? "" : _display[1..];
+            string?[] left = _display is null ? [_claimPath] : ["/tmp/.X" + number + "-lock", "/tmp/.X11-unix/X" + number, _claimPath];
+            foreach (string? path in left)
             {
                 try
                 {
-                    File.Delete(_claimPath);
+                    if (path is not null)
+                        File.Delete(path);
                 }
                 catch (IOException)
                 {
