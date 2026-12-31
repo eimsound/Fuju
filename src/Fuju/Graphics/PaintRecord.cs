@@ -36,17 +36,11 @@ internal struct PaintRecord
     /// <summary>The node's position in its parent then.</summary>
     public Point Position;
 
-    /// <summary>The whole device pixels of the node's origin then, relative to those of its parent's.</summary>
-    public float RelIx;
+    /// <summary>The node's origin then, in device pixels relative to its parent's.</summary>
+    public double RelX;
 
-    /// <inheritdoc cref="RelIx"/>
-    public float RelIy;
-
-    /// <summary>The fraction of a device pixel of the node's origin then.</summary>
-    public float Fx;
-
-    /// <inheritdoc cref="Fx"/>
-    public float Fy;
+    /// <inheritdoc cref="RelX"/>
+    public double RelY;
 
     /// <summary>The clip around the node then, in device pixels.</summary>
     public Rect Clip;
@@ -57,6 +51,12 @@ internal struct PaintRecord
     /// <summary>Whether the range pushes clips, which may leave nothing visible once it moves.</summary>
     public bool HasClips;
 
+    /// <summary>
+    /// Whether the range holds what depends on where in a device pixel the node's origin is (a glyph's mask), so that it
+    /// replays moved by whole pixels only.
+    /// </summary>
+    public bool PixelBound;
+
     /// <summary>The painted scale the range was recorded at.</summary>
     public float K;
 
@@ -66,7 +66,7 @@ internal struct PaintRecord
     /// </summary>
     public bool Dropped;
 
-    /// <summary>For a dropped range, the bounding box of what it places, on whole pixels, relative to the node's whole-pixel origin.</summary>
+    /// <summary>For a dropped range, the bounding box of what it places, in device pixels relative to the node's origin.</summary>
     public Rect DroppedBox;
 
     // What the node was last entered with by its parent's paint (ScenePaintTarget.NoteEntry): a patched frame paints the node
@@ -87,20 +87,22 @@ internal struct PaintEntry
     /// <summary>The odd number the position's bits are multiplied by in a node's fingerprint (see <see cref="ContextKey"/>).</summary>
     public const ulong PositionFactor = 0xD6E8FEB86659FD93UL;
 
+    /// <summary>The origin before the node's position, in device pixels.</summary>
+    public double OriginX;
+
+    /// <inheritdoc cref="OriginX"/>
+    public double OriginY;
+
+    /// <summary>The origin of the parent's range, in device pixels, which <see cref="PaintRecord.RelX"/> is relative to.</summary>
+    public double ParentX;
+
+    /// <inheritdoc cref="ParentX"/>
+    public double ParentY;
+
     public float X;
     public float Y;
     public float K;
-    public float Ix;
-    public float Fx;
-    public float Iy;
-    public float Fy;
     public Rect Clip;
-
-    /// <summary>The whole device pixels of the origin of the parent's range, which <see cref="PaintRecord.RelIx"/> is relative to.</summary>
-    public float ParentIx;
-
-    /// <inheritdoc cref="ParentIx"/>
-    public float ParentIy;
 
     public Color Foreground;
 
@@ -127,14 +129,15 @@ internal struct PaintEntry
     /// </summary>
     public readonly ulong ContextKey(int theme) => unchecked(
         (Pair(X, Y) * 0x9E3779B97F4A7C15UL) +
-        (Pair(K, Ix) * 0xC2B2AE3D27D4EB4FUL) +
-        (Pair(Fx, Iy) * 0x165667B19E3779F9UL) +
-        (Pair(Fy, Clip.X) * 0xFF51AFD7ED558CCDUL) +
+        (BitConverter.DoubleToUInt64Bits(OriginX) * 0xC2B2AE3D27D4EB4FUL) +
+        (BitConverter.DoubleToUInt64Bits(OriginY) * 0x165667B19E3779F9UL) +
+        (Pair(K, Clip.X) * 0xFF51AFD7ED558CCDUL) +
         (Pair(Clip.Y, Clip.Width) * 0xC4CEB9FE1A85EC53UL) +
-        (Pair(Clip.Height, ParentIx) * 0x94D049BB133111EBUL) +
-        (Pair(ParentIy, Foreground.R) * 0xBF58476D1CE4E5B9UL) +
-        (Pair(Foreground.G, Foreground.B) * 0x2545F4914F6CDD1DUL) +
-        (Pair(Foreground.A, 0) * 0x9FB21C651E98DF25UL) +
+        (BitConverter.DoubleToUInt64Bits(ParentX) * 0x94D049BB133111EBUL) +
+        (BitConverter.DoubleToUInt64Bits(ParentY) * 0xBF58476D1CE4E5B9UL) +
+        (Pair(Clip.Height, Foreground.R) * 0x2545F4914F6CDD1DUL) +
+        (Pair(Foreground.G, Foreground.B) * 0x9FB21C651E98DF25UL) +
+        (Pair(Foreground.A, 0) * 0xA24BAED4963EE407UL) +
         (((uint)_flags | ((ulong)(uint)theme << 32)) * 0xD1B54A32D192ED03UL));
 
     /// <summary>Two floats' bits as one 64-bit number.</summary>

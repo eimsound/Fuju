@@ -38,12 +38,15 @@ internal sealed partial class ScenePaintTarget
     private void FillScaledGlyph(in ShapedGlyph glyph, AffineTransform t, float fontSize, float s, Color color)
     {
         float scale = s * t.M11;
-        float gx = LocalX(t.OffsetX * s);
-        float gy = LocalY((t.OffsetY + t.M22 * glyph.Y) * s);
+        float gx = t.OffsetX * s;
+        float gy = (t.OffsetY + t.M22 * glyph.Y) * s;
         if (DrawsGlyphsAsOutlines && FillGlyphOutline(in glyph, fontSize, scale, gx, gy, color))
             return;
 
-        int stepX = GlyphAtlas.StepOf(gx), stepY = GlyphAtlas.StepOf(gy);
+        _pixelBound++;
+        (float wholeX, float insideX) = PixelOf(_ox);
+        (float wholeY, float insideY) = PixelOf(_oy);
+        int stepX = GlyphAtlas.StepOf(insideX + gx), stepY = GlyphAtlas.StepOf(insideY + gy);
         GlyphEntry entry = _atlas!.Get(glyph.Font, glyph.Glyph, fontSize, scale, GlyphAtlas.SubpixelOf(stepX, stepY));
         if (entry.Width == 0)
         {
@@ -57,7 +60,7 @@ internal sealed partial class ScenePaintTarget
             Clip = _clip.Index,
             Texture = entry.Texture,
             Bounds = new Rect(
-                _ix + (stepX >> GlyphAtlas.SubpixelBits) + entry.Left, _iy + (stepY >> GlyphAtlas.SubpixelBits) + entry.Top, entry.Width, entry.Height),
+                wholeX + (stepX >> GlyphAtlas.SubpixelBits) + entry.Left, wholeY + (stepY >> GlyphAtlas.SubpixelBits) + entry.Top, entry.Width, entry.Height),
             Color = color,
             Source = entry.Source,
         });
@@ -95,14 +98,13 @@ internal sealed partial class ScenePaintTarget
         float inv = 1 / meshScale;
         float oy = glyph.Y;
         float bx = mesh.Bounds.X, by = mesh.Bounds.Y;
-        float baseX = LocalX(0), baseY = LocalY(0);
         float minX = float.MaxValue, minY = float.MaxValue, maxX = float.MinValue, maxY = float.MinValue;
         for (int i = 0; i < points.Length; i++)
         {
             float gx = (points[i].X + bx) * inv;
             float gy = (points[i].Y + by) * inv + oy;
-            float x = baseX + (t.M11 * gx + t.M21 * gy + t.OffsetX) * s;
-            float y = baseY + (t.M12 * gx + t.M22 * gy + t.OffsetY) * s;
+            float x = (t.M11 * gx + t.M21 * gy + t.OffsetX) * s;
+            float y = (t.M12 * gx + t.M22 * gy + t.OffsetY) * s;
             mapped[i] = new Point(x, y);
             minX = MathF.Min(minX, x);
             maxX = MathF.Max(maxX, x);

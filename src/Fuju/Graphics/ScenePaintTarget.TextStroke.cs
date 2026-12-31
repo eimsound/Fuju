@@ -24,20 +24,22 @@ internal sealed partial class ScenePaintTarget
         ITextSystem text = _atlas!.TextSystem;
         PathBuilder path = _glyphOutlines ??= new PathBuilder();
         float s = Scale * _k;
-        float originX = LocalX(baselineOrigin.X * s);
-        float originY = LocalY(baselineOrigin.Y * s);
+        float originX = baselineOrigin.X * s;
+        float originY = baselineOrigin.Y * s;
+        float insideX = PixelOf(_ox).Fraction, insideY = PixelOf(_oy).Fraction;
         bool outlines = DrawsGlyphsAsOutlines;
+        if (!outlines)
+            _pixelBound++;
         for (int i = 0; i < glyphs.Length; i++)
         {
             ref readonly ShapedGlyph glyph = ref glyphs[i];
             float gx = originX + glyph.X * s;
             float gy = originY + glyph.Y * s;
-            float x = outlines ? Quantize(gx) : (float)GlyphAtlas.StepOf(gx) / GlyphAtlas.SubpixelSteps;
-            float y = outlines ? Quantize(gy) : (float)GlyphAtlas.StepOf(gy) / GlyphAtlas.SubpixelSteps;
+            float x = outlines ? Quantize(gx) : (float)GlyphAtlas.StepOf(insideX + gx) / GlyphAtlas.SubpixelSteps - insideX;
+            float y = outlines ? Quantize(gy) : (float)GlyphAtlas.StepOf(insideY + gy) / GlyphAtlas.SubpixelSteps - insideY;
 
-            // The path is in the node's logical pixels from its origin, which the stroke maps to _fx, _fy (and the whole
-            // pixels _ix, _iy): this logical point lands on device x, y.
-            text.AppendGlyphOutline(glyph.Font, glyph.Glyph, fontSize, path, Matrix3x2.CreateTranslation((x - _fx) / s, (y - _fy) / s));
+            // The path is in the node's logical pixels from its origin.
+            text.AppendGlyphOutline(glyph.Font, glyph.Glyph, fontSize, path, Matrix3x2.CreateTranslation(x / s, y / s));
         }
     }
 

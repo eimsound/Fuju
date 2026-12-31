@@ -53,10 +53,6 @@ public sealed partial class Scene
     private Mark[] _marks = new Mark[16];
 
     /// <summary>
-    /// The bounding box, on whole pixels outwards, of everything placed in the innermost node space so far; empty if
-    /// nothing with area was.
-    /// </summary>
-    /// <summary>
     /// Whether the innermost space may not be left out: it opened a layer, or a clip in it left nothing visible so that part
     /// of it was not painted and its bounds do not hold that part.
     /// </summary>
@@ -68,6 +64,10 @@ public sealed partial class Scene
     // Layers opened so far in this frame (never decreasing, unlike the count of layers, which dissolving takes back).
     private int _layerPushes;
 
+    /// <summary>
+    /// The bounding box of everything placed in the innermost node space so far, outwards to the 1/256 pixel places are
+    /// multiples of (<see cref="ToPlaces(in Rect)"/>), so that it moves with the space exactly; empty if nothing with area was.
+    /// </summary>
     internal Rect SpaceBounds()
     {
         ref Space space = ref _spaces[_spaceDepth];
@@ -77,13 +77,13 @@ public sealed partial class Scene
             // Nothing placed yet: the box of what waits is the box placing it will give.
             if (space.DeferCount == 0)
                 return space.Dropped;
-            placed = Outwards(space.DeferMinX, space.DeferMinY, space.DeferMaxX, space.DeferMaxY);
+            placed = ToPlaces(space.DeferMinX, space.DeferMinY, space.DeferMaxX, space.DeferMaxY);
             return space.Dropped.IsEmpty ? placed : Union(placed, space.Dropped);
         }
 
         if (space.Placed == 0)
             return space.Dropped;
-        placed = Outwards(space.PlacedMinX, space.PlacedMinY, space.PlacedMaxX, space.PlacedMaxY);
+        placed = ToPlaces(space.PlacedMinX, space.PlacedMinY, space.PlacedMaxX, space.PlacedMaxY);
         return space.Dropped.IsEmpty ? placed : Union(placed, space.Dropped);
     }
 
@@ -116,9 +116,9 @@ public sealed partial class Scene
     }
 
     /// <summary>
-    /// The largest magnitude of a device coordinate that a range can be moved by whole pixels at and give exactly what
-    /// painting it there gives: every place is a multiple of 1/256 pixel (ScenePaintTarget.Quantize), which
-    /// a float holds beside a whole number exactly only below 2^16.
+    /// The largest magnitude of a device coordinate that a range can be moved at and give exactly what painting it there
+    /// gives: every place, and so every move, is a multiple of 1/<see cref="PlaceSteps"/> pixel (ScenePaintTarget.Quantize),
+    /// which a float holds exactly only below 2^16.
     /// </summary>
     internal const float ExactMoveLimit = 65_536;
 
@@ -139,7 +139,19 @@ public sealed partial class Scene
             return true;
         float x = MathF.Max(MathF.Max(MathF.Abs(b.X), MathF.Abs(b.Right)), MathF.Max(MathF.Abs(b.X + dx), MathF.Abs(b.Right + dx)));
         float y = MathF.Max(MathF.Max(MathF.Abs(b.Y), MathF.Abs(b.Bottom)), MathF.Max(MathF.Abs(b.Y + dy), MathF.Abs(b.Bottom + dy)));
-        return x < ExactMoveLimit && y < ExactMoveLimit;
+        return x < ExactMoveLimit && y < ExactMoveLimit && MathF.Abs(dx) < ExactMoveLimit && MathF.Abs(dy) < ExactMoveLimit;
+    }
+
+    /// <summary>The steps a device pixel is divided into for what is placed in it.</summary>
+    internal const float PlaceSteps = 256;
+
+    /// <summary>The smallest rectangle whose edges are places (multiples of 1/<see cref="PlaceSteps"/> pixel) around another.</summary>
+    private static Rect ToPlaces(in Rect r) => ToPlaces(r.X, r.Y, r.Right, r.Bottom);
+
+    private static Rect ToPlaces(float minX, float minY, float maxX, float maxY)
+    {
+        float left = MathF.Floor(minX * PlaceSteps) / PlaceSteps, top = MathF.Floor(minY * PlaceSteps) / PlaceSteps;
+        return new Rect(left, top, MathF.Ceiling(maxX * PlaceSteps) / PlaceSteps - left, MathF.Ceiling(maxY * PlaceSteps) / PlaceSteps - top);
     }
 
     /// <summary>The whole pixels a rectangle touches.</summary>

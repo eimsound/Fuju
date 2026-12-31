@@ -163,13 +163,11 @@ internal sealed partial class ScenePaintTarget
             X = _x,
             Y = _y,
             K = _k,
-            Ix = _ix,
-            Fx = _fx,
-            Iy = _iy,
-            Fy = _fy,
+            OriginX = _ox,
+            OriginY = _oy,
             Clip = _clip.Bounds,
-            ParentIx = parent.NewIx,
-            ParentIy = parent.NewIy,
+            ParentX = parent.NewX,
+            ParentY = parent.NewY,
             Foreground = environment.Foreground,
         };
         entry.SetFlags(environment.HasForeground, environment.ReducesTransparency, _layerDepth + _transformDepth, environment.DisabledDepth);
@@ -318,10 +316,8 @@ internal sealed partial class ScenePaintTarget
             _x = e.X;
             _y = e.Y;
             _k = e.K;
-            _ix = e.Ix;
-            _fx = e.Fx;
-            _iy = e.Iy;
-            _fy = e.Fy;
+            _ox = e.OriginX;
+            _oy = e.OriginY;
             _clipDepth = 0;
             _layerDepth = 0;
             _transform = DrawTransform.Identity; // Entries under a shown transform are refused (AddPatchCandidate).
@@ -346,12 +342,12 @@ internal sealed partial class ScenePaintTarget
             {
                 OldStart = candidate.Start - record.Start,
                 OldVersion = record.ParentVersion,
-                OldIx = e.ParentIx,
-                OldIy = e.ParentIy,
+                OldX = e.ParentX,
+                OldY = e.ParentY,
                 NewStart = from - record.Start,
                 NewVersion = record.ParentVersion,
-                NewIx = e.ParentIx,
-                NewIy = e.ParentIy,
+                NewX = e.ParentX,
+                NewY = e.ParentY,
             };
             _frameDepth = 1;
             StateChanged();
@@ -397,8 +393,8 @@ internal sealed partial class ScenePaintTarget
 
         if (before.Dropped)
             return count == 0 && before.DroppedBox == after.DroppedBox;
-        return before.Count == after.Count && count == after.Count && before.RelIx == after.RelIx && before.RelIy == after.RelIy &&
-            before.Fx == after.Fx && before.Fy == after.Fy && before.Clip == after.Clip;
+        return before.Count == after.Count && count == after.Count && before.RelX == after.RelX && before.RelY == after.RelY &&
+            before.PixelBound == after.PixelBound && before.Clip == after.Clip;
     }
 
     /// <summary>

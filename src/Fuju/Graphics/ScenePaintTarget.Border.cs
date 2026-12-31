@@ -28,7 +28,7 @@ internal sealed partial class ScenePaintTarget
         triangles.EndPiece(evenOdd: false, 1);
         triangles.Finish();
         if (!triangles.Points.IsEmpty)
-            AddPath(triangles.Bounds, box.X - _ix, box.Y - _iy, color, triangles.Pieces, triangles.Points);
+            AddPath(triangles.Bounds, (float)(box.X - _ox), (float)(box.Y - _oy), color, triangles.Pieces, triangles.Points);
         return true;
     }
 }

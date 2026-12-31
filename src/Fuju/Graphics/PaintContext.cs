@@ -20,27 +20,24 @@ namespace Fuju.Graphics;
 /// </para>
 /// <list type="bullet">
 /// <item>
-/// Layout puts every node's position and size on the device pixel grid (<see cref="PixelGrid"/>), so a node's own
-/// edges lie between pixels and are sharp. What a node paints inside itself is not rounded: an edge that falls inside
-/// a pixel covers it in part. To have a line sharp at every scale, place it and size it on the grid
-/// (<see cref="PixelGrid"/>).
+/// Nothing is rounded to a whole pixel: an edge that falls inside a pixel covers it in part, and one that falls between
+/// two is sharp.
 /// </item>
 /// <item>
 /// Rectangles, clips, layers, shadows, images, lines and paths, their sizes, border widths and corner radii are all
-/// scaled and not rounded; a position is held to 1/256 of a device pixel, so that a node moved by whole pixels paints
-/// exactly what it painted before.
+/// scaled and not rounded; a position is held to 1/256 of a device pixel, so that a node that moved paints exactly
+/// what it painted before, moved.
 /// </item>
 /// <item>
-/// A glyph's baseline is rounded to the nearest device pixel. Its horizontal origin is split into a
-/// whole device pixel and one of <see cref="GlyphAtlas.SubpixelSteps"/> subpixel positions (rounded to
-/// the nearest), which selects the rasterisation; the sprite itself is placed on whole pixels.
+/// A glyph is drawn from a mask rasterised for where in a device pixel its origin falls, across and down, to the nearest
+/// of <see cref="GlyphAtlas.SubpixelSteps"/> steps on each axis. A colour glyph has one picture, drawn where it falls.
 /// </item>
 /// </list>
 /// <para>
 /// <b>Retained paint.</b> Each node's paint is recorded as a range of the scene's record. A node whose
 /// subtree is not marked as needing paint does not run its paint code: its range from the previous
-/// frame is replayed into the new scene, through draw-order assignment, moved by a whole number of
-/// device pixels if the node moved by that much. The rules are on <see cref="Node"/>.
+/// frame is replayed into the new scene, through draw-order assignment, moved as the node moved. The rules are on
+/// <see cref="Node"/>.
 /// </para>
 /// </remarks>
 public sealed class PaintContext
@@ -915,27 +912,23 @@ public sealed class PaintContext
         internal readonly float X;
         internal readonly float Y;
         internal readonly float K;
-        internal readonly float Ix;
-        internal readonly float Fx;
-        internal readonly float Iy;
-        internal readonly float Fy;
+        internal readonly double OriginX;
+        internal readonly double OriginY;
         internal readonly ClipState Clip;
         internal readonly DrawTransform Transform;
         internal readonly bool Pushed;
 
-        internal TransformState(float x, float y, float k, float ix, float fx, float iy, float fy)
+        internal TransformState(float x, float y, float k, double originX, double originY)
         {
             X = x;
             Y = y;
             K = k;
-            Ix = ix;
-            Fx = fx;
-            Iy = iy;
-            Fy = fy;
+            OriginX = originX;
+            OriginY = originY;
         }
 
-        internal TransformState(float x, float y, float k, float ix, float fx, float iy, float fy, ClipState clip, DrawTransform transform, bool pushed)
-            : this(x, y, k, ix, fx, iy, fy)
+        internal TransformState(float x, float y, float k, double originX, double originY, ClipState clip, DrawTransform transform, bool pushed)
+            : this(x, y, k, originX, originY)
         {
             Clip = clip;
             Transform = transform;
@@ -944,7 +937,7 @@ public sealed class PaintContext
 
         /// <summary>This state, putting back as well what a scene transform pushed since replaced.</summary>
         internal TransformState With(ClipState clip, DrawTransform transform) =>
-            new(X, Y, K, Ix, Fx, Iy, Fy, clip, transform, pushed: true);
+            new(X, Y, K, OriginX, OriginY, clip, transform, pushed: true);
     }
 
     /// <summary>

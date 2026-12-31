@@ -154,7 +154,7 @@ public sealed partial class Scene
         public float PlacedMaxY;
         public int PendingCount;
 
-        // The bounding box (whole pixels) of ranges inside it that were left out because nothing of them could be seen:
+        // The bounding box (outwards to 1/256 pixel) of ranges inside it that were left out because nothing of them could be seen:
         // with what was placed, what decides whether nothing of the space can be seen (Scene.Culling.cs).
         public Rect Dropped;
 
@@ -1699,7 +1699,7 @@ public sealed partial class Scene
     /// <summary>Grows the bounding box of what waits to be placed in a deferring node space.</summary>
     /// <remarks>
     /// Plain comparisons, not MathF.Min and MathF.Max, which also order zeros by sign and propagate NaN: only the box's
-    /// outward whole pixels are used (<see cref="SpaceBounds"/>), where a zero's sign makes no difference. A rectangle with
+    /// edges, outwards to 1/256 pixel, are used (<see cref="SpaceBounds"/>), where a zero's sign makes no difference. A rectangle with
     /// a NaN coordinate, which no layout produces, may leave it narrower than placing would; replay and repaint both
     /// decide by this box, so they still agree.
     /// </remarks>
@@ -2065,7 +2065,7 @@ public sealed partial class Scene
 
             entries = _mappedEntries.AsSpan(0, entries.Length);
             if (!bounds.IsEmpty)
-                bounds = OutwardsOf(rel.Map(bounds));
+                bounds = ToPlaces(rel.Map(bounds));
         }
 
         _spaceDepth--;
@@ -2211,7 +2211,7 @@ public sealed partial class Scene
     // (context) it goes into the range's replayed space, which shifts it when it ends; in a layer the range opens
     // itself, the order is that layer's own and stays as it is.
 
-    // A replayed primitive keeps its content id: moved by whole pixels or not, what it draws relative to its position is
+    // A replayed primitive keeps its content id: moved or not, what it draws relative to its position is
     // what it drew (PrimitiveIds leave the position out).
 
     internal void AddReplayed(Quad quad, bool context, ulong id)
@@ -2746,16 +2746,16 @@ internal static class KeySort
 
 /// <summary>
 /// A transform of the scene's as a paint context pushes it: the map from what is painted from then on to the coordinates
-/// painted in before, <c>R(y) = O + L·(y − O) + shift</c>, kept as its parts, so that a range replayed moved by whole
-/// pixels pushes, with its origin moved, the very transform that painting it there pushes.
+/// painted in before, <c>R(y) = O + L·(y − O) + shift</c>, kept as its parts, so that a range replayed moved pushes, with
+/// its origin moved, the very transform that painting it there pushes.
 /// </summary>
 internal struct TransformRecord
 {
     /// <summary>The linear part <c>L</c>: <c>(m11 x + m21 y, m12 x + m22 y)</c>.</summary>
     public float M11, M12, M21, M22;
 
-    /// <summary>The origin <c>O</c> it maps about, in whole pixels and the fraction of one, as the paint context keeps it.</summary>
-    public float Ix, Fx, Iy, Fy;
+    /// <summary>The origin <c>O</c> it maps about, in device pixels, as the paint target keeps it.</summary>
+    public double OriginX, OriginY;
 
     /// <summary>The part of the offset that does not depend on the origin.</summary>
     public float ShiftX, ShiftY;
@@ -2765,17 +2765,17 @@ internal struct TransformRecord
     {
         get
         {
-            float ox = Ix + Fx, oy = Iy + Fy;
+            float ox = (float)OriginX, oy = (float)OriginY;
             return new DrawTransform(M11, M12, M21, M22, ox - ((M11 * ox) + (M21 * oy)) + ShiftX, oy - ((M12 * ox) + (M22 * oy)) + ShiftY);
         }
     }
 
-    /// <summary>The same transform for an origin moved by whole pixels.</summary>
+    /// <summary>The same transform for an origin moved.</summary>
     public readonly TransformRecord Moved(float dx, float dy)
     {
         TransformRecord moved = this;
-        moved.Ix += dx;
-        moved.Iy += dy;
+        moved.OriginX += dx;
+        moved.OriginY += dy;
         return moved;
     }
 }

@@ -36,8 +36,8 @@ internal sealed partial class ScenePaintTarget
     /// sprite as its tint's alpha.
     /// </summary>
     /// <param name="glyph">The glyph.</param>
-    /// <param name="x">The device x position of its origin, without the whole pixels of the node's.</param>
-    /// <param name="y">The device y position of its origin, likewise.</param>
+    /// <param name="x">The x position of its origin, in device pixels from the node's.</param>
+    /// <param name="y">The y position of its origin, likewise.</param>
     /// <param name="fontSize">The font size, in logical pixels.</param>
     /// <param name="scale">Device pixels per logical pixel, paint-time scale included.</param>
     /// <param name="color">The text colour, for the parts of glyphs that use it.</param>
@@ -59,7 +59,7 @@ internal sealed partial class ScenePaintTarget
         {
             Clip = _clip.Index,
             Texture = entry.Texture,
-            Bounds = new Rect(_ix + Quantize(x + entry.Left * f), _iy + Quantize(y + entry.Top * f), entry.Width * f, entry.Height * f),
+            Bounds = new Rect((float)(_ox + Quantize(x + entry.Left * f)), (float)(_oy + Quantize(y + entry.Top * f)), entry.Width * f, entry.Height * f),
             Source = entry.Source,
             Tint = opacity >= 1 ? Color.White : new Color(1, 1, 1, opacity), // A colour glyph draws its own colours: no tint but an effect's opacity.
         });

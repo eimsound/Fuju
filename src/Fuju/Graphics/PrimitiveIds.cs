@@ -7,7 +7,7 @@ namespace Fuju.Graphics;
 /// <summary>
 /// A primitive's content id: a 64-bit hash of everything a shader reads of it but its position, its clip and the draw
 /// order and layer number the scene assigns. The scene computes it when a primitive is painted and copies it with the
-/// primitive when a range is replayed, moved by whole pixels or not, so that working out a frame's damage
+/// primitive when a range is replayed, moved or not, so that working out a frame's damage
 /// (<see cref="DamageTracker"/>) hashes only what was painted afresh; the tracker adds the position and the clip.
 /// </summary>
 /// <remarks>

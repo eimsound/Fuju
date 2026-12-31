@@ -24,20 +24,23 @@ internal sealed partial class ScenePaintTarget
 
         // The recording's coordinates are device pixels from its own origin; here they sit at the node's whole-pixel origin
         // (Replay moves them by it) and are mapped about the node's origin O: R(y) = O + L (y - O) + shift (TransformRecord).
+        _pixelBound++;
+        (float wholeX, float insideX) = PixelOf(_ox);
+        (float wholeY, float insideY) = PixelOf(_oy);
         float f = s / recording.Scale;
         float m11 = transform.M11 * f, m12 = transform.M12 * f, m21 = transform.M21 * f, m22 = transform.M22 * f;
         var record = new TransformRecord
         {
             M11 = m11, M12 = m12, M21 = m21, M22 = m22,
-            Ix = _ix, Fx = _fx, Iy = _iy, Fy = _fy,
-            ShiftX = (s * transform.OffsetX) + (m11 * _fx) + (m21 * _fy),
-            ShiftY = (s * transform.OffsetY) + (m12 * _fx) + (m22 * _fy),
+            OriginX = _ox, OriginY = _oy,
+            ShiftX = (s * transform.OffsetX) + (m11 * insideX) + (m21 * insideY),
+            ShiftY = (s * transform.OffsetY) + (m12 * insideX) + (m22 * insideY),
         };
         bool mapped = !record.Relative.IsIdentity;
         if (mapped)
             PushReplayedTransform(record);
         _scene.BeginSpace(replayed: true);
-        Replay(source, 0, count, _ix, _iy);
+        Replay(source, 0, count, wholeX, wholeY);
         _scene.EndSpace();
         if (mapped)
             PopReplayedTransform();
@@ -60,7 +63,8 @@ internal sealed partial class ScenePaintTarget
         ClipState clip = _clip;
         int clipDepth = _clipDepth, layerDepth = _layerDepth, transformDepth = _transformDepth, incomplete = _incomplete;
         DrawTransform transform = _transform;
-        float x = _x, y = _y, k = _k, ix = _ix, fx = _fx, iy = _iy, fy = _fy;
+        float x = _x, y = _y, k = _k;
+        double ox = _ox, oy = _oy;
         bool patching = _patching;
         int missingGlyphs = _missingGlyphCount;
         float scale = Scale;
@@ -71,7 +75,8 @@ internal sealed partial class ScenePaintTarget
         _layerDepth = 0;
         _transform = DrawTransform.Identity;
         _transformDepth = 0;
-        _x = _y = _ix = _fx = _iy = _fy = 0;
+        _x = _y = 0;
+        _ox = _oy = 0;
         _k = s / Scale;
         _patching = false;
         StateChanged();
@@ -97,10 +102,8 @@ internal sealed partial class ScenePaintTarget
             _x = x;
             _y = y;
             _k = k;
-            _ix = ix;
-            _fx = fx;
-            _iy = iy;
-            _fy = fy;
+            _ox = ox;
+            _oy = oy;
             _patching = patching;
             Scale = scale;
             StateChanged();

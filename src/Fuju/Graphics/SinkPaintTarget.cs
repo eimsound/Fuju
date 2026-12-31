@@ -164,7 +164,7 @@ internal sealed partial class SinkPaintTarget : PaintTarget
     // ---- The origin and transforms ----
 
     /// <summary>The origin now. Nothing is painted at another scale or snapped, so the rest of the state stays as it starts.</summary>
-    internal override TransformState CurrentTransform() => new(_x, _y, 1, _ix, 0, _iy, 0);
+    internal override TransformState CurrentTransform() => new(_x, _y, 1, _ix, _iy);
 
     internal override void Translate(float dx, float dy)
     {
@@ -209,8 +209,8 @@ internal sealed partial class SinkPaintTarget : PaintTarget
     {
         _x = saved.X;
         _y = saved.Y;
-        _ix = saved.Ix;
-        _iy = saved.Iy;
+        _ix = (float)saved.OriginX;
+        _iy = (float)saved.OriginY;
         if (saved.Pushed)
             _sink.PopTransform();
     }

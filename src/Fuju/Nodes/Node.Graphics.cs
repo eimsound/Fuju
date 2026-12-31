@@ -28,8 +28,10 @@ namespace Fuju;
 //   by layout;
 // - the scale changes, the previous frame's scene is not the one it was recorded in, or the window asks
 //   for a full repaint;
-// - it moved, with its parent or on its own (scrolling moves content), by anything other than a whole
-//   number of device pixels: a move by whole pixels replays the range moved by that many pixels;
+// - it moved, with its parent or on its own (scrolling moves content), by a fraction of a device pixel, and its range
+//   holds text: a glyph is drawn from a mask made for where in a pixel it falls, so other masks are needed (the same goes
+//   for a path clip and a recording). Its children replay on their own, and any other range replays moved by whatever the
+//   node moved by (ScenePaintTarget._ox);
 // - part of its subtree was skipped because a clip left nothing visible, and it moved or the clip
 //   around it changed. Otherwise a changed clip around it is applied again while replaying: clips inside
 //   the range are intersected again and primitives are dropped (and kept for later frames) again;

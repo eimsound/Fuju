@@ -165,6 +165,50 @@ public sealed class RetainedPaintTests
         }
     }
 
+    [TestMethod]
+    [DataRow(1f)]
+    [DataRow(1.25f)]
+    [DataRow(2f)]
+    public void ContentMovedByAFractionOfAPixelReplaysAllButItsGlyphs(float scale)
+    {
+        // Rows that hold every kind of thing but text replay where the move puts them; a row with text paints again, since
+        // its glyphs are drawn from other masks there.
+        var shape = new PathBuilder().MoveTo(0, 0).LineTo(20, 4).LineTo(12, 13).Close();
+        GradientStop[] stops = [new(0, Red), new(1, Blue)];
+        ColumnLayout content = Column().Gap(2);
+        for (int r = 0; r < 12; r++)
+        {
+            var canvas = new TestCanvas(30, 20, c =>
+            {
+                c.DrawShadow(new Rect(3, 3, 20, 9), new CornerRadii(2), new BoxShadow(0.4f, 1.3f, 3, 0.5f, Blue));
+                if (c.PushClip(new Rect(2.3f, 1.7f, 25.1f, 17.4f), new CornerRadii(3)))
+                {
+                    c.FillQuad(new Rect(3.1f, 3.3f, 20.4f, 9.2f), Red, Blue, new Edges(0.7f), new CornerRadii(2.2f));
+                    c.DrawPath(shape, new Point(4.4f, 5.2f), 0.9f, PaintBrush.LinearGradient(default, new Point(20, 0), stops));
+                    c.PopClip();
+                }
+
+                c.DrawUnderline(2.2f, 15.1f, 21.3f, 1.1f, Green, wavy: true);
+                c.PushLayer(new Rect(1.1f, 1.1f, 12.2f, 9.9f), new CornerRadii(2), 0.5f);
+                c.FillRect(new Rect(0, 0, 9.3f, 9.3f), Green);
+                c.FillRect(new Rect(5, 5, 9.3f, 9.3f), Blue);
+                c.PopLayer();
+            });
+            content.Add(Row(canvas, new TurnedSquare(Red, 10 + 7 * r), Stack().Width(9.3f).Height(20).Background(Green).Scale(0.75f)).Gap(2));
+            content.Add(Text("ab").Color(Blue));
+        }
+
+        StackLayout viewport = Stack(content.Translate(0, 0)).Clip().Width(120).Height(100);
+        using var ui = Harness.Open(() => Stack(viewport), scale: scale);
+        foreach (float offset in new[] { 0.3f, 7.77f, 7.8f, 31.4f, 2.5f })
+        {
+            content.Translate(offset / 3, -offset);
+            ui.Settle();
+            (_, int replayed) = AssertSameAsFullRepaint(ui, "at " + offset);
+            Assert.IsGreaterThan(20, replayed, "what holds no text, of 49 nodes, at " + offset);
+        }
+    }
+
     /// <summary>A square painted turned about its centre.</summary>
     private sealed class TurnedSquare(Color color, float degrees) : Node
     {

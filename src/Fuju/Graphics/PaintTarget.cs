@@ -21,7 +21,7 @@ namespace Fuju.Graphics;
 /// <para>
 /// <b>Coordinates.</b> Every command is in logical pixels relative to the current origin, which is the painting node's
 /// top-left corner moved by what <see cref="Translate"/> added since. The target keeps the origin in the form it needs
-/// (device pixels split into whole and fraction for a scene, logical pixels from the enclosing node for a sink) and
+/// (device pixels for a scene, logical pixels from the enclosing node for a sink) and
 /// gives the state back through <see cref="TransformState"/>, which only it reads.
 /// </para>
 /// <para>

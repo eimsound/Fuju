@@ -15,8 +15,8 @@ namespace Fuju.Graphics;
 /// <remarks>
 /// <b>Retained paint.</b> Each node's paint is recorded as a range of the scene's record. A node whose
 /// subtree is not marked as needing paint does not run its paint code: its range from the previous
-/// frame is replayed into the new scene, through draw-order assignment, moved by a whole number of
-/// device pixels if the node moved by that much. The rules are on <see cref="Node"/>.
+/// frame is replayed into the new scene, through draw-order assignment, moved as the node moved. The rules are on
+/// <see cref="Node"/>.
 /// </remarks>
 internal sealed partial class ScenePaintTarget : PaintTarget
 {
@@ -24,17 +24,17 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     private struct Frame
     {
         // The node's range in the previous frame's record, or -1 if it has none there; the version of that
-        // recording; and the whole device pixels of the node's origin when it was recorded.
+        // recording; and the node's origin when it was recorded.
         public int OldStart;
         public ulong OldVersion;
-        public float OldIx;
-        public float OldIy;
+        public double OldX;
+        public double OldY;
 
-        // Where its new range starts, the version of the new recording, and the whole pixels of its origin now.
+        // Where its new range starts, the version of the new recording, and its origin now.
         public int NewStart;
         public ulong NewVersion;
-        public float NewIx;
-        public float NewIy;
+        public double NewX;
+        public double NewY;
 
         // The count of incomplete ranges when it started.
         public int Incomplete;
@@ -42,11 +42,19 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         // The count of clips pushed when it started.
         public int ClipPushes;
 
+        // The count of what depends on where in a pixel its origin is when it started.
+        public int PixelBound;
+
         // The node, while its range is painted.
         public Node? Node;
     }
 
     private int _clipPushes;
+
+    // How many things painted or replayed so far depend on where in a device pixel their node's origin is: the masks of
+    // glyphs, which are rasterised at steps inside the pixel, and what is laid out on whole pixels (a path clip's mask layer,
+    // a recording's copy). A range that holds one replays moved by whole pixels only.
+    private int _pixelBound;
 
     // The transform from the coordinates being painted in to the target's pixels: the identity but under a transform of the
     // scene's (PushTransform: one shown other than it is painted, or one that is not a scale and a translation).
@@ -68,15 +76,12 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     private ClipState _clip;
     private float _k = 1; // Paint-time scale of the current node's coordinates (styling transforms).
 
-    // The current origin in device pixels, as a whole number of pixels and a fraction in [0, 1). Each translation adds
-    // its whole and fractional parts separately, so that a node's fraction depends only on its parents' fractions and the
-    // positions down to it: when a node moves by whole device pixels, every fraction in its subtree stays the same bit for
-    // bit; everything it paints is computed from those and its own coordinates (LocalX and the like), so it paints exactly
-    // what it painted before, moved by whole pixels. That is what lets its range be replayed, moved.
-    private float _ix;
-    private float _fx;
-    private float _iy;
-    private float _fy;
+    // The current origin in device pixels: a multiple of 1/256, as everything placed is (Quantize), and exact, since a double
+    // adds such numbers without error. A node's origin is its parent's and its position's nearest place, and what it paints is
+    // its origin and the place nearest to it there; so when a node moves by whatever distance, everything in its subtree is
+    // exactly what it was, moved by it. That is what lets its range be replayed, moved.
+    private double _ox;
+    private double _oy;
     private Point _position; // Of the node entered last in its parent, with what its style's painted transform moved it.
     private Scene _scene = null!;
     private Scene? _previous;
@@ -131,7 +136,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         _scene = scene;
         Scale = scale;
         _x = _y = 0;
-        _ix = _fx = _iy = _fy = 0;
+        _ox = _oy = 0;
         _k = 1;
         _clipDepth = 0;
         _layerDepth = 0;
@@ -222,9 +227,13 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         Color mono = opacity >= 1 ? color : color.WithAlpha(color.A * opacity);
 
         float s = Scale * _k;
-        float originX = LocalX(run.BaselineOrigin.X * s);
-        float originY = LocalY(run.BaselineOrigin.Y * s);
+        float originX = run.BaselineOrigin.X * s;
+        float originY = run.BaselineOrigin.Y * s;
+        (float wholeX, float insideX) = PixelOf(_ox);
+        (float wholeY, float insideY) = PixelOf(_oy);
         bool outlines = DrawsGlyphsAsOutlines;
+        if (!outlines)
+            _pixelBound++;
         for (int i = 0; i < glyphs.Length; i++)
         {
             ref readonly ShapedGlyph glyph = ref glyphs[i];
@@ -233,7 +242,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
             if (outlines && FillGlyphOutline(glyph, fontSize, s, gx, gy, mono))
                 continue;
 
-            int stepX = GlyphAtlas.StepOf(gx), stepY = GlyphAtlas.StepOf(gy);
+            int stepX = GlyphAtlas.StepOf(insideX + gx), stepY = GlyphAtlas.StepOf(insideY + gy);
             GlyphEntry entry = _atlas!.Get(glyph.Font, glyph.Glyph, fontSize, s, GlyphAtlas.SubpixelOf(stepX, stepY));
             if (entry.Width == 0)
             {
@@ -247,7 +256,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
                 Clip = _clip.Index,
                 Texture = entry.Texture,
                 Bounds = new Rect(
-                    _ix + (stepX >> GlyphAtlas.SubpixelBits) + entry.Left, _iy + (stepY >> GlyphAtlas.SubpixelBits) + entry.Top, entry.Width, entry.Height),
+                    wholeX + (stepX >> GlyphAtlas.SubpixelBits) + entry.Left, wholeY + (stepY >> GlyphAtlas.SubpixelBits) + entry.Top, entry.Width, entry.Height),
                 Color = mono,
                 Source = entry.Source,
             });
@@ -263,7 +272,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         if (shadow.Inset)
             spread = -spread;
         // The shape is offset from the box by multiples of 1/256 pixel, as the box itself is placed (Place): a shadow replayed
-        // moved by whole pixels is then the very shadow painted there.
+        // moved is then the very shadow painted there.
         Rect shape = new(
             box.X + Quantize(shadow.OffsetX * s - spread),
             box.Y + Quantize(shadow.OffsetY * s - spread),
@@ -310,7 +319,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         // The wave swings by its thickness about its centre. Its bounds hold it with a pixel to spare for its anti-aliased
         // edge, on the grid places are on (Place), so that their centre is the wave's to the bit.
         float amplitude = t;
-        float half = MathF.Ceiling((amplitude + t * 0.5f + 1) * PlaceSteps) / PlaceSteps;
+        float half = MathF.Ceiling((amplitude + t * 0.5f + 1) * Scene.PlaceSteps) / Scene.PlaceSteps;
         _scene.Add(new Underline
         {
             Clip = _clip.Index,
@@ -439,7 +448,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         int stopCount = 0;
         _paints[0] = brush.Blur > 0
             ? new PathPaint { Kind = PathPaintKind.Shadow, Color = brush.Color, A = 0, B = 0, C = sigma }
-            : PaintOf(in brush, s, bounds.X - _ix - ox, bounds.Y - _iy - oy, imageTexture, imageSource, ref stopCount);
+            : PaintOf(in brush, s, (float)(bounds.X - _ox) - ox, (float)(bounds.Y - _oy) - oy, imageTexture, imageSource, ref stopCount);
         // Ours: a painted path's colour multiplies its paints; white at full alpha leaves them as they are.
         _scene.Add(new PathFill { Clip = _clip.Index, Bounds = bounds, Color = new Color(1, 1, 1, 1) },
             triangles.Pieces, triangles.Points, _paints.AsSpan(0, 1), _stops.AsSpan(0, stopCount));
@@ -555,8 +564,8 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     }
 
     /// <summary>
-    /// Adds a path whose triangles cover <paramref name="bounds"/> about a device position without the origin's whole pixels
-    /// (<see cref="LocalX"/>), under the current clip.
+    /// Adds a path whose triangles cover <paramref name="bounds"/> about a position in device pixels from the origin, under
+    /// the current clip.
     /// </summary>
     private void AddPath(Rect bounds, float ox, float oy, Color color, ReadOnlySpan<PathPiece> pieces, ReadOnlySpan<Point> points) =>
         _scene.Add(new PathFill
@@ -568,17 +577,16 @@ internal sealed partial class ScenePaintTarget : PaintTarget
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private Rect PathBounds(Rect bounds, float ox, float oy) =>
-        new(_ix + Quantize(ox + bounds.X), _iy + Quantize(oy + bounds.Y), bounds.Width, bounds.Height);
+        new((float)(_ox + Quantize(ox + bounds.X)), (float)(_oy + Quantize(oy + bounds.Y)), bounds.Width, bounds.Height);
 
     /// <summary>
-    /// The device scale of a path and the device position of its point (0, 0), without the origin's whole pixels
-    /// (<see cref="LocalX"/>): mirrored about its <see cref="PaintPath.MirrorAxis"/> unless it is NaN.
+    /// The device scale of a path and the position of its point (0, 0) in device pixels from the origin: mirrored about its <see cref="PaintPath.MirrorAxis"/> unless it is NaN.
     /// </summary>
     private (float S, float X, float Y) PathOrigin(in PaintPath path)
     {
         float s = Scale * _k * path.Scale;
-        float x = LocalX(path.Origin.X * _k * Scale);
-        float y = LocalY(path.Origin.Y * _k * Scale);
+        float x = path.Origin.X * _k * Scale;
+        float y = path.Origin.Y * _k * Scale;
         if (!float.IsNaN(path.MirrorAxis))
             x += 2 * path.MirrorAxis * s;
         return (s, x, y);
@@ -603,7 +611,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         float m = mirrored ? -s : s;
         // A point (x, y) of the path's pixels relative to the corner of its bounds is the point ((x + cx) / m, (y + cy) / s)
         // of the path.
-        float cx = bounds.X - _ix - ox, cy = bounds.Y - _iy - oy;
+        float cx = (float)(bounds.X - _ox) - ox, cy = (float)(bounds.Y - _oy) - oy;
         int paintCount = 0, stopCount = 0;
         foreach (PathPiece piece in mesh.Pieces)
             paintCount += (int)piece.PaintCount;
@@ -811,13 +819,12 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     {
         _x += dx * _k;
         _y += dy * _k;
-        Advance(dx * _k * Scale, ref _ix, ref _fx);
-        Advance(dy * _k * Scale, ref _iy, ref _fy);
+        Move(dx * _k * Scale, dy * _k * Scale);
         StateChanged();
     }
 
     /// <summary>The origin and scale now, for a push that opens no transform of the scene's.</summary>
-    internal override TransformState CurrentTransform() => new(_x, _y, _k, _ix, _fx, _iy, _fy);
+    internal override TransformState CurrentTransform() => new(_x, _y, _k, _ox, _oy);
 
     internal override NodeEntry EnterNode(Node node, Point position)
     {
@@ -847,37 +854,20 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         _epoch = entry.Epoch; // The state is what it was, to the bit, and so is its number (NoteEntry).
     }
 
-    /// <summary>Adds a distance in device pixels to an origin kept as whole pixels and a fraction (see <see cref="_ix"/>).</summary>
-    /// <remarks>
-    /// A distance within float error of a whole number of pixels (a layout position, which lies on the device pixel grid
-    /// but is inexact in floats at a fractional scale: <c>27 / 1.25 * 1.25</c>) is that whole number, and a fraction
-    /// within float error of 0 or 1 is 0: otherwise a fraction of 0.99999 carried down a tree would round an edge meant to
-    /// be at a half pixel one way at one place and the other way at another.
-    /// </remarks>
-    private static void Advance(float distance, ref float whole, ref float fraction)
+    /// <summary>Moves the origin by a distance in device pixels, to the nearest place.</summary>
+    private void Move(float dx, float dy)
     {
-        float nearest = MathF.Round(distance);
-        if (MathF.Abs(distance - nearest) <= PixelGrid.Tolerance(distance))
-            distance = nearest;
-        float w = MathF.Floor(distance);
-        float f = fraction + (distance - w);
-        float carry = MathF.Floor(f);
-        f -= carry;
-        if (f >= 1 - PixelGrid.Tolerance(1) || (f > 0 && f <= PixelGrid.Tolerance(1)))
-        {
-            carry += MathF.Round(f);
-            f = 0;
-        }
-
-        fraction = f;
-        whole += w + carry;
+        _ox += Quantize(dx);
+        _oy += Quantize(dy);
     }
 
-    /// <summary>A device x coordinate <paramref name="offset"/> device pixels from the origin, without the origin's whole pixels.</summary>
-    private float LocalX(float offset) => _fx + offset;
-
-    /// <summary>A device y coordinate <paramref name="offset"/> device pixels from the origin, without the origin's whole pixels.</summary>
-    private float LocalY(float offset) => _fy + offset;
+    /// <summary>The whole device pixel an origin is in, and how far into it: what a glyph's step inside the pixel is found from.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static (float Whole, float Fraction) PixelOf(double origin)
+    {
+        double whole = Math.Floor(origin);
+        return ((float)whole, (float)(origin - whole));
+    }
 
     internal override TransformState PushTransform(in TransformPair transform)
     {
@@ -898,8 +888,8 @@ internal sealed partial class ScenePaintTarget : PaintTarget
 
         // Where the node's origin is and how large a logical pixel is before the transform, in the coordinates painted in.
         float s = Scale * _k;
-        var saved = new TransformState(_x, _y, _k, _ix, _fx, _iy, _fy, _clip, _transform, pushed: false);
-        var record = new TransformRecord { Ix = _ix, Fx = _fx, Iy = _iy, Fy = _fy };
+        var saved = new TransformState(_x, _y, _k, _ox, _oy, _clip, _transform, pushed: false);
+        var record = new TransformRecord { OriginX = _ox, OriginY = _oy };
         Translate(translateX + pivotX * (1 - scale), translateY + pivotY * (1 - scale));
         _k *= scale;
 
@@ -933,11 +923,11 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         if (!(sigma > 0) || !float.IsFinite(sigma))
             return saved;
         float s = Scale * _k;
-        saved = new TransformState(_x, _y, _k, _ix, _fx, _iy, _fy, _clip, _transform, pushed: false);
+        saved = new TransformState(_x, _y, _k, _ox, _oy, _clip, _transform, pushed: false);
         var record = new TransformRecord
         {
             M11 = shown.M11 / sigma, M12 = shown.M12 / sigma, M21 = shown.M21 / sigma, M22 = shown.M22 / sigma,
-            Ix = _ix, Fx = _fx, Iy = _iy, Fy = _fy, ShiftX = s * shown.OffsetX, ShiftY = s * shown.OffsetY,
+            OriginX = _ox, OriginY = _oy, ShiftX = s * shown.OffsetX, ShiftY = s * shown.OffsetY,
         };
         _k *= sigma;
         if (!record.Relative.IsIdentity)
@@ -994,10 +984,8 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         _x = saved.X;
         _y = saved.Y;
         _k = saved.K;
-        _ix = saved.Ix;
-        _fx = saved.Fx;
-        _iy = saved.Iy;
-        _fy = saved.Fy;
+        _ox = saved.OriginX;
+        _oy = saved.OriginY;
         if (saved.Pushed)
         {
             _clip = saved.Clip;
@@ -1066,6 +1054,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
             return false;
         }
 
+        _pixelBound++; // The clip is on whole pixels.
         uint mask = _scene.AddLayerMask(maskBounds, pieces, points);
         _scene.PushLayer(new LayerOptions { Clip = _clip.Index, IsContentClipped = true, Opacity = 1, Mask = mask });
         _layerDepth++;
@@ -1237,19 +1226,21 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         if (parent.OldStart < 0 || record.ParentVersion != parent.OldVersion)
             return false;
 
-        // The node may have moved, with its parent or on its own (a scroll offset is a move of the content). A move
-        // that keeps the fraction of its device origin is a move by whole device pixels, and everything in its subtree
-        // would paint exactly as before, moved by as many pixels; anything else repaints.
-        if (_fx != record.Fx || _fy != record.Fy)
+        // The node may have moved, with its parent or on its own (a scroll offset is a move of the content). Everything in its
+        // subtree would paint exactly as before, moved by as much (_ox); but the masks of its glyphs, which a move by a
+        // fraction of a pixel changes: then it paints.
+        double movedX = _ox - (parent.OldX + record.RelX), movedY = _oy - (parent.OldY + record.RelY);
+        bool pixelBound = record.PixelBound && (movedX != Math.Floor(movedX) || movedY != Math.Floor(movedY));
+        if (pixelBound && !record.Dropped)
             return false;
-        float rx = _ix - (parent.OldIx + record.RelIx);
-        float ry = _iy - (parent.OldIy + record.RelIy);
+        float rx = (float)movedX, ry = (float)movedY;
 
         // A range left out because nothing of it could be seen stays out while its box still misses the clip.
         if (record.Dropped)
         {
-            Rect now = record.DroppedBox.Offset(_ix, _iy);
-            if (now.Intersects(_clip.Bounds))
+            Rect now = record.DroppedBox.Offset((float)_ox, (float)_oy);
+            // Another mask of a glyph may reach a pixel further.
+            if ((pixelBound ? new Rect(now.X - 1, now.Y - 1, now.Width + 2, now.Height + 2) : now).Intersects(_clip.Bounds))
                 return false;
             _scene.AddDropped(now);
             Skipped(ref record, parent);
@@ -1267,7 +1258,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         if (start < 0 || start + record.Count > previous.OpCount)
             return false;
 
-        // Far out, adding whole pixels to what was recorded no longer gives exactly what painting there gives.
+        // Far out, adding the move to what was recorded no longer gives exactly what painting there gives.
         if ((rx != 0 || ry != 0) && !Scene.MovesExactly(previous, start, record.Count, rx, ry))
             return false;
 
@@ -1294,10 +1285,12 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         record.Start = newStart - parent.NewStart;
         record.ParentVersion = parent.NewVersion;
         record.Position = _position;
-        record.RelIx = _ix - parent.NewIx;
-        record.RelIy = _iy - parent.NewIy;
+        record.RelX = _ox - parent.NewX;
+        record.RelY = _oy - parent.NewY;
         if (record.Incomplete)
             _incomplete++;
+        if (record.PixelBound)
+            _pixelBound++;
         ReplayedNodes++;
         return true;
     }
@@ -1308,8 +1301,8 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         record.Start = _scene.OpCount - parent.NewStart;
         record.ParentVersion = parent.NewVersion;
         record.Position = _position;
-        record.RelIx = _ix - parent.NewIx;
-        record.RelIy = _iy - parent.NewIy;
+        record.RelX = _ox - parent.NewX;
+        record.RelY = _oy - parent.NewY;
         ReplayedNodes++;
     }
 
@@ -1323,10 +1316,11 @@ internal sealed partial class ScenePaintTarget : PaintTarget
             OldStart = -1,
             NewStart = _scene.OpCount,
             NewVersion = ++_versions,
-            NewIx = _ix,
-            NewIy = _iy,
+            NewX = _ox,
+            NewY = _oy,
             Incomplete = _incomplete,
             ClipPushes = _clipPushes,
+            PixelBound = _pixelBound,
             Node = node,
         };
 
@@ -1334,18 +1328,16 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         {
             frame.OldStart = parent.OldStart + record.Start;
             frame.OldVersion = record.Version;
-            frame.OldIx = parent.OldIx + record.RelIx;
-            frame.OldIy = parent.OldIy + record.RelIy;
+            frame.OldX = parent.OldX + record.RelX;
+            frame.OldY = parent.OldY + record.RelY;
         }
 
         record.Version = frame.NewVersion;
         record.ParentVersion = parent.NewVersion;
         record.Start = frame.NewStart - parent.NewStart;
         record.Position = _position;
-        record.RelIx = _ix - parent.NewIx;
-        record.RelIy = _iy - parent.NewIy;
-        record.Fx = _fx;
-        record.Fy = _fy;
+        record.RelX = _ox - parent.NewX;
+        record.RelY = _oy - parent.NewY;
         record.K = _k;
         record.Clip = _clip.Bounds;
 
@@ -1364,6 +1356,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         ref PaintRecord record = ref frame.Node!.PaintRecordRef;
         frame.Node = null;
         StateChanged();
+        record.PixelBound = _pixelBound != frame.PixelBound;
         Rect box = _scene.SpaceBounds();
         if (!box.IsEmpty && !box.Intersects(_clip.Bounds) && !_scene.SpaceMustStay)
         {
@@ -1389,7 +1382,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     private void Drop(ref PaintRecord record, Rect box)
     {
         record.Dropped = true;
-        record.DroppedBox = box.Offset(-_ix, -_iy);
+        record.DroppedBox = box.Offset((float)-_ox, (float)-_oy);
         record.Count = 0;
         record.Incomplete = true;
         record.HasClips = false;
@@ -1449,8 +1442,8 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     private Rect[] _vanish = [];
 
     /// <summary>
-    /// Re-adds a range of another scene's record: primitives through draw-order assignment, moved by whole
-    /// device pixels and referencing the current clip; clips intersected again with the clips around them;
+    /// Re-adds a range of another scene's record: primitives through draw-order assignment, moved and
+    /// referencing the current clip; clips intersected again with the clips around them;
     /// layers pushed and popped again. The result is what painting the same nodes here would produce.
     /// </summary>
     private void Replay(Scene source, int start, int count, float dx, float dy)
@@ -1595,24 +1588,21 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     private Rect Place(in Rect bounds)
     {
         float s = Scale * _k;
-        float left = _ix + Quantize(LocalX(bounds.X * s));
-        float top = _iy + Quantize(LocalY(bounds.Y * s));
-        float right = _ix + Quantize(LocalX((bounds.X + bounds.Width) * s));
-        float bottom = _iy + Quantize(LocalY((bounds.Y + bounds.Height) * s));
+        float left = (float)(_ox + Quantize(bounds.X * s));
+        float top = (float)(_oy + Quantize(bounds.Y * s));
+        float right = (float)(_ox + Quantize((bounds.X + bounds.Width) * s));
+        float bottom = (float)(_oy + Quantize((bounds.Y + bounds.Height) * s));
         return new Rect(left, top, right - left, bottom - top);
     }
 
-    // The steps a pixel is divided into for what is placed in it.
-    private const float PlaceSteps = 256;
-
     /// <summary>
-    /// Rounds to a multiple of 1/256 of a pixel, the grid a GPU snaps a triangle's points to. Whole pixels are added to such
-    /// a number exactly (up to <see cref="Scene.ExactMoveLimit"/>), so that a range replayed moved by whole pixels is what
-    /// painting it there gives, to the bit; and an edge that layout put on a pixel is on it, whatever float error the way
+    /// Rounds to a place: a multiple of 1/256 of a pixel, the grid a GPU snaps a triangle's points to. Such numbers add up
+    /// exactly (up to <see cref="Scene.ExactMoveLimit"/>), so that a range replayed moved is what painting it there gives, to
+    /// the bit; and an edge that layout put on a pixel is on it, whatever float error the way
     /// there left.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static float Quantize(float value) => MathF.Round(value * PlaceSteps) / PlaceSteps;
+    private static float Quantize(float value) => MathF.Round(value * Scene.PlaceSteps) / Scene.PlaceSteps;
 }
 
 /// <summary>A clip of a scene window as painting holds it: its box in the coordinates painted in, and its entry in the scene's clip table.</summary>
