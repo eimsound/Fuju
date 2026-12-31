@@ -107,9 +107,6 @@ internal sealed partial class ScenePaintTarget
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     private void NoteEntry(Node node, ref PaintRecord record, Point position)
     {
-        if (!SceneRendering.IsSupported)
-            return;
-
         // Most nodes are entered as they were the time before, one after another under one parent: the fingerprint of all
         // but the position, computed for the first, holds, and theirs, beside what replaying reads, says nothing changed.
         // Only the frame is written.
@@ -223,8 +220,6 @@ internal sealed partial class ScenePaintTarget
     /// <param name="damage">Where the rectangles that changed go.</param>
     internal bool TryPatch(Node root, WindowLayers? layers, Scene scene, Scene scratch, float scale, PatchDamage damage)
     {
-        if (!SceneRendering.IsSupported)
-            return false;
         if (Environment is null || !ReferenceEquals(scene, _lastScene) || scale != _lastScale || Surface != _lastSurface ||
             Environment.ReducesTransparency != _lastReducesTransparency || _lastFrameVersion == 0)
             return RefusePatch("not the last scene, scale or surface");

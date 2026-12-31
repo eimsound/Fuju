@@ -109,7 +109,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
 
     internal override bool Supports(EffectShader shader) => _renderer?.SupportsEffect(shader) ?? false;
 
-    internal override bool StrokesGlyphsAcrossRuns => SceneRendering.IsSupported;
+    internal override bool StrokesGlyphsAcrossRuns => true;
 
     /// <summary>
     /// Paints a tree into a scene, which must be open. With <paramref name="reuse"/>, nodes that need no
@@ -118,8 +118,6 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     /// </summary>
     internal void Paint(Node root, WindowLayers? layers, Scene scene, Scene? previous, float scale, bool reuse)
     {
-        if (!SceneRendering.IsSupported)
-            return;
         _scene = scene;
         Scale = scale;
         _x = _y = 0;
@@ -173,9 +171,6 @@ internal sealed partial class ScenePaintTarget : PaintTarget
 
     internal override void FillQuad(Rect bounds, Color background, Color borderColor, Edges borderWidths, CornerRadii cornerRadii)
     {
-        if (!SceneRendering.IsSupported)
-            return;
-
         // A quad without a border comes with no widths, which scale and snap to none.
         float s = Scale * _k;
         Rect quadBounds = _subpixel ? TransformRect(bounds) : SnapRect(bounds);
@@ -194,8 +189,6 @@ internal sealed partial class ScenePaintTarget : PaintTarget
 
     internal override void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize, in PaintBrush brush, Color first)
     {
-        if (!SceneRendering.IsSupported)
-            return;
         PaintContext context = Context;
         if (!Supports(LayerOperators.Shader))
         {
@@ -224,8 +217,6 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     internal override void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize, Color color, bool colorGlyphs, float opacity,
         ReadOnlySpan<char> text, int textStart, float advance, bool isRightToLeft, FontFeatures? features, in TextStroke stroke, bool stroked)
     {
-        if (!SceneRendering.IsSupported)
-            return;
         if (stroked)
         {
             if (!stroke.OverFill)
@@ -287,9 +278,6 @@ internal sealed partial class ScenePaintTarget : PaintTarget
 
     internal override void DrawShadow(Rect bounds, CornerRadii cornerRadii, in BoxShadow shadow)
     {
-        if (!SceneRendering.IsSupported)
-            return;
-
         float s = Scale * _k;
         Rect box = SnapRect(bounds);
         CornerRadii radii = cornerRadii.Scale(s).Clamp(box.Width, box.Height);
@@ -325,9 +313,6 @@ internal sealed partial class ScenePaintTarget : PaintTarget
 
     internal override void DrawUnderline(float x, float y, float width, float thickness, Color color, bool wavy)
     {
-        if (!SceneRendering.IsSupported)
-            return;
-
         float s = Scale * _k;
         float left = _ix + Snap(LocalX(x * s));
         float right = _ix + Snap(LocalX((x + width) * s));
@@ -366,9 +351,6 @@ internal sealed partial class ScenePaintTarget : PaintTarget
 
     internal override void DrawImage(Bitmap bitmap, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest)
     {
-        if (!SceneRendering.IsSupported)
-            return;
-
         if (_images is null)
             throw new InvalidOperationException("This paint target has no image atlas.");
         if (tint.A <= 0)
@@ -412,8 +394,6 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     internal override void DrawExternalTexture(ExternalTexture texture, Rect bounds, CornerRadii cornerRadii, float opacity, bool nearest,
         ImageOrientation orientation)
     {
-        if (!SceneRendering.IsSupported)
-            return;
         if (!texture.TryGetDrawable(out _, out int width, out int height))
             return;
 
@@ -430,8 +410,6 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     internal override void DrawExternalTexture(ExternalTexture texture, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint, bool nearest,
         ImageOrientation orientation)
     {
-        if (!SceneRendering.IsSupported)
-            return;
         if (tint.A <= 0)
             return;
         if (!texture.TryGetDrawable(out TextureId textureId, out _, out _))
@@ -445,8 +423,6 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     internal override void DrawVideoTexture(VideoTexture texture, Rect source, Rect bounds, CornerRadii cornerRadii, Color tint,
         ImageOrientation orientation)
     {
-        if (!SceneRendering.IsSupported)
-            return;
         if (tint.A <= 0 || source.Width <= 0 || source.Height <= 0 || !texture.TryGetDrawable(out TextureId textureId))
             return;
 
@@ -455,15 +431,11 @@ internal sealed partial class ScenePaintTarget : PaintTarget
 
     internal override void EnsureStroker()
     {
-        if (SceneRendering.IsSupported)
-            _stroker ??= new PathStroker();
+        _stroker ??= new PathStroker();
     }
 
     internal override void DrawPath(PathBuilder path, Point origin, float scale, Color color, in StrokeStyle stroke, bool snap, Rect extent)
     {
-        if (!SceneRendering.IsSupported)
-            return;
-
         PathOrigin(origin, scale, float.NaN, snap, out float s, out float ox, out float oy);
         PathTriangulator triangles = _triangulator ??= new PathTriangulator();
         triangles.Reset();
@@ -476,9 +448,6 @@ internal sealed partial class ScenePaintTarget : PaintTarget
 
     internal override void DrawPath(PathBuilder path, Point origin, float scale, in PaintBrush brush, in StrokeStyle stroke)
     {
-        if (!SceneRendering.IsSupported)
-            return;
-
         // A bitmap's place in the atlas: found (and uploaded, and kept for this frame) before anything is built.
         TextureId imageTexture = brush.Texture;
         Rect imageSource = brush.ImageSource;
@@ -533,9 +502,6 @@ internal sealed partial class ScenePaintTarget : PaintTarget
 
     internal override void DrawBlurredPath(PathBuilder path, Point origin, float scale, Color color, float blur, in StrokeStyle stroke)
     {
-        if (!SceneRendering.IsSupported)
-            return;
-
         if (stroke.Width > 0)
             _stroker ??= new PathStroker();
         PathOrigin(origin, scale, float.NaN, snap: false, out float s, out float ox, out float oy);
@@ -560,9 +526,6 @@ internal sealed partial class ScenePaintTarget : PaintTarget
 
     internal override void DrawPath(VectorPath path, Point origin, float scale, Color color, in StrokeStyle stroke, float mirrorAxis, bool snap)
     {
-        if (!SceneRendering.IsSupported)
-            return;
-
         PathOrigin(origin, scale, mirrorAxis, snap, out float s, out float ox, out float oy);
         PathMesh mesh = MeshOf(path, s, !float.IsNaN(mirrorAxis), stroke);
         if (!mesh.Points.IsEmpty)
@@ -686,9 +649,6 @@ internal sealed partial class ScenePaintTarget : PaintTarget
 
     internal override void DrawColorPath(VectorPath path, ColorPath colors, Point origin, float scale, float alpha, float mirrorAxis, bool snap)
     {
-        if (!SceneRendering.IsSupported)
-            return;
-
         PathOrigin(origin, scale, mirrorAxis, snap, out float s, out float ox, out float oy);
         bool mirrored = !float.IsNaN(mirrorAxis);
         PathMesh mesh = ColorMeshOf(path, colors, s, mirrored);
@@ -857,9 +817,6 @@ internal sealed partial class ScenePaintTarget : PaintTarget
 
     internal override void PushLayer(float opacity)
     {
-        if (!SceneRendering.IsSupported)
-            return;
-
         _scene.PushLayer(new LayerOptions { Clip = _clip.Index, Opacity = opacity });
         _layerDepth++;
         StateChanged();
@@ -867,9 +824,6 @@ internal sealed partial class ScenePaintTarget : PaintTarget
 
     internal override void PushLayer(Rect bounds, CornerRadii cornerRadii, float opacity)
     {
-        if (!SceneRendering.IsSupported)
-            return;
-
         Rect snapped = SnapRect(bounds);
         _scene.PushLayer(new LayerOptions
         {
@@ -890,7 +844,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
             return;
         }
 
-        if (!SceneRendering.IsSupported || !Supports(BlendModes.Shader))
+        if (!Supports(BlendModes.Shader))
         {
             PushLayer(bounds, cornerRadii, opacity);
             return;
@@ -902,7 +856,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
 
     internal override void PushOperatorLayer(Rect bounds, CornerRadii cornerRadii, LayerOperator op, float opacity)
     {
-        if (!SceneRendering.IsSupported || !Supports(LayerOperators.Shader))
+        if (!Supports(LayerOperators.Shader))
         {
             PushLayer(bounds, cornerRadii, opacity);
             return;
@@ -915,9 +869,6 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     internal override void PushEffectLayer(Rect bounds, CornerRadii cornerRadii, ReadOnlySpan<EffectPass> passes,
         ReadOnlySpan<Vector4> parameters, float opacity)
     {
-        if (!SceneRendering.IsSupported)
-            return;
-
         float scale = Scale * _k;
         uint effect = _scene.AddLayerEffect(passes, parameters, scale);
         Rect snapped = SnapRect(bounds);
@@ -936,9 +887,6 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     internal override void PopLayer()
     {
         _layerDepth--;
-        if (!SceneRendering.IsSupported)
-            return;
-
         StateChanged();
         _scene.PopLayer();
     }
@@ -947,8 +895,6 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     {
         _x += dx * _k;
         _y += dy * _k;
-        if (!SceneRendering.IsSupported)
-            return;
         Advance(dx * _k * Scale, ref _ix, ref _fx);
         Advance(dy * _k * Scale, ref _iy, ref _fy);
         StateChanged();
@@ -997,9 +943,6 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     internal override TransformState PushTransform(float translateX, float translateY, float scale, float pivotX, float pivotY, bool subpixel)
     {
         var saved = new TransformState(_x, _y, _k, _ix, _fx, _iy, _fy, _subpixel);
-        if (!SceneRendering.IsSupported)
-            return saved;
-
         Translate(translateX + pivotX * (1 - scale), translateY + pivotY * (1 - scale));
         _k *= scale;
         _subpixel = _subpixel || subpixel || MathF.Abs(scale - 1f) > 1e-5f;
@@ -1010,9 +953,6 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     internal override TransformState PushTransform(float translateX, float translateY, float scale, float pivotX, float pivotY,
         float shownTranslateX, float shownTranslateY, float shownScale)
     {
-        if (!SceneRendering.IsSupported)
-            return new TransformState(_x, _y, _k, _ix, _fx, _iy, _fy, _subpixel);
-
         // Where the node's origin is and how large a logical pixel is before the transform, in the coordinates painted in.
         float s = Scale * _k;
         var saved = new TransformState(_x, _y, _k, _ix, _fx, _iy, _fy, _subpixel, _clip, _transform, pushed: false);
@@ -1040,7 +980,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     internal override TransformState PushTransform(in AffineTransform painted, in AffineTransform shown)
     {
         var saved = new TransformState(_x, _y, _k, _ix, _fx, _iy, _fy, _subpixel);
-        if (!SceneRendering.IsSupported || !shown.IsInvertible || !painted.IsInvertible)
+        if (!shown.IsInvertible || !painted.IsInvertible)
             return saved;
 
         // Painted upright at sigma times the current scale, about the node's origin O; shown through the map R from what is
@@ -1117,9 +1057,6 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         _iy = saved.Iy;
         _fy = saved.Fy;
         _subpixel = saved.Subpixel;
-        if (!SceneRendering.IsSupported)
-            return;
-
         if (saved.Pushed)
         {
             _clip = saved.Clip;
@@ -1135,23 +1072,19 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     {
         bool previous = _subpixel;
         _subpixel = _subpixel || subpixel;
-        if (SceneRendering.IsSupported)
-            StateChanged();
+        StateChanged();
         return previous;
     }
 
     internal override void PopSubpixel(bool previous)
     {
         _subpixel = previous;
-        if (SceneRendering.IsSupported)
-            StateChanged();
+        StateChanged();
     }
 
     internal override TransformState PushAlignedVerticalCenter(float logicalHeight, bool subpixel)
     {
         var saved = new TransformState(_x, _y, _k, _ix, _fx, _iy, _fy, _subpixel);
-        if (!SceneRendering.IsSupported)
-            return saved;
         float s = Scale * _k;
         float rawTop = _fy;
         float rawBottom = _fy + (logicalHeight * s);
@@ -1171,9 +1104,6 @@ internal sealed partial class ScenePaintTarget : PaintTarget
 
     internal override bool PushClip(Rect bounds, CornerRadii cornerRadii)
     {
-        if (!SceneRendering.IsSupported)
-            return false;
-
         Rect snapped = SnapRect(bounds);
         Rect device = snapped.Intersect(_clip.Bounds);
         if (device.IsEmpty)
@@ -1192,9 +1122,6 @@ internal sealed partial class ScenePaintTarget : PaintTarget
 
     internal override bool PushClipPath(VectorPath path, Point origin, float scale, float mirrorAxis, bool snap)
     {
-        if (!SceneRendering.IsSupported)
-            return false;
-
         PathOrigin(origin, scale, mirrorAxis, snap, out float s, out float ox, out float oy);
         bool mirrored = !float.IsNaN(mirrorAxis);
         if (!path.IsColor && !path.HasLayers)
@@ -1234,9 +1161,6 @@ internal sealed partial class ScenePaintTarget : PaintTarget
 
     internal override bool PushClipPath(PathBuilder path, Point origin, float scale, bool snap)
     {
-        if (!SceneRendering.IsSupported)
-            return false;
-
         PathOrigin(origin, scale, float.NaN, snap, out float s, out float ox, out float oy);
         PathTriangulator triangles = _triangulator ??= new PathTriangulator();
         triangles.Reset();
@@ -1267,20 +1191,13 @@ internal sealed partial class ScenePaintTarget : PaintTarget
 
     internal override bool MarkClipVanished()
     {
-        if (SceneRendering.IsSupported)
-        {
-            _incomplete++;
-            _scene.NoteVanished();
-        }
-
+        _incomplete++;
+        _scene.NoteVanished();
         return false;
     }
 
     internal override void PopClip()
     {
-        if (!SceneRendering.IsSupported)
-            return;
-
         bool hadLayer = _clip.HasLayer;
         _clip = _clips[--_clipDepth];
         StateChanged();
@@ -1424,9 +1341,6 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     /// </summary>
     internal override bool RetainNode(Node node, ref PaintRecord record, Point position)
     {
-        if (!SceneRendering.IsSupported)
-            return false;
-
         Scene? previous = _previous;
         if (previous is null || record.Version == 0 || record.K != _k)
             return false; // A range is recorded at one painted scale.
@@ -1514,9 +1428,6 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     /// <summary>Starts recording a node that paints afresh. The origin must already be translated to the node.</summary>
     internal override void BeginNode(Node node, ref PaintRecord record, Point position, bool anew)
     {
-        if (!SceneRendering.IsSupported)
-            return;
-
         ref Frame parent = ref _frames[_frameDepth - 1];
         var frame = new Frame
         {
@@ -1560,9 +1471,6 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     /// <summary>Ends the recording started by <see cref="BeginNode"/>.</summary>
     internal override void EndNode(ref PaintRecord record)
     {
-        if (!SceneRendering.IsSupported)
-            return;
-
         ref Frame frame = ref _frames[--_frameDepth];
         frame.Node = null;
         StateChanged();

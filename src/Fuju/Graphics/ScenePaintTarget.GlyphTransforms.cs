@@ -14,9 +14,6 @@ internal sealed partial class ScenePaintTarget
     /// </summary>
     internal override void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, ReadOnlySpan<AffineTransform> transforms, float fontSize, Color color)
     {
-        if (!SceneRendering.IsSupported)
-            return;
-
         float s = Scale * _k;
         for (int i = 0; i < glyphs.Length; i++)
         {

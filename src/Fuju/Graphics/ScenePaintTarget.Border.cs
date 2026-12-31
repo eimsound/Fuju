@@ -13,8 +13,6 @@ internal sealed partial class ScenePaintTarget
         BorderDasher dasher = _borderDasher ??= new BorderDasher();
         PathBuilder path = (_borderPath ??= new PathBuilder()).Clear();
         float s = Scale * _k;
-        if (!SceneRendering.IsSupported)
-            return;
         Rect box = _subpixel ? TransformRect(bounds) : SnapRect(bounds);
         Edges snapped = _subpixel
             ? new Edges(widths.Left * s, widths.Top * s, widths.Right * s, widths.Bottom * s)

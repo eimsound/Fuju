@@ -5,8 +5,6 @@ internal sealed partial class ScenePaintTarget
     /// <summary>Copies what the recording kept instead of running it (see <see cref="PaintRecording"/>).</summary>
     internal override void DrawRecording(PaintRecording recording, in AffineTransform transform)
     {
-        if (!SceneRendering.IsSupported)
-            return;
         DrawRecordedScene(recording, in transform);
     }
 
