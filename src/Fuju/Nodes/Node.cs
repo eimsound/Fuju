@@ -107,6 +107,10 @@ public abstract partial class Node : Observable
     private Constraints _constraints;
     private uint _measuredPass;
 
+    // The last measurement was only for the size (LayoutPass.IsSizing) and left a node inside without its final layout.
+    // Not a flag: those are all taken, and this fits beside them.
+    private bool _isUnsettled;
+
     /// <summary>Creates a node.</summary>
     protected Node()
     {
@@ -792,6 +796,38 @@ public abstract partial class Node : Observable
 
     // ---- Layout ----
 
+    /// <summary>Measures the content for the node's size, noting whether something inside was left without its final layout.</summary>
+    private Size MeasureContentForSize(LayoutPass pass, in Constraints constraints, in Edges padding)
+    {
+        bool outside = pass.LeavesUnsettled;
+        pass.LeavesUnsettled = false;
+        Size content = MeasureContent(pass, constraints, padding);
+        _isUnsettled = pass.LeavesUnsettled;
+        pass.LeavesUnsettled |= outside;
+        return content;
+    }
+
+    /// <summary>Whether the node, and all inside it, is laid out as measuring it under these constraints would.</summary>
+    internal bool IsLaidOutUnder(in Constraints constraints) => HasCurrentLayout && !_isUnsettled && constraints == _constraints;
+
+    /// <summary>
+    /// Ends the layout of a node that was measured only for its size, for a container that reads a line of its text while it
+    /// is itself being sized.
+    /// </summary>
+    private void SettleForLine()
+    {
+        if (!_isUnsettled || !HasCurrentLayout || _host?.LayoutPass is not { } pass)
+            return;
+        bool sizing = pass.IsSizing;
+        bool again = pass.IsMeasuringAgain;
+        pass.AllowRemeasure();
+        pass.IsSizing = false;
+        pass.IsMeasuringAgain = true;
+        Measure(pass, _constraints);
+        pass.IsSizing = sizing;
+        pass.IsMeasuringAgain = again;
+    }
+
     /// <summary>Measures the node under constraints, laying out its subtree, and returns its size.</summary>
     /// <remarks>
     /// The size is a whole number of device pixels (<see cref="LayoutPass.Grid"/>): the constraints, the node's own
@@ -810,8 +846,12 @@ public abstract partial class Node : Observable
         bool inherited = pass.RightToLeft;
         bool rtl = ResolveRightToLeft(extras, inherited);
         if ((_flags & (NodeFlags.NeedsLayout | NodeFlags.HasLayout)) == NodeFlags.HasLayout && constraints == _constraints &&
-            rtl == ((_flags & NodeFlags.RightToLeft) != 0))
+            rtl == ((_flags & NodeFlags.RightToLeft) != 0) && (!_isUnsettled || pass.IsSizing))
+        {
+            if (_isUnsettled)
+                pass.LeavesUnsettled = true;
             return _size;
+        }
 
         MarkPaintDirty(); // Laid out again: its size or content may have changed.
         MarkLaidOut();
@@ -831,7 +871,10 @@ public abstract partial class Node : Observable
 
         own = grid.Round(own);
         pass.RightToLeft = rtl;
-        Size content = MeasureContent(pass, own.Deflate(padding), padding);
+        _isUnsettled = false;
+        Size content = pass.IsSizing
+            ? MeasureContentForSize(pass, own.Deflate(padding), padding)
+            : MeasureContent(pass, own.Deflate(padding), padding);
         pass.RightToLeft = inherited;
         Size size = own.Constrain(grid.RoundUp(new Size(content.Width + padding.Horizontal, content.Height + padding.Vertical)));
         _size = size;

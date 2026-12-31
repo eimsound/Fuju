@@ -46,7 +46,7 @@ namespace Fuju;
 /// then measured again in it: across Auto columns once they are settled, so that the rows are as tall as the children
 /// are at their final widths, and down Auto rows last. A child with a size of its own on an axis, or with an aspect
 /// ratio, keeps its size in an Auto track and sits at the start of the cell. Only a layout in which a child or its cell
-/// changed measures it again. Alignment is the child's own (<c>.AlignSelf</c>) else the grid's (<c>.AlignItems</c>).
+/// changed measures it again, and nesting grids does not multiply the measurements. Alignment is the child's own (<c>.AlignSelf</c>) else the grid's (<c>.AlignItems</c>).
 /// </para>
 /// <para>
 /// <b>Baseline.</b> Vertically, the children aligned by <see cref="Align.Baseline"/> whose cells start in the same row
@@ -614,26 +614,34 @@ public sealed class GridLayout : Layout
             maxH = MathF.Min(constraints.MaxHeight, PotentialSpan(_rows, _rowSizes, _rgap, _cellRow[i], _rowSpan[i]));
         }
 
-        _measures.Measure(child, i, new Constraints(minW, maxW, minH, maxH));
+        _measures.Measure(child, i, new Constraints(minW, maxW, minH, maxH), isLast: !WillStretchAcross(node, i) && !WillStretchDown(node, i));
         _state[i] |= Measured;
     }
+
+    /// <summary>Whether a child is to be measured again in the width of columns it was measured before.</summary>
+    private bool WillStretchAcross(Node node, int i) =>
+        (_state[i] & AutoWidth) != 0 && (node.HorizontalSelfAlignment ?? _alignX) == Align.Stretch && ChildMeasures.CanStretch(node, horizontal: true);
+
+    /// <summary>Whether a child is to be measured again in the height of rows it was measured before.</summary>
+    private bool WillStretchDown(Node node, int i) =>
+        _autoHeight[i] && (node.VerticalSelfAlignment ?? _alignY) == Align.Stretch && ChildMeasures.CanStretch(node, horizontal: false);
 
     /// <summary>Gives a child measured before its columns were settled their width, if it stretches.</summary>
     private void StretchAcross(LayoutChild child, int i)
     {
-        if ((child.Node.HorizontalSelfAlignment ?? _alignX) != Align.Stretch)
+        if (!WillStretchAcross(child.Node, i))
             return;
         float width = Span(_columnSizes, _cgap, _cellColumn[i], _columnSpan[i]);
         if (!_measures.Stretches(i, horizontal: true, width))
             return;
         Constraints before = _measures.ConstraintsOf(i);
-        _measures.Resize(child, i, new Constraints(width, width, before.MinHeight, before.MaxHeight));
+        _measures.Measure(child, i, new Constraints(width, width, before.MinHeight, before.MaxHeight), isLast: !WillStretchDown(child.Node, i));
     }
 
     /// <summary>Gives a child measured before its rows were settled their height, if it stretches, and ends its layout.</summary>
     private void FitDown(LayoutChild child, int i)
     {
-        if (_autoHeight[i] && (child.Node.VerticalSelfAlignment ?? _alignY) == Align.Stretch)
+        if (WillStretchDown(child.Node, i))
         {
             float height = Span(_rowSizes, _rgap, _cellRow[i], _rowSpan[i]);
             if (_measures.Stretches(i, horizontal: false, height))
@@ -644,7 +652,7 @@ public sealed class GridLayout : Layout
             }
         }
 
-        _measures.Settle(child, i);
+        _measures.Finish(child, i);
     }
 
     /// <summary>The largest a span could become: fixed tracks as they are, others up to their maximum.</summary>

@@ -36,6 +36,9 @@ public sealed class LayoutPass
     /// <summary>The current pass number. Every node is measured at most once per number.</summary>
     internal uint Id { get; private set; }
 
+    /// <summary>The number of the layout run in progress: the pass number it started with.</summary>
+    internal uint RunId { get; private set; }
+
     /// <summary>
     /// The text system the window's text is laid out with: its platform's, or in a test the one the test platform was
     /// given. A node that lays text out in <see cref="Node.MeasureContent"/> uses this one, never a global, so that the
@@ -53,20 +56,29 @@ public sealed class LayoutPass
     public bool IsRightToLeft => RightToLeft;
 
     /// <summary>
-    /// Whether a container is measuring a child again in a size that came from its children's own (a grid's Auto track, a
-    /// wrapping container's line). A node whose size is fixed only by that is no relayout boundary: a change inside it
-    /// can change the size it asks for, so it must reach the container. One that was a boundary when the child was
-    /// measured for its own size stays one.
+    /// Whether a container is measuring a child again of which it keeps the size under other constraints, such as one it
+    /// stretches to a size that came from its children's own (a grid's Auto track, a wrapping container's line). A node
+    /// whose size is fixed only now is no relayout boundary: a change inside it can change the size it had then, so it must
+    /// reach the container. One that was a boundary under the other constraints too stays one.
     /// </summary>
     internal bool IsMeasuringAgain;
+
+    /// <summary>
+    /// Whether a container is measuring a child only for its size, to measure it once more in the end. A container that
+    /// gives its children a final size in a second measurement leaves that out then (<see cref="ChildMeasures"/>).
+    /// </summary>
+    internal bool IsSizing;
+
+    /// <summary>Whether something was left out inside the node being measured, which must then be measured again even under the same constraints.</summary>
+    internal bool LeavesUnsettled;
 
     /// <summary>Lays out a subtree from its root under the given constraints, as one pass.</summary>
     /// <remarks>The root inherits the direction its ancestors (or its window) had at their last layout.</remarks>
     internal void Run(Node root, in Constraints constraints)
     {
-        Id = ++s_nextId;
+        Id = RunId = ++s_nextId;
         _top = 0;
-        IsMeasuringAgain = false;
+        IsMeasuringAgain = IsSizing = LeavesUnsettled = false;
         RightToLeft = Node.InheritedRightToLeft(root);
         root.Measure(this, constraints);
         _host?.ContentMoved();

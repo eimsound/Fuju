@@ -743,7 +743,7 @@ The rules:
   references are Release builds, which do not check, so in an application nothing reports the mistake. If a child's size
   depends on another's, measure the one that decides first, as `Row` measures its fixed children before it shares
   the rest between the growing ones. (`Grid` and `Wrap` measure a child again only where it stretches to a size its
-  siblings decided.)
+  siblings decided, and keep the sizes they have measured, so nesting them does not multiply the work.)
 - **The constraints are for the content**: the container's padding has already been taken off, and positions are
   relative to the content's top start corner. The size you return is clamped to the constraints afterwards.
 - **Results are whole device pixels without your help**: `Measure` rounds the constraints you pass to the nearest device

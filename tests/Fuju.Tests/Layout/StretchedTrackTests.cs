@@ -185,4 +185,109 @@ public sealed class StretchedTrackTests
         Assert.AreEqual(new Size(30, 80), a.Size);
         Assert.AreEqual(new Size(30, 20), b.Size);
     }
+
+    /// <summary>What is around the leaf at each level of a nested layout.</summary>
+    private static Node Nest(string kind, int level, Node inner)
+    {
+        Node beside = Stack().Width(20 + level).Height(30 + level);
+        bool wrap = kind switch { "wrap" => true, "grid" or "scrolled" => false, _ => level % 2 == 1 };
+        Node content = kind == "spaced" ? Stack(Column(Row(inner).Padding(3)).AlignItems(Align.Stretch)).Padding(2, 5) : inner;
+        if (wrap)
+            return Wrap(content.Grow(level % 3 == 0 ? 1 : 0), beside).Gap(3).AlignItems(Align.Stretch);
+        return Grid([Auto, Auto], content, beside, Stack().Width(40 + level).Height(5)).Gap(3);
+    }
+
+    [TestMethod]
+    [DataRow("grid")]
+    [DataRow("wrap")]
+    [DataRow("mixed")]
+    [DataRow("spaced")]
+    [DataRow("scrolled")]
+    [DataRow("baseline")]
+    public void NestingDoesNotMultiplyHowOftenAChildIsLaidOut(string kind)
+    {
+        foreach (int depth in (ReadOnlySpan<int>)[1, 4, 12])
+        {
+            Probe leaf = null!;
+            using var ui = Harness.Open(() =>
+            {
+                Node node = leaf = new Probe(10, 10);
+                for (int i = 0; i < depth; i++)
+                    node = kind == "baseline" ? Row(Nest("grid", i, node), Text("x")).AlignItems(Align.Baseline) : Nest(kind, i, node);
+                return kind == "scrolled" ? ScrollView(node) : Column(node).AlignItems(Align.Start);
+            }, width: 2000, height: 2000);
+            int first = leaf.Layouts;
+            int most = kind == "baseline" ? 4 + (4 * depth) : 8; // A line read at every level is read from a finished layout.
+            Assert.IsLessThanOrEqualTo(most, first, $"{kind}, {depth} deep");
+
+            leaf.Grow(35);
+            ui.Settle();
+            Assert.IsLessThanOrEqualTo(most, leaf.Layouts - first, $"{kind}, {depth} deep, after a change");
+        }
+    }
+
+    [TestMethod]
+    public void LayingOutNestedStretchedChildrenAgainAllocatesNothing()
+    {
+        Probe leaf = null!;
+        using var ui = Harness.Open(() =>
+        {
+            Node node = leaf = new Probe(10, 10);
+            for (int i = 0; i < 6; i++)
+                node = Nest("mixed", i, node);
+            return Column(node).AlignItems(Align.Start);
+        }, width: 600, height: 600);
+        Allocations.AssertNone(4, i =>
+        {
+            leaf.Grow(i % 2 == 0 ? 60 : 50);
+            ui.Settle();
+        }, "layouts of nested grids and wraps");
+    }
+
+    [TestMethod]
+    [DataRow("grid")]
+    [DataRow("mixed")]
+    [DataRow("spaced")]
+    [DataRow("baseline")]
+    public void ANestedLayoutAfterChangesIsTheOneAFreshWindowMakes(string kind)
+    {
+        (List<Node> Nodes, Probe Leaf, Harness Ui) Open(float height, float width)
+        {
+            var nodes = new List<Node>();
+            Probe leaf = null!;
+            Harness ui = Harness.Open(() =>
+            {
+                Node node = leaf = new Probe(12, height);
+                for (int i = 0; i < 5; i++)
+                    node = kind == "baseline" ? Row(Nest("grid", i, Stack(node, Text("in"))), Text("x")).AlignItems(Align.Baseline) : Nest(kind, i, node);
+                return Column(node).AlignItems(Align.Start);
+            }, width: width, height: 600);
+            Collect(ui.Host.Root!, nodes);
+            return (nodes, leaf, ui);
+        }
+
+        static void Collect(Node node, List<Node> into)
+        {
+            into.Add(node);
+            foreach (Node child in node.Children)
+                Collect(child, into);
+        }
+
+        var changed = Open(10, 600);
+        using (changed.Ui)
+        {
+            foreach (float height in (ReadOnlySpan<float>)[80, 33, 10, 120, 45])
+            {
+                changed.Leaf.Grow(height);
+                changed.Ui.Settle();
+                var fresh = Open(height, 600);
+                using (fresh.Ui)
+                {
+                    Assert.HasCount(fresh.Nodes.Count, changed.Nodes);
+                    for (int i = 0; i < fresh.Nodes.Count; i++)
+                        Assert.AreEqual(fresh.Nodes[i].Bounds, changed.Nodes[i].Bounds, $"node {i}, leaf {height} high");
+                }
+            }
+        }
+    }
 }

@@ -57,6 +57,9 @@ public sealed partial class WindowHost : IWindowEvents
     private UIDispatcher? _dispatcher; // Set when the window, not App.Run, provides the UI dispatcher.
     private PaintContext? _paint;
     private LayoutPass? _layout;
+
+    /// <summary>The window's layout pass, once it has one.</summary>
+    internal LayoutPass? LayoutPass => _layout;
     private Node? _root;
 
     private sealed class SceneState

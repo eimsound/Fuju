@@ -174,7 +174,7 @@ public sealed class WrapLayout : Layout
         float thickness = 0;
         for (int i = 0; i < count; i++)
         {
-            Size size = _measures.Measure(children[i], i, childConstraints);
+            Size size = _measures.Measure(children[i], i, childConstraints, isLast: children[i].Grow <= 0 && !WillStretch(children[i].Node));
             grows |= children[i].Grow > 0;
             float main = row ? size.Width : size.Height;
             float cross = row ? size.Height : size.Width;
@@ -296,7 +296,7 @@ public sealed class WrapLayout : Layout
                 }
                 else
                 {
-                    _measures.Settle(child, i);
+                    _measures.Finish(child, i);
                 }
 
                 Size size = _measures.SizeOf(i);
@@ -352,7 +352,8 @@ public sealed class WrapLayout : Layout
             if (CanGrow(child.Node, i, row, out _) && _shares[k++] is > 0 and float share)
             {
                 float extent = (row ? size.Width : size.Height) + share;
-                size = _measures.Resize(child, i, row ? new Constraints(extent, extent, 0, maxCross) : new Constraints(0, maxCross, extent, extent));
+                size = _measures.Measure(
+                    child, i, row ? new Constraints(extent, extent, 0, maxCross) : new Constraints(0, maxCross, extent, extent), isLast: !WillStretch(child.Node));
             }
 
             length += row ? size.Width : size.Height;
@@ -374,6 +375,10 @@ public sealed class WrapLayout : Layout
         room = (row ? node.MaximumWidth : node.MaximumHeight) - (row ? size.Width : size.Height);
         return room > 0;
     }
+
+    /// <summary>Whether a child is to be measured again as thick as its line.</summary>
+    private bool WillStretch(Node node) =>
+        Alignment(node) == Align.Stretch && ChildMeasures.CanStretch(node, horizontal: _orientation == Orientation.Vertical);
 
     private Align Alignment(Node node) =>
         (_orientation == Orientation.Horizontal ? node.VerticalSelfAlignment : node.HorizontalSelfAlignment) ?? _alignItems;

@@ -198,12 +198,25 @@ are measured with their final widths and size the `Auto` rows; `Star` rows share
 measured last. A child that stretches across an `Auto` column is measured again at the column's width before the rows
 are sized, and one that stretches down an `Auto` row at the row's height last (CSS Grid's order).
 
-`ChildMeasures` (`src/Fuju/Layout/ChildMeasures.cs`, shared with `Wrap`) keeps each child's own size and its size at the
-settled width, so that a child that has not changed is not measured again to size the tracks: a steady layout measures
-nothing and allocates nothing. The second measurement gives a child a fixed size that came from its siblings, which
-must not make it, or a node inside it, a relayout boundary: a change inside would no longer reach the grid and its row
-would not grow. `LayoutPass.IsMeasuringAgain` therefore keeps only the boundaries that measuring the child for its own size
-made. Tests: `tests/Fuju.Tests/Layout/StretchedTrackTests.cs`.
+`ChildMeasures` (`src/Fuju/Layout/ChildMeasures.cs`, shared with `Wrap`) does these measurements and keeps a layout in
+which nothing changed from measuring or allocating anything. Measuring a child up to three times would multiply with every
+such container nested in another; three rules keep the number per node constant however deep the nesting
+(`NestingDoesNotMultiplyHowOftenAChildIsLaidOut`):
+
+- **Sizes are kept by constraints**, up to eight per child, until the child changes. One level asks the next about few
+  different constraints, whatever the depth.
+- **Sizing is not laying out.** While a container measures a child it will measure again (`LayoutPass.IsSizing`),
+  containers inside leave out the final sizes of their children, which do not change their own size. A node that holds
+  something left out is marked and measured again in the end, even under the same constraints. Reading a line of its text
+  (`Node.FirstLine`, `LastLine`) finishes its layout first, so rows aligned by baseline at every level cost a few
+  layouts per level instead.
+- **Offering less is not asking anew.** A child that took less than a finite extent it was offered in this layout, and
+  still fits, keeps that size. One that fills what it is offered took all of it and is measured again.
+
+The later measurements give a child a fixed size that came from its siblings, which must not make it, or a node inside
+it, a relayout boundary: a change inside would no longer reach the grid and its row would not grow.
+`LayoutPass.IsMeasuringAgain` therefore lets no node become a boundary while a size its container keeps was measured
+under other constraints where it was none. Tests: `tests/Fuju.Tests/Layout/StretchedTrackTests.cs`.
 
 Vertically, the children aligned `Align.Baseline` whose cells start in a row form that row's `BaselineGroup`; a child
 spanning several rows joins the group of its first row (CSS Grid's start-most row). Their first lines are read once, when

@@ -455,6 +455,7 @@ public abstract partial class Node
         get
         {
             _flags |= NodeFlags.FirstLineRead;
+            SettleForLine();
             return GetFirstLine();
         }
     }
@@ -493,6 +494,7 @@ public abstract partial class Node
         get
         {
             _flags |= NodeFlags.FirstLineRead;
+            SettleForLine();
             return GetLastLine();
         }
     }
