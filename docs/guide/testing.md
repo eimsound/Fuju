@@ -561,7 +561,7 @@ and every other named key through `NamedKey`, which converts to a `Key`: `ui.Pre
 
 Drag and drop and file pickers have their own methods (`DragAndDrop`, `DropFiles` and `DropText`, which take nodes or
 test identifiers, `AnswerFilePicker`, `CancelFilePicker`, and the in-memory `TestFile` and `TestFolder`; see
-[Desktop integration](desktop-integration.md)), and so does what a screen reader sees (`Accessibility`, `FindAccessible`, `PerformAccessibilityAction`; see [Accessibility](accessibility.md)). A URI the
+[Desktop integration](desktop-integration.md)), and so does what a screen reader sees (`Accessibility`, `FindAccessible`, `PerformAccessibilityAction`, and `HasAssistiveTechnology` to attach one; see [Accessibility](accessibility.md)). A URI the
 application opens with `UriLauncher` starts nothing: `ui.Platform.OpenedUris` lists them in order.
 
 ## Audit

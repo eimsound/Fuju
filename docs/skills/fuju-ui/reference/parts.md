@@ -103,6 +103,7 @@ Guide: [styling](https://github.com/eimsound/Fuju/blob/main/docs/guide/styling.m
 `.OnScroll(handler, first)`, `.OnFocusChanged`/`.RemoveFocusChanged`, `.OnHoverChanged`/`.RemoveHoverChanged`, `.InteractionStateFrom(control)`,
 `node.AddInteractionFollower(node)`, `node.GetInteraction()`. Each behaviour also tells assistive technology what the
 node is; `.Role`, `.AccessibleName`, `.Semantics(...)` and `node.SemanticBehaviour` describe the rest.
+`AppWindow.Current.HasAssistiveTechnology` (tracked) says that something reads the window; always false in a browser.
 Guide: [accessibility](https://github.com/eimsound/Fuju/blob/main/docs/guide/accessibility.md),
 [controls](https://github.com/eimsound/Fuju/blob/main/docs/guide/controls/README.md).
 

@@ -60,6 +60,7 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
     private ulong _sentFocus;
     private float _scale = 1;
     private bool _active;
+    private bool _attached;
     private bool _disposed;
     private bool _sendAll;
     private bool _focusChanged;
@@ -166,10 +167,30 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
     }
 
     /// <inheritdoc/>
+    public override bool HasAssistiveTechnology => _attached;
+
+    /// <inheritdoc/>
+    /// <remarks>Posted, also from the UI thread: the application's state must not change inside the system's question.</remarks>
+    public override void AssistiveTechnologyAttached() => _host.Platform.Post(() =>
+    {
+        if (!_disposed)
+            SetAttached(true);
+    });
+
+    private void SetAttached(bool attached)
+    {
+        if (attached == _attached)
+            return;
+        _attached = attached;
+        _host.OnAssistiveTechnologyChanged(attached);
+    }
+
+    /// <inheritdoc/>
     public override void Deactivate() => _host.Platform.Post(DeactivateNow);
 
     private void DeactivateNow()
     {
+        SetAttached(false);
         if (!_active || _disposed)
             return;
         ShareWith(_host, null);
@@ -199,6 +220,7 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
         if (_disposed)
             return;
         ShareWith(_host, null);
+        SetAttached(false);
         _disposed = true;
         _active = false;
         foreach (SemanticRecord record in _records.Values)

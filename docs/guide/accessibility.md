@@ -136,6 +136,59 @@ button); make a table make sense read row by row; and on Android put what matter
 description. The architecture's [What reaches each system](../architecture/accessibility.md#what-reaches-each-system)
 gives the whole table and the sources.
 
+### Knowing that something reads the window
+
+`AppWindow.HasAssistiveTechnology` says whether an assistive technology reads the window. It is tracked: a binding that
+reads it runs again when it changes. Use it for what the tree cannot do by itself, such as leaving controls on screen
+that otherwise show only while the pointer is over a drawing:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Accessibility/AssistiveTechnology.cs#component -->
+```csharp
+public sealed partial class Drawing : Component
+{
+    [State] public partial bool PointerOver { get; set; }
+
+    protected override Node Build() =>
+        Column(
+            Column().Grow(), // The drawing.
+            Show(() => PointerOver || AppWindow.Current.HasAssistiveTechnology,
+                () => Row(Button("Undo", () => { }), Button("Export", () => { })).Gap(8).TestId("tools"))
+        ).OnHoverChanged(over => PointerOver = over);
+}
+```
+<!-- endsnippet -->
+
+| System | Becomes `true` | Goes back to `false` |
+|---|---|---|
+| macOS, Windows, Android, iOS | When an assistive technology first asks the window for its elements. | When the window closes; macOS and Windows do not say that it has gone. |
+| Linux | The same, while AT-SPI reports an assistive technology on. | When AT-SPI reports it off. |
+| Web | Never: a browser does not tell a page, by design. | It is always `false`. |
+
+It says that something reads the window, not what: test tools and password managers use the same interfaces. It is always
+`false` with `FujuAccessibility` set to `false`. Because it cannot be known everywhere, the interface must work for a
+screen reader without it; here the tools would better be reachable with the keyboard too.
+
+In a test, `ui.HasAssistiveTechnology = true` attaches one and `false` takes it away. Reading `ui.Accessibility` does not
+count as one.
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Accessibility/AssistiveTechnology.cs#test -->
+```csharp
+[TestClass]
+public sealed class DrawingTests
+{
+    [TestMethod]
+    public void TheToolsStayForAScreenReader()
+    {
+        using var ui = UITest.Mount(() => new Drawing());
+        ui.Expect("tools").IsAbsent();
+
+        ui.HasAssistiveTechnology = true;
+        ui.Expect("tools").IsVisible();
+    }
+}
+```
+<!-- endsnippet -->
+
 ### Turning it off
 
 Accessibility is part of every application by default. An application that must not be accessible (a kiosk, a game) can leave it out:

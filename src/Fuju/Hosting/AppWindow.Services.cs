@@ -251,6 +251,28 @@ public sealed partial class AppWindow
     /// </summary>
     public bool SystemDrawsWindowButtons => Get(ref _systemDrawsButtons);
 
+    /// <summary>
+    /// Whether an assistive technology (a screen reader, voice control, switch access) reads the window; tracked. For what
+    /// the accessibility tree cannot do by itself: leaving controls on screen that otherwise hide after a while, or
+    /// offering a list beside a canvas.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// It becomes <see langword="true"/> when one first asks the window for its elements, so shortly after the window opens
+    /// or the screen reader starts, and says that something reads the window, not what: other programs that use the
+    /// system's accessibility interface (test tools, password managers) count too. It goes back to <see langword="false"/>
+    /// when the window closes, and where the system says that they have gone (Linux does, macOS and Windows never do).
+    /// </para>
+    /// <para>
+    /// Always <see langword="false"/> in a browser, which does not tell a page, and in an application that keeps no
+    /// accessibility (<c>FujuAccessibility</c> is <c>false</c>). So never hide from everyone else what a user of a screen
+    /// reader needs, and do not make the interface poorer while this is <see langword="true"/>.
+    /// </para>
+    /// </remarks>
+    public bool HasAssistiveTechnology => Get(ref _assistiveTechnology);
+
+    private bool _assistiveTechnology;
+
     /// <summary>The window's theme changed (or it opened).</summary>
     private void OnThemeChanged()
     {

@@ -1,4 +1,5 @@
 using Fuju.Accessibility;
+using Fuju.Platform;
 
 namespace Fuju.Testing;
 
@@ -18,6 +19,33 @@ public sealed partial class UITest
         {
             RunUntilIdle();
             return Host.ReadAccessibility() ?? throw new UITestException("The window has no semantic tree: the application does not keep accessibility.");
+        }
+    }
+
+    /// <summary>
+    /// Whether an assistive technology reads the window: what <see cref="AppWindow.HasAssistiveTechnology"/> tells the
+    /// application. Setting it attaches one, or takes it away, as the system would, and runs until idle. It is
+    /// <see langword="false"/> at first, and reading <see cref="Accessibility"/> does not change it.
+    /// </summary>
+    /// <example><c>ui.HasAssistiveTechnology = true; ui.Expect("toolbar").IsVisible();</c></example>
+    /// <exception cref="UITestException">The application does not keep accessibility (<c>FujuAccessibility</c> is false).</exception>
+    public bool HasAssistiveTechnology
+    {
+        get => Window.Accessibility is { IsDisposed: false } accessibility && accessibility.Tree.HasAssistiveTechnology;
+        set
+        {
+            AccessibilityTree tree = Window.Accessibility?.Tree ?? throw new UITestException("The window has no semantic tree: the application does not keep accessibility.");
+            if (value)
+            {
+                tree.AssistiveTechnologyAttached();
+                tree.RequestActivation();
+            }
+            else
+            {
+                tree.Deactivate();
+            }
+
+            RunUntilIdle();
         }
     }
 

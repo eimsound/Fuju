@@ -219,6 +219,8 @@ public sealed partial class AppWindow : Observable
         public abstract void OnSafeAreaChanged();
 
         public abstract void OnScreenChanged(bool onScreen);
+
+        public abstract void OnAssistiveTechnologyChanged(bool attached);
     }
 
     private sealed class Bound(AppWindow control) : ControlBinding
@@ -248,6 +250,8 @@ public sealed partial class AppWindow : Observable
         public override void OnSafeAreaChanged() => control.OnSafeAreaChanged();
 
         public override void OnScreenChanged(bool onScreen) => control.OnScreenChanged(onScreen);
+
+        public override void OnAssistiveTechnologyChanged(bool attached) => control.Set(ref control._assistiveTechnology, attached);
     }
 
     /// <summary>Applies what was set before the window opened to the options it opens with.</summary>
@@ -276,6 +280,7 @@ public sealed partial class AppWindow : Observable
         Set(ref _windowButtonsOffset, options.WindowButtonsOffset);
         Set(ref _visible, !host.IsHidden);
         Set(ref _onScreen, host.PlatformWindow is not null ? host.IsOnScreen : WindowHost.StartsOnScreen(window, host.IsHidden));
+        Set(ref _assistiveTechnology, Accessibility.SemanticTree.IsSupported && host.Semantics is { HasAssistiveTechnology: true });
         _stateWaits = false;
         _host = host;
         if (_hasDirection)

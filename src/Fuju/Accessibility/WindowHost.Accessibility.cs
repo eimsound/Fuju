@@ -68,6 +68,9 @@ public sealed partial class WindowHost
         return Semantics is { IsActive: true } tree && tree.Perform(element.Id, request);
     }
 
+    /// <summary>An assistive technology began to read the window, or has gone.</summary>
+    internal void OnAssistiveTechnologyChanged(bool attached) => _extensions?.Control?.OnAssistiveTechnologyChanged(attached);
+
     /// <summary>The tree needs a frame to send its changes in.</summary>
     internal void RequestSemanticsFrame() => RequestFrame();
 

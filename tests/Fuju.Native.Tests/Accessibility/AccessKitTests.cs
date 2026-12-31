@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Fuju.Accessibility;
 using Fuju.Accessibility.AccessKit;
+using Fuju.Platform;
 using Fuju.Tests.Fakes;
 using static Fuju.UI;
 using IOPath = System.IO.Path;
@@ -38,6 +39,26 @@ public sealed unsafe class AccessKitTests
         tree.Activate();
         harness.Settle();
         return tree;
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void WhatAsksThroughAnAdapterCountsAsAnAssistiveTechnologyUntilItIsGone(bool fromAnyThread)
+    {
+        using Harness h = Harness.Open(() => Text("Page"), 400, 300);
+        SemanticTree tree = h.Host.Semantics!;
+        nint update = fromAnyThread
+            ? AccessibilityTree.AccessKitActivationHandlerFromAnyThread(tree.AccessKitUserData)
+            : AccessibilityTree.AccessKitActivationHandler(tree.AccessKitUserData);
+        if (update != 0)
+            AccessKitNative.TreeUpdateFree(update);
+        h.Pump();
+        Assert.IsTrue(tree.IsActive);
+        Assert.IsTrue(h.Host.AppWindow.HasAssistiveTechnology);
+        AccessibilityTree.AccessKitDeactivationHandler(tree.AccessKitUserData);
+        h.Pump();
+        Assert.IsFalse(h.Host.AppWindow.HasAssistiveTechnology);
     }
 
     [TestMethod]

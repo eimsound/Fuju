@@ -176,6 +176,9 @@ that describes itself, the application's own included, and needs accessibility o
 false makes those members fail and say so). A failure message says what was expected, what is there, where the node
 is, and lists the window as assistive technology sees it: read it before changing the test.
 
+An interface that reads `AppWindow.HasAssistiveTechnology` is tested with `ui.HasAssistiveTechnology = true`; reading the
+semantic tree does not set it.
+
 ## 5. When not to use Expect
 
 | The question | Read |

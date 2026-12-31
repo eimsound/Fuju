@@ -24,6 +24,7 @@ internal static unsafe class AccessKitBridge
             tree = TreeOf(userdata);
             if (tree is null)
                 return 0;
+            tree.AssistiveTechnologyAttached();
             tree.Activate();
             return tree.IsActive ? AccessKitWriter.Write(tree, full: true) : 0;
         }
@@ -42,6 +43,7 @@ internal static unsafe class AccessKitBridge
         try
         {
             tree = TreeOf(userdata);
+            tree?.AssistiveTechnologyAttached();
             tree?.RequestActivation();
         }
         catch (Exception e)

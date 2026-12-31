@@ -104,7 +104,7 @@ what the core keeps and what it hands over:
 
 ## Accessibility
 
-`IPlatformWindow.ConnectAccessibility`, `AccessibilityTree` (`RequestActivation`, `ReadRoot`, `Acknowledge`,
+`IPlatformWindow.ConnectAccessibility`, `AccessibilityTree` (`RequestActivation`, `AssistiveTechnologyAttached`, `Deactivate`, `ReadRoot`, `Acknowledge`,
 `FocusedElementId`, `Perform`, `CoordinateScale`), `IPlatformAccessibility.TreeChanged`:
 [`Accessibility.cs`](https://github.com/eimsound/Fuju/blob/main/src/Fuju/Platform/Accessibility.cs); the elements,
 `AccessibleElement` (with its `Node`), roles and states:

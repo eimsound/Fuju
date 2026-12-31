@@ -43,6 +43,19 @@ public abstract unsafe class AccessibilityTree
     /// <summary>Whether an assistive technology has activated the tree and the core keeps it current.</summary>
     public abstract bool IsActive { get; }
 
+    /// <summary>
+    /// Whether an assistive technology reads the window, as far as the platform can tell: what
+    /// <see cref="AppWindow.HasAssistiveTechnology"/> gives the application. Unlike <see cref="IsActive"/> it stays
+    /// <see langword="false"/> when the platform activates the tree by itself (in a browser) or a test reads it.
+    /// </summary>
+    public abstract bool HasAssistiveTechnology { get; }
+
+    /// <summary>
+    /// An assistive technology asked for the window; any thread. AccessKit's activation handlers below call it. A platform
+    /// without AccessKit calls it only if it knows that one is there; <see cref="Deactivate"/> says that it has gone.
+    /// </summary>
+    public abstract void AssistiveTechnologyAttached();
+
     /// <summary>What the platform's coordinates are per logical pixel; see the remarks. Setting it sends the change.</summary>
     public abstract float CoordinateScale { get; set; }
 

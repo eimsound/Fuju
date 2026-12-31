@@ -552,7 +552,9 @@ then. macOS, Windows, Linux, iOS and Android connect through AccessKit's adapter
 `AccessibilityTree` provides (`AccessKitActivationHandler` on macOS, Windows, iOS and Android, which call it on the UI
 thread; `AccessKitActivationHandlerFromAnyThread` on Linux); every action is posted to the UI thread and takes the same
 path as input. The web, which has no AccessKit adapter, reads the same tree through the neutral members
-(`WebAccessibility`; see "Constraints the contracts must not deepen").
+(`WebAccessibility`; see "Constraints the contracts must not deepen"). AccessKit's activation also calls
+`AssistiveTechnologyAttached`, which gives `AppWindow.HasAssistiveTechnology`; the web's adapter does not, as a browser
+does not tell a page whether one is there. `Deactivate` takes it back.
 
 - **macOS** (`MacAccessibility.cs`): the content view class gets `accessibilityChildren`,
   `accessibilityFocusedUIElement` and `accessibilityHitTest:` when the first window connects; the adapter is created on
