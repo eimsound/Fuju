@@ -161,10 +161,9 @@ public sealed class MeterNode : Node
 ```
 <!-- endsnippet -->
 
-   Layout lands on whole device pixels without code: `Measure` rounds a node's size and `SetPosition` (and `Place`)
-   its position. A node that divides space between children rounds the running total with `pass.Grid` (or
-   `children.Grid` in `Arrange`) so the parts still add up; what `PaintContent` draws is not layout and is snapped
-   where it falls.
+   Sizes and positions are never rounded, in layout or in `PaintContent`: a node that divides space between children
+   divides it, and an edge inside a device pixel is drawn anti-aliased. Where a sum of sizes is compared with the space
+   there is, allow for float error (a hundredth of a pixel).
 
 Done when the control is made of the five parts alone and the verification below passes.
 

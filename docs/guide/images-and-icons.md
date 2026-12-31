@@ -447,7 +447,7 @@ public sealed partial class Sparkline : Component
 ## Icons
 
 `Icon(path)` creates an `IconNode` that fills a path with one colour. It is 16 by 16 logical pixels unless sized, and
-it puts its path on whole device pixels, so a path drawn on a pixel grid stays sharp.
+its path is drawn where the node falls, at a fraction of a device pixel if that is where it is.
 
 The colour is the node's own if `.Color(...)` sets one; otherwise the foreground inherited from the nearest node
 that sets one (`.Foreground(...)` or a state style), as text takes it; otherwise the theme's primary text colour. So

@@ -124,7 +124,7 @@ queries in whole-text indices.
   `VisualRun`; or an inline object's box, `StyleSpan.InlineObject`, placed by `TryGetObjectRect`), each paragraph's own formatting comes from
   `TextSource.ParagraphOptions` (alignment, indents, spacing, line height, direction), and the rest from `TextLayoutOptions`: the font of text no span covers, the direction
   (`TextDirection`, and the surface's own for `Auto` and `Inherit`), the width, wrapping, line limit and ellipsis, the
-  line height, the tab stops and the pixel grid baselines snap to. Colour is not an input: it is chosen when the text
+  line height and the tab stops. Colour is not an input: it is chosen when the text
   is painted, so recolouring (a code editor's tokens) lays nothing out again.
 - **Changes.** `Layout(textSystem, options)` shapes what changed since the last call and breaks lines where the width
   or the line options changed. The owner says what changed: `InvalidateParagraph`, `ReplaceParagraphs`, `InvalidateAll`,

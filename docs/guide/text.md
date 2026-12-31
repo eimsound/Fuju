@@ -70,9 +70,8 @@ Text("Quote").Font(new FontFamily("Georgia")).Italic()
   optical sizes (Small, Text, Display); on Windows the entries keep the optical size their family names, as WinUI's do.
 - `.FontSize(size)` is in logical pixels. `.FontWeight(weight)` is on the usual 100 to 900 scale: 400 is regular,
   600 semibold, 700 bold. `.LineHeight(height)` sets a fixed line height in logical pixels; the extra space is
-  shared above and below the text. Each line is a whole number of device pixels above and below its baseline (the
-  font's ascent and descent, a fixed height and the space shared out are rounded to the display's pixels), so a
-  baseline falls on the same pixel row wherever the text is placed.
+  shared above and below the text. Neither the font's ascent and descent nor the space shared out is rounded, so a
+  line's height and its baseline may be fractions of a pixel.
 - `.TextEdges(top, bottom)` says where the text's box starts above its first line and ends below its last. By default
   it holds whole lines (`TextTopEdge.Line`, `TextBottomEdge.Line`). A font leaves more room above its letters than
   below them, so letters centred by whole lines stand a little low (up to a pixel at 14 px); see

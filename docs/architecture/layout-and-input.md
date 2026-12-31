@@ -18,40 +18,20 @@ size clamped to them; the parent positions the child. Sizes and positions are in
 `LayoutPass` (`src/Fuju/Layout/LayoutPass.cs`); the window runs it (step 5 of "One frame" in
 [`ui-model.md`](ui-model.md)).
 
-**Layout results lie on the device pixel grid.** Every node's size and its position relative to its parent are whole
-numbers of device pixels in each axis, multiples of `1 / scale` (`PixelGrid`, `src/Fuju/Layout/PixelGrid.cs`; the pass's
-`LayoutPass.Grid`, a container's `LayoutChildren.Grid`, from `WindowHost.Scale`). Painting rounds every edge and baseline
-by its absolute position (see "Painting and retained paint" in [`graphics.md`](graphics.md)), so with layout on the grid
-a subtree paints the same pixels wherever it is placed, and things that share an edge in layout share it on screen.
-Rounding happens at two choke points, so that every container and every node that measures itself is covered:
+**Layout rounds nothing.** A node's size and its position relative to its parent are the floats the arithmetic gives, and
+layout does not know the window's scale; an edge that falls inside a device pixel is drawn anti-aliased (see "Painting
+and retained paint" in [`graphics.md`](graphics.md)). What is whole is what the system makes whole: a window's or a
+popup's surface, whose size `PopupPositioner` rounds up for its content (see "Popups" in [`platforms.md`](platforms.md)).
 
-- `Node.Measure` rounds the constraints (after the node's limits, fixed size and aspect ratio) and the padding to the
-  nearest grid value, and the content's size plus padding up, then clamps: a grid value between grid values. A text is
-  therefore never given less width than it asked for; `TextNode` breaks lines at its width plus the float error a grid
-  value carries (`PixelGrid.Slack`), so a text measured unbounded fits the width it was rounded up to.
-- `Node.SetPosition` rounds to the nearest grid value (`LayoutChild.Place` and `LayoutPass.Mirror` go through it), which
-  takes care of centring offsets, baseline offsets and scroll offsets: a scroller keeps the offset it is given, and its
-  content is placed at the offset rounded.
-
-What a container must do itself is keep parts adding up to the whole: the free space a row shares between its growing
-children and a grid between its star tracks (`Distribution.Share`) is rounded by running totals, so that the shares
-are on the grid and still sum to the space, and a share held at a limit stays at it; gaps, grid tracks (fixed, auto
-spreads, star tracks sized to content), a list's gap and fixed item extent, scroll bar arrows and thumb, and the text
-editor's centring and bands are rounded where they are computed; `Layout` rounds the content size `Arrange` returns
-before mirroring. Halfway goes to the larger value. Grid values are inexact in floats at fractional scales
-(`27 / 1.25`), so every rounding allows a tolerance of 1/1024 of a device pixel plus about eight units in the last place
-(`PixelGrid.Tolerance`): a value already on the grid stays where it is, and a half rounds the same way everywhere. Tests:
-`PixelGridTests.EveryPositionAndSizeIsWholeDevicePixelsAndAScaleChangeLaysOutAgain`,
-`PixelGridTests.TheSameSubtreeAtTwoPlacesShowsTheSameDevicePixelDistances`.
-
-- **A change of scale lays everything out again** (`WindowHost.OnScaleChanged`): every node of the window and its
-  overlays is marked, since a measurement cached under the same constraints was rounded to the old grid. A popup is
-  measured on its owner's grid until its own window reports its scale.
-- **Inside a `ViewboxNode`** the grid is the window's, in the child's own coordinates: the child is measured unbounded,
-  before its scale is known, and the scale is a paint-time transform painted without snapping (`subpixel`). The
-  viewbox's own size, and the scaled child's box it aligns, are on the window's grid, so the viewbox as a whole paints
-  the same wherever it is. A `ScrollViewNode`'s zoomed extent is rounded up the same way.
-- **Text lines** are on the grid too: see "Paragraph layout" in [`text.md`](text.md).
+- **Comparisons allow for float error.** What a container adds up from its children's sizes, and what is left of its own
+  size once paddings and gaps are taken off, are the same length by different sums and differ in the last bits. Whether a
+  line of text, a wrap's line or an overflow row still fits is therefore asked with an allowance of 1/1024 of a logical
+  pixel plus a millionth of the length (`Fit`, `src/Fuju/Layout/Fit.cs`). The allowance is in the comparison alone; no
+  size or position is changed by it. Test: `WrapTests.WhatIsGivenTheWidthItAskedForFitsInIt`.
+- **A change of scale repaints and lays nothing out** (`WindowHost.OnResize`): every primitive is placed again at the
+  new scale, glyphs and images included.
+- **Inside a `ViewboxNode`** the child is measured unbounded, before its scale is known, and the scale is a paint-time
+  transform.
 
 A container derives from `Layout` (`src/Fuju/Layout/Layout.cs`) and implements one function that measures and places
 its children:
@@ -166,13 +146,13 @@ Across a row, the children aligned `Align.Baseline` form one group (`BaselineGro
 `src/Fuju/Layout/BaselineGroup.cs`, public so that a container outside the core places children the same way; the
 wrap's lines and the grid's rows use it too): the children with a first line have their baselines on one line, and one
 without has its centre on the letters' middle of the child whose letters are tallest (largest `Baseline - Middle`); the
-shared baseline is as low as the deepest first baseline, or as a child without text needs to keep its top in the group,
-rounded to the nearest device pixel; first lines are on the grid already, so the baselines meet exactly. With no text
+shared baseline is as low as the deepest first baseline, or as a child without text needs to keep its top in the group.
+With no text
 among them the children are centred on each other, which puts the tallest at the top. The group's height
 (`BaselineGroup.Height`) is the lowest bottom of its members, computed from the extremes it keeps without storing
 them. The row is as tall as the group, or as its constraints or a taller child aligned otherwise make it; such children
 are never stretched. In a row taller than the group the group is centred as a whole (`BaselineGroup.OffsetIn`): half the
-free space, rounded to the grid once and added to every member's top, so distances inside the group stay as they are and
+free space, added to every member's top, so distances inside the group stay as they are and
 `Baseline` serves wherever `Center` would beside text. A child aligned `Align.LastBaseline` joins the same group with its
 last line (`LinearLayout.LineOf`), rather than a group of its own as in CSS, so a first and a last line can share a
 baseline (`AChildAlignedByItsLastLineSharesTheBaselineOfTheFirstLinesBesideIt`). The row's own first line is still found by the default search,
@@ -246,8 +226,9 @@ finger's pull past an edge shows the content beyond it, where the platform shows
 
 - `ScrollViewNode` measures its content unbounded along the scrolling axes and takes the content size clamped to its own
   constraints, so it scrolls only where its size is limited. Its padding scrolls with the content.
-- **Scrolling never lays out.** It moves the content and repaints; the content's position is the offset rounded to
-  the device pixel grid, so retained paint replays the content moved by whole device pixels (`ScrollingRepaintsWithoutLayout`, `RetainedPaintTests.ScrollingByWholePixelsReplaysTheContentMoved`).
+- **Scrolling never lays out.** It moves the content and repaints; the content's position is the offset, fractions of a pixel
+  included. Retained paint replays the content when it moved by whole device pixels and paints it again when it moved by
+  a fraction (`ScrollingRepaintsWithoutLayout`, `RetainedPaintTests.ScrollingByWholePixelsReplaysTheContentMoved`).
   The bars are laid out again only when the extents change.
 - **Wheel and trackpad** events are taken only if the container can move in that direction, else they go to the outer
   container; a trackpad gesture and its momentum stay with the container that took it
