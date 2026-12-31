@@ -2182,7 +2182,11 @@ addToLibrary({
       FujuWeb.textContext(FujuWeb.text(family, familyLength), FujuWeb.text(language, languageLength), weight, italic, rtl, size);
     }
     ctx.clearRect(0, 0, width, height);
+    // Browsers move the baseline of level text to a whole pixel. Text that slopes keeps the fraction asked for: one pixel in
+    // 2000 is enough for that (Chromium takes one in 4000 for level) and too little to see.
+    ctx.setTransform(1, 5e-4, 0, 1, 0, 0);
     ctx.fillText(FujuWeb.text(text, length), x, y);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     HEAPU8.set(ctx.getImageData(0, 0, width, height).data, pixels);
   },
 
