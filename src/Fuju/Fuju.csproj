@@ -12,6 +12,8 @@
   <ItemGroup>
     <Compile Remove="build/**" />
     <None Include="../../native/build/Fuju.Native.Archives.targets;../../native/build/link-shared.ps1" Pack="true" PackagePath="buildTransitive/" />
+    <!-- Also for the build that packs a component of several target frameworks, which imports no buildTransitive file. -->
+    <None Include="build/Fuju.ComponentPack.targets" Pack="true" PackagePath="buildMultiTargeting/Fuju.targets" Visible="false" />
     <FujuStrings Include="Localization/Strings/*.json" ClassName="Fuju.ControlText" DefaultLanguage="en" Component="Controls" />
   </ItemGroup>
 

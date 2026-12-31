@@ -33,7 +33,7 @@
       <FujuWebScriptLibrary Include="js/fuju_camera.lib.js" />
 
     It reaches the application either way. By package: the item puts the file into the component's package under
-    fuju/web/, where Fuju.Web.targets looks in every package the application references. By project: the
+    fuju/web/ (Fuju.ComponentPack.targets), where Fuju.Web.targets looks in every package the application references. By project: the
     application's build asks each project it references (FujuGetWebScriptLibraries, which every project that
     references Fuju has, and which asks that project's own references in turn). Fuju.Web.targets links the library
     with an empty archive that names the module.
@@ -45,10 +45,7 @@
     file itself.
   -->
 
-  <ItemGroup Condition="'@(FujuWebScriptLibrary)' != ''">
-    <None Remove="@(FujuWebScriptLibrary)" />
-    <None Include="@(FujuWebScriptLibrary)" Pack="true" PackagePath="fuju/web" Visible="false" />
-  </ItemGroup>
+  <Import Project="$(MSBuildThisFileDirectory)Fuju.ComponentPack.targets" />
 
   <!-- This project's JavaScript libraries for the web and those of the projects it references, as full paths. -->
   <Target Name="FujuGetWebScriptLibraries" DependsOnTargets="PrepareProjectReferences" Returns="@(_FujuWebScriptLibraryPath)">

@@ -223,12 +223,13 @@ Emscripten library that implements the component's native imports of one module,
 ```
 
 It reaches the application by package and by project reference alike. The item puts the file into the component's
-package under `fuju/web/`, and the web platform's build file looks there in every package the application references.
+package under `fuju/web/`, once however many target frameworks the component has (`Fuju.ComponentPack.targets`), and the web platform's build file looks there in every package the application references.
 For a project reference the application's build asks each referenced project for its libraries
 (`FujuGetWebScriptLibraries` in `Fuju.Declarations.targets`, which every project that references Fuju has and which
 asks that project's own references in turn): items cannot be imported from a referenced project, but a target of it
 can be called. `Fuju.Web.targets` then links each library as it links its own: as an Emscripten JavaScript library,
-with an empty archive that names the module for the runtime's import table.
+with an empty archive that names the module for the runtime's import table. The imports therefore bind directly, and
+FUJU0202 takes the module from the item.
 
 ### What it does not carry
 

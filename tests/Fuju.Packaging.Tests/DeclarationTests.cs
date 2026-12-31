@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO.Compression;
 using System.Text.Json;
 using System.Xml.Linq;
 using Fuju.Build;
@@ -100,6 +101,38 @@ public sealed class DeclarationTests
             StringAssert.EndsWith(library, "stand_in_camera.lib.js|stand_in_camera", reference);
             Assert.IsTrue(File.Exists(library.Split('|')[0]), library);
         }
+    }
+
+    [TestMethod]
+    [DataRow("")]
+    [DataRow("<None Include=\"js/scripted.lib.js\" Pack=\"true\" PackagePath=\"fuju/web\" Condition=\"'$(TargetFramework)' == ''\" />")]
+    public void AComponentOfSeveralTargetFrameworksPacksItsScriptOnce(string own)
+    {
+        // As NuGet imports the Fuju package: buildTransitive/ in the build of a target framework, buildMultiTargeting/
+        // in the build that packs them.
+        string directory = MSBuild.UniqueDirectory("Several");
+        string project = Path.Combine(directory, "Scripted.csproj");
+        File.WriteAllText(project, "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFrameworks>net11.0;netstandard2.0</TargetFrameworks>"
+            + "<Version>1.0.0</Version><TreatWarningsAsErrors>true</TreatWarningsAsErrors><FujuNativeEnabled>false</FujuNativeEnabled></PropertyGroup>"
+            + "<ItemGroup><FujuWebScriptLibrary Include=\"js/scripted.lib.js\" />" + own + "</ItemGroup>"
+            + "<Import Project=\"" + Src("Fuju/build/Fuju.targets") + "\" Condition=\"'$(TargetFramework)' != ''\" />"
+            + "<Import Project=\"" + Src("Fuju/build/Fuju.ComponentPack.targets") + "\" Condition=\"'$(TargetFramework)' == ''\" /></Project>");
+        File.WriteAllText(Path.Combine(directory, "Scripted.cs"), "public static class Scripted { }");
+        Directory.CreateDirectory(Path.Combine(directory, "js"));
+        File.WriteAllText(Path.Combine(directory, "js", "scripted.lib.js"), "addToLibrary({});");
+        Run("pack \"" + project + "\" -o \"" + directory + "\" -nologo", directory);
+
+        using ZipArchive package = ZipFile.OpenRead(Path.Combine(directory, "Scripted.1.0.0.nupkg"));
+        CollectionAssert.AreEqual(new[] { "fuju/web/scripted.lib.js" },
+            package.Entries.Select(entry => entry.FullName).Where(name => name.EndsWith(".js", StringComparison.Ordinal)).ToArray());
+    }
+
+    [TestMethod]
+    public void TheFujuPackageHasThePackingFileForBothKindsOfBuild()
+    {
+        List<string> files = MSBuild.Evaluate(Src("Fuju/Fuju.csproj"), null, [], ["None"]).Items("None", "PackagePath");
+        string[] paths = [.. files.Where(file => file.Contains("Fuju.ComponentPack.targets|", StringComparison.Ordinal)).Select(file => file.Split('|')[1]).Where(path => path.Length > 0)];
+        CollectionAssert.AreEquivalent(new[] { "buildTransitive/", "buildMultiTargeting/Fuju.targets" }, paths);
     }
 
     [TestMethod]

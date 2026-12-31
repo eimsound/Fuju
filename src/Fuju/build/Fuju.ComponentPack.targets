@@ -1,0 +1,40 @@
+<Project>
+
+  <!--
+    Puts a component's JavaScript libraries for the web (FujuWebScriptLibrary, see Fuju.Declarations.targets) into its
+    package under fuju/web/, each file once.
+
+    A project with several target frameworks is packed by its outer build, the one without a target framework, which
+    imports buildMultiTargeting/ of the packages it references and nothing of their buildTransitive/. This file is
+    therefore in the Fuju package twice: as buildTransitive/Fuju.ComponentPack.targets, imported by
+    Fuju.Declarations.targets, and as buildMultiTargeting/Fuju.targets. NuGet asks the build of each target framework
+    for the files it adds (_FujuPackWebScriptLibraries), so an item with a condition on the target framework counts too.
+    The build that packs then keeps one of each: several target frameworks name the same file, and the project may pack
+    it to fuju/web/ by an item of its own, and NuGet warns about a file packed twice (NU5118).
+  -->
+
+  <PropertyGroup>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);_FujuPackWebScriptLibraries</TargetsForTfmSpecificContentInPackage>
+  </PropertyGroup>
+
+  <Target Name="_FujuPackWebScriptLibraries">
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="@(FujuWebScriptLibrary->'%(FullPath)')" PackagePath="fuju/web" FujuWebScriptLibrary="true" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_FujuPackWebScriptLibrariesOnce" AfterTargets="_GetPackageFiles">
+    <ItemGroup>
+      <_FujuPackedWebScriptLibrary Include="@(_PackageFiles)" Condition="'%(_PackageFiles.FujuWebScriptLibrary)' == 'true'" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_FujuPackedWebScriptLibraries>;@(_FujuPackedWebScriptLibrary);</_FujuPackedWebScriptLibraries>
+    </PropertyGroup>
+    <ItemGroup Condition="'@(_FujuPackedWebScriptLibrary)' != ''">
+      <_PackageFiles Remove="@(_PackageFiles)"
+                     Condition="$(_FujuPackedWebScriptLibraries.Contains(';%(FullPath);')) and $([System.String]::Copy('%(PackagePath)/').Replace('\', '/').StartsWith('fuju/web/'))" />
+      <_PackageFiles Include="@(_FujuPackedWebScriptLibrary->Distinct())" PackagePath="fuju/web" BuildAction="None" />
+    </ItemGroup>
+  </Target>
+
+</Project>

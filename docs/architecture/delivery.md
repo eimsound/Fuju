@@ -48,7 +48,8 @@ every packable project:
   else `main`, so a version's page shows that version's documentation.
 - **Build files.** Everything in a project's `build/` directory ships under `buildTransitive/`, so that executables
   which reference the package directly or through another project import it. NuGet imports the file named after the
-  package, which imports the others.
+  package, which imports the others. `Fuju` also has a `buildMultiTargeting/Fuju.targets`, imported by the build that
+  packs a component of several target frameworks: that build sees no `buildTransitive/` file.
 
 ### Versions
 
