@@ -253,7 +253,7 @@ internal sealed partial class ScenePaintTarget
         Scale = scale;
         _stamp++;
         damage.Clear();
-        PaintedNodes = ReplayedNodes = ReplayedOps = DroppedNodes = PatchedNodes = 0;
+        PaintedNodes = ReplayedNodes = DroppedNodes = PatchedNodes = 0;
         for (int i = 0; i < _throughCount; i++)
         {
             _throughFlags[i] = _through[i].PaintFlags;
@@ -287,7 +287,7 @@ internal sealed partial class ScenePaintTarget
                 // Again, with the parent painted in the candidate's place.
                 UndoFrom(0);
                 scratch.Clear();
-                PaintedNodes = ReplayedNodes = ReplayedOps = DroppedNodes = 0;
+                PaintedNodes = ReplayedNodes = DroppedNodes = 0;
             }
         }
         finally

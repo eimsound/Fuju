@@ -81,7 +81,7 @@ public sealed class RetainedPaintTests
         // view paint.
         scroll.Offset = 45;
         ui.Settle();
-        int skipped = ui.Host.PaintContext!.DroppedNodes;
+        int skipped = ui.Host.SceneTarget!.DroppedNodes;
         (int painted, int replayed) = AssertSameAsFullRepaint(ui);
         Assert.IsGreaterThan(0, skipped, "rows out of view are skipped");
         Assert.IsGreaterThan(5, replayed, "the rows still in view replay, moved");

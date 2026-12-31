@@ -87,18 +87,6 @@ public sealed class PaintContext
     /// <summary>The number of nodes whose previous paint was replayed in the last frame (descendants of those not counted).</summary>
     internal int ReplayedNodes => _target.ReplayedNodes;
 
-    /// <summary>The number of operations replayed in the last frame.</summary>
-    internal int ReplayedOps => _target.ReplayedOps;
-
-    /// <summary>The number of nodes whose range was left out of the last frame because nothing of it could be seen.</summary>
-    internal int DroppedNodes => _target.DroppedNodes;
-
-    /// <summary>The number of nodes the last patched frame painted again in place.</summary>
-    internal int PatchedNodes => _target.PatchedNodes;
-
-    /// <summary>Why the last frame that could have been patched was not, for tests and diagnostics; null if it was.</summary>
-    internal string? PatchRefusal => _target.PatchRefusal;
-
     /// <summary>
     /// What nodes inherit while they paint (the window's <see cref="PaintEnvironment"/>); none for a context that paints on
     /// its own (a drag image).
@@ -133,6 +121,12 @@ public sealed class PaintContext
     /// them; a target that draws the glyphs themselves is spared finding them.
     /// </summary>
     internal bool ReadsText => _target.ReadsText;
+
+    /// <inheritdoc cref="PaintTarget.ReadsAnew"/>
+    internal bool ReadsAnew => _target.ReadsAnew;
+
+    /// <inheritdoc cref="PaintTarget.PlacesTextFields"/>
+    internal bool PlacesTextFields => _target.PlacesTextFields;
 
     /// <summary>
     /// Whether what the target holds now draws <paramref name="bitmap"/>, so that a change of the bitmap's pixels alone

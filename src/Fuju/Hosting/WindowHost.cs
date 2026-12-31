@@ -364,8 +364,6 @@ public sealed partial class WindowHost : IWindowEvents
 
     internal IPaintSink? PaintSink => _sink;
 
-    internal bool UsesPaintSink => _sink is not null;
-
     internal int MaxImageSize => _sink is { } sink ? sink.MaxImageSize : (SceneRendering.IsSupported ? Window.Renderer.MaxTextureSize : 8192);
 
     internal void OnAfterSinkPaint() => _extensions?.OnAfterPaint();

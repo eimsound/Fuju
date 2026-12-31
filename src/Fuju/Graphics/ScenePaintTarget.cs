@@ -107,6 +107,15 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     // What nodes inherit in the frame painted last or now, from the context it is painted through.
     private PaintEnvironment? _environment;
 
+    /// <summary>The number of nodes whose range was left out of the last frame because nothing of it could be seen.</summary>
+    internal int DroppedNodes { get; private set; }
+
+    /// <summary>The number of nodes the last patched frame painted again in place.</summary>
+    internal int PatchedNodes { get; private set; }
+
+    /// <summary>Why the last frame that could have been patched was not, for tests and diagnostics; null if it was.</summary>
+    internal string? PatchRefusal { get; private set; }
+
     internal override bool Supports(EffectShader shader) => _renderer?.SupportsEffect(shader) ?? false;
 
     internal override bool StrokesGlyphsAcrossRuns => true;
@@ -132,7 +141,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         _clip = new ClipState { Bounds = Unbounded, Index = 0 };
         _incomplete = 0;
         StateChanged();
-        PaintedNodes = ReplayedNodes = ReplayedOps = DroppedNodes = PatchedNodes = 0;
+        PaintedNodes = ReplayedNodes = DroppedNodes = PatchedNodes = 0;
         _stamp++;
 
         bool reducesTransparency = context.ReducesTransparency;
@@ -1317,7 +1326,6 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         if (record.Incomplete)
             _incomplete++;
         ReplayedNodes++;
-        ReplayedOps += record.Count;
         return true;
     }
 

@@ -73,25 +73,25 @@ internal abstract class PaintTarget
     /// <summary>The number of nodes kept from the frame before in the last frame (descendants of those not counted).</summary>
     internal int ReplayedNodes { get; private protected set; }
 
-    /// <summary>The number of operations replayed in the last frame.</summary>
-    internal int ReplayedOps { get; private protected set; }
-
-    /// <summary>The number of nodes whose range was left out of the last frame because nothing of it could be seen.</summary>
-    internal int DroppedNodes { get; private protected set; }
-
-    /// <summary>The number of nodes the last patched frame painted again in place.</summary>
-    internal int PatchedNodes { get; private protected set; }
-
-    /// <summary>Why the last frame that could have been patched was not, for tests and diagnostics; null if it was.</summary>
-    internal string? PatchRefusal { get; private protected set; }
-
     // ---- Capabilities ----
 
     /// <summary>Whether a layer can run <paramref name="shader"/>; when not, callers fall back or leave it out.</summary>
     internal abstract bool Supports(EffectShader shader);
 
-    /// <summary>Whether the target draws the text glyph runs stand for, and so takes the source characters with them.</summary>
+    /// <summary>
+    /// Whether the target draws the text glyph runs stand for, so that runs come with their source characters. Finding those
+    /// can cost a copy of the paragraph (<see cref="TextSource.ParagraphText"/>), which others are spared.
+    /// </summary>
     internal virtual bool ReadsText => false;
+
+    /// <summary>
+    /// Whether <see cref="BeginNode"/> reads <c>anew</c>, so that layout marks the nodes around one laid out again; the walk
+    /// up is spared where it does not.
+    /// </summary>
+    internal bool ReadsAnew { get; private protected init; }
+
+    /// <summary>Whether native text fields are placed in the paint order (<see cref="PlaceTextField"/>).</summary>
+    internal virtual bool PlacesTextFields => false;
 
     /// <summary>
     /// Whether a node that draws several runs strokes them itself as one path (<see cref="AddGlyphOutlines"/>,

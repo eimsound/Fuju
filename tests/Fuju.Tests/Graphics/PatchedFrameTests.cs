@@ -75,7 +75,7 @@ public sealed class PatchedFrameTests
         boxes[8].Background(Blue);
         ui.Settle();
         Assert.AreEqual(patched + 2, ui.Host.PatchedFrames);
-        Assert.AreEqual(2, ui.Host.PaintContext.PatchedNodes);
+        Assert.AreEqual(2, ui.Host.SceneTarget!.PatchedNodes);
         labels[0].Color(Green);
         ui.Settle();
         Assert.AreEqual(patched + 3, ui.Host.PatchedFrames);
@@ -144,7 +144,7 @@ public sealed class PatchedFrameTests
 
         labels[4].Color(Green);
         ui.Settle();
-        Assert.AreEqual(patched + 1, ui.Host.PatchedFrames, "a change outside them: " + ui.Host.PaintContext!.PatchRefusal);
+        Assert.AreEqual(patched + 1, ui.Host.PatchedFrames, "a change outside them: " + ui.Host.SceneTarget!.PatchRefusal);
         check.Frame(ui, "outside");
         AssertSameAsFullRepaint(ui, "outside");
 
@@ -152,7 +152,7 @@ public sealed class PatchedFrameTests
         patched = ui.Host.PatchedFrames;
         scaledLabel.Color(Red);
         ui.Settle();
-        Assert.AreEqual(patched + 1, ui.Host.PatchedFrames, "a change inside the scaled box: " + ui.Host.PaintContext!.PatchRefusal);
+        Assert.AreEqual(patched + 1, ui.Host.PatchedFrames, "a change inside the scaled box: " + ui.Host.SceneTarget!.PatchRefusal);
         check.Frame(ui, "inside the scaled box");
         AssertSameAsFullRepaint(ui, "inside the scaled box");
 
@@ -285,8 +285,8 @@ public sealed class PatchedFrameTests
             hidden.Repaint();
             box.Background(step % 2 == 0 ? Red : Blue);
             ui.Settle();
-            Assert.AreEqual(patched + step, ui.Host.PatchedFrames, "step " + step + ": " + ui.Host.PaintContext!.PatchRefusal);
-            Assert.AreEqual(1, ui.Host.PaintContext!.PatchedNodes, "the box; the canvas is left for later");
+            Assert.AreEqual(patched + step, ui.Host.PatchedFrames, "step " + step + ": " + ui.Host.SceneTarget!.PatchRefusal);
+            Assert.AreEqual(1, ui.Host.SceneTarget!.PatchedNodes, "the box; the canvas is left for later");
             Assert.IsTrue(hidden.NeedsPaint, "and stays marked");
         }
 

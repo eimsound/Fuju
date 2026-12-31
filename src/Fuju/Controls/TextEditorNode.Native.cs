@@ -58,7 +58,7 @@ public sealed partial class TextEditorNode
 
     private void EnsureNativeTextField()
     {
-        if (_nativeField is not null || _nativeFieldChecked || !IsMounted || Host is not { UsesPaintSink: true, PlatformWindow: { } window })
+        if (_nativeField is not null || _nativeFieldChecked || !IsMounted || Host is not { PaintContext.PlacesTextFields: true, PlatformWindow: { } window })
             return;
         _nativeFieldChecked = true;
         // Even an empty inline document needs the drawn editor. Changing editors at the

@@ -34,11 +34,14 @@ internal sealed partial class SinkPaintTarget : PaintTarget
         ArgumentNullException.ThrowIfNull(sink);
         _sink = sink;
         _sinkHost = sinkHost;
+        ReadsAnew = true;
     }
 
     internal override bool Supports(EffectShader shader) => _sink.SupportsEffect(shader);
 
     internal override bool ReadsText => true;
+
+    internal override bool PlacesTextFields => true;
 
     /// <summary>Paints a tree into the sink. A window's overlays, if any, are painted after the tree, as its last siblings.</summary>
     internal void Paint(PaintContext context, Node root, WindowLayers? layers, Size size, float scale, Color clear, bool reuse)
@@ -49,7 +52,7 @@ internal sealed partial class SinkPaintTarget : PaintTarget
         _clipDepth = 0;
         _layerDepth = 0;
         _nodeOriginDepth = 0;
-        PaintedNodes = ReplayedNodes = ReplayedOps = DroppedNodes = PatchedNodes = 0;
+        PaintedNodes = ReplayedNodes = 0;
 
         bool reducesTransparency = context.ReducesTransparency;
         // A frame that did not end (painting threw) left the sink with part of a frame, and the nodes it reached with

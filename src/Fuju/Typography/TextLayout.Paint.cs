@@ -215,7 +215,7 @@ public sealed partial class TextLayout
         if (end <= start)
             return;
         Span<float> extents = stackalloc float[32];
-        LineWalk walk = new(this, origin, originY, first, last, context.ReadsText);
+        LineWalk walk = new(this, origin, originY, first, last, readText: false);
         while (walk.Next())
         {
             if (!clauses.IsEmpty)
@@ -241,7 +241,7 @@ public sealed partial class TextLayout
         if (end <= start)
             return;
         Span<float> extents = stackalloc float[32];
-        LineWalk walk = new(this, origin, originY, first, last, context.ReadsText);
+        LineWalk walk = new(this, origin, originY, first, last, readText: false);
         while (walk.Next())
         {
             int s = start - walk.ParagraphStart;
