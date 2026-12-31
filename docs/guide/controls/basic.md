@@ -323,6 +323,23 @@ A date or time that may be unset is a `DateOnly?` or `TimeOnly?`. The flyout the
 and accepting writes what its columns show. `VisibleColumns` and `ColumnFormats` choose what a date picker shows, and
 `MinYear`, `MaxYear`, `MinuteIncrement` and `Use24HourClock` can be set while it is shown.
 
+### Their flyouts on another node
+
+A button of your own, a table's cell or a chip opens the same flyouts with `.DatePickerFlyout`, `.TimePickerFlyout` and
+`.CalendarFlyout`:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/ControlsBasic/Pickers.cs#picker-flyouts -->
+```csharp
+Button("Snooze until", static () => { }).DatePickerFlyout(() => Until, d => Until = d, new DatePickerFlyoutOptions { IsYearVisible = false }),
+Button("Add an alarm", static () => { }).TimePickerFlyout(static () => null, Alarms.Add),
+Button("Due", static () => { }).CalendarFlyout(() => CalendarView(() => Until, d => Until = d).StartsWeekAsRegion())
+```
+<!-- endsnippet -->
+
+The date or time is read as the flyout opens and written when the user accepts. A calendar closes on the date chosen,
+unless it selects several. The flyout opens below the node, centred on it, or where `Placement` says.
+`PickerFlyoutBehaviour.Of(node)` opens and closes it from code.
+
 ### Validation
 
 `NumberBox`, `CalendarDatePicker`, `DatePicker` and `TimePicker` take `.Validation(...)` as a text box does

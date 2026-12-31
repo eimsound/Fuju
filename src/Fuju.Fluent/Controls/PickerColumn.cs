@@ -29,7 +29,7 @@ public sealed partial class PickerColumnNode : Layout
     private readonly Action<int> _select;
     private readonly Action<int, Node>? _itemContainer;
     private readonly ListNode<int, int> _list;
-    private readonly Signal<bool> _focusInside = new(false);
+    private readonly FocusGroup _rows = new(); // The Tab stop; the rows take the keys first, since only those in view are built.
     private int _pending = -1;
     private int _pendingLayouts;
     private bool _pendingFocus;
@@ -108,17 +108,13 @@ public sealed partial class PickerColumnNode : Layout
             .Style(() => _selectedIndex() == index ? DatePickerStyles.SelectedFlyoutItem : DatePickerStyles.FlyoutItem)
             .Selectable(() => _selectedIndex() == index, () => _select(index), enterSelects: true)
             .Role(SemanticRole.ListBoxOption)
-            .TabStop(() => !_focusInside.Value && EntryIndex() == index)
-            .OnFocusChanged(focused => _focusInside.Value = focused || IsFocusInside())
             .Semantics(s => s.PositionInSet(index + 1, _count()));
         if (!slot.IsText)
             item.AccessibleName(slot);
         item.Clickable(() => _select(index));
         _itemContainer?.Invoke(index, item);
-        // On the row, inside the list, which would otherwise take the arrows to scroll.
-        var row = new PickerRow(this, index, item);
-        row.OnControlKeyDown(e => OnKeyDown(row, e));
-        return row;
+        item.OnControlKeyDown(e => OnKeyDown(index, e));
+        return new PickerRow(this, _rows.Add(item, () => EntryIndex() == index));
     }
 
     // The selected item, or the first where the selection is outside the column.
@@ -219,7 +215,7 @@ public sealed partial class PickerColumnNode : Layout
         }
     }
 
-    private void OnKeyDown(PickerRow row, KeyEventArgs e)
+    private void OnKeyDown(int focused, KeyEventArgs e)
     {
         KeyModifiers mods = e.Modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta | KeyModifiers.Shift);
         if (Close is { } close && PickerHelpers.IsOpenToggleChord(e))
@@ -232,7 +228,6 @@ public sealed partial class PickerColumnNode : Layout
         if (mods != KeyModifiers.None)
             return;
 
-        int focused = row.Index;
         switch (e.Key.Named)
         {
             case NamedKey.ArrowUp:
@@ -292,18 +287,15 @@ public sealed partial class PickerColumnNode : Layout
     // One row of the list: the space around an item.
     private sealed class PickerRow : Layout
     {
-        public PickerRow(PickerColumnNode column, int index, StackLayout item)
+        public PickerRow(PickerColumnNode column, StackLayout item)
         {
             Column = column;
-            Index = index;
             Item = item;
             AddChild(item);
             this.Padding(4, 2, 4, 2);
         }
 
         public PickerColumnNode Column { get; }
-
-        public int Index { get; }
 
         public StackLayout Item { get; }
 

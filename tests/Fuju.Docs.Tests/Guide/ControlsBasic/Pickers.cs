@@ -71,6 +71,21 @@ public sealed partial class Booking : Component
         );
 }
 
+public sealed partial class Reminder : Component
+{
+    [State] public partial DateOnly? Until { get; set; }
+    public StateList<TimeOnly> Alarms { get; } = [];
+
+    protected override Node Build() =>
+        Row(
+            // snippet: picker-flyouts
+            Button("Snooze until", static () => { }).DatePickerFlyout(() => Until, d => Until = d, new DatePickerFlyoutOptions { IsYearVisible = false }),
+            Button("Add an alarm", static () => { }).TimePickerFlyout(static () => null, Alarms.Add),
+            Button("Due", static () => { }).CalendarFlyout(() => CalendarView(() => Until, d => Until = d).StartsWeekAsRegion())
+            // endsnippet: picker-flyouts
+        );
+}
+
 public sealed partial class Reservation : Component
 {
     [State] public partial double Guests { get; set; } = 2;

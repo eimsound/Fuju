@@ -126,6 +126,7 @@ public static class CalendarViewStyles
         ColorToken.DefineAlias(FluentColors.TextOnAccentFillColorDisabled, HighContrastRole.GrayText));
 
     private static Style? s_surface, s_headerButton, s_navButton;
+    private static Style? s_inFlyout;
     private static Style? s_dayCell, s_outOfMonthCell, s_todayCell, s_selectedCell;
     private static Style? s_gridCell, s_outOfDecadeCell, s_currentPeriodCell, s_selectedGridCell;
 
@@ -136,6 +137,9 @@ public static class CalendarViewStyles
         .Foreground(FluentColors.TextFillColorPrimary)
         .CornerRadius(FluentMetrics.OverlayCornerRadius)
         .BackgroundInsideBorder(true));
+
+    // On a flyout's surface the calendar has none of its own.
+    internal static Style InFlyout => s_inFlyout ??= Freeze(new Style().Background(Color.Transparent).Border(0, Color.Transparent).CornerRadius(0));
 
     /// <summary>The clickable header title button style.</summary>
     public static Style HeaderButton => s_headerButton ??= BuildSubtleStyle(FluentMetrics.ControlCornerRadius);
@@ -372,9 +376,11 @@ public sealed partial class CalendarViewNode : Layout
     private readonly Signal<DateOnly> _displayDate;
     private UiDateFormats _formats = null!;
     private readonly Signal<byte> _displayMode = new((byte)CalendarDisplayMode.Month);
-    private readonly Signal<bool> _focusInsideMonth = new(false);
-    private readonly Signal<bool> _focusInsideYear = new(false);
-    private readonly Signal<bool> _focusInsideDecade = new(false);
+    // One Tab stop a grid; the cells take the keys that go by dates before the group's.
+    private readonly FocusGroup _days = new() { IgnoresShift = true };
+    private readonly FocusGroup _months = new() { IgnoresShift = true };
+    private readonly FocusGroup _years = new() { IgnoresShift = true };
+    private Action? _closeFlyout;
     private readonly RowLayout _headerButton;
     private readonly StackLayout _prevButton;
     private readonly StackLayout _nextButton;
@@ -390,7 +396,7 @@ public sealed partial class CalendarViewNode : Layout
     private bool _hasLastBoundSelection;
 
     internal CalendarViewNode(Func<DateOnly?> selectedDate, Action<DateOnly?> select, DateOnly? minDate, DateOnly? maxDate,
-        bool inFlyout = false, Func<DateOnly, bool>? isSelected = null, Action<DateOnly>? toggle = null)
+        Func<DateOnly, bool>? isSelected = null, Action<DateOnly>? toggle = null)
     {
         ArgumentNullException.ThrowIfNull(selectedDate);
         ArgumentNullException.ThrowIfNull(select);
@@ -450,9 +456,7 @@ public sealed partial class CalendarViewNode : Layout
             .AlignItems(Align.Stretch);
 
         AddChild(root);
-        this.Width(CalendarViewStyles.DefaultWidth).Role(SemanticRole.Group);
-        if (!inFlyout)
-            this.Style(CalendarViewStyles.Surface);
+        this.Width(CalendarViewStyles.DefaultWidth).Role(SemanticRole.Group).Style(CalendarViewStyles.Surface);
 
         this.OnControlKeyDown(OnKeyDown);
         Binding<UiDateFormats>.Start(this, static () => UiLocale.Current.Dates, static (n, formats) =>
@@ -661,28 +665,18 @@ public sealed partial class CalendarViewNode : Layout
         return constraints.Constrain(size);
     }
 
-    internal bool FocusActiveCell()
+    internal bool FocusActiveCell() => DisplayMode switch
     {
-        switch (DisplayMode)
-        {
-            case CalendarDisplayMode.Month:
-            {
-                int index = MonthEntryIndex();
-                return index >= 0 && _dayCells[index].Focus();
-            }
+        CalendarDisplayMode.Month => _days.FocusCurrent(),
+        CalendarDisplayMode.Year => _months.FocusCurrent(),
+        _ => _years.FocusCurrent(),
+    };
 
-            case CalendarDisplayMode.Year:
-            {
-                int index = YearEntryIndex();
-                return index >= 0 && _monthCells[index].Focus();
-            }
-
-            default:
-            {
-                int index = DecadeEntryIndex();
-                return index >= 0 && _yearCells[index].Focus();
-            }
-        }
+    // Puts the calendar on a flyout's surface instead of its own; choosing the date closes the flyout.
+    internal void JoinFlyout(Action close)
+    {
+        _closeFlyout = close;
+        this.Style(CalendarViewStyles.InFlyout);
     }
 
     // A grid of selectable cells, as WinUI's CalendarView is (a cell has the selected state, which a button has not),
@@ -760,7 +754,7 @@ public sealed partial class CalendarViewNode : Layout
                     },
                     enterSelects: true)
                 .Role(SemanticRole.GridCell)
-                .OnFocusChanged(focused => _focusInsideMonth.Value = focused || IsFocusIn(_dayCells))
+                .OnControlKeyDown(e => HandleMonthKey(index, e))
                 .Semantics(s =>
                 {
                     s.Cell((index / 7) + 1, index % 7);
@@ -780,13 +774,7 @@ public sealed partial class CalendarViewNode : Layout
             });
             _dayTexts[i] = text;
             _dayCells[i] = cell;
-            week.Add(cell);
-        }
-
-        for (int i = 0; i < 42; i++)
-        {
-            int index = i;
-            _dayCells[i].TabStop(() => !_focusInsideMonth.Value && MonthEntryIndex() == index);
+            week.Add(_days.Add(cell, () => MonthEntryIndex() == index));
         }
 
         return grid;
@@ -823,7 +811,7 @@ public sealed partial class CalendarViewNode : Layout
                     () => SelectMonth(month),
                     enterSelects: true)
                 .Role(SemanticRole.GridCell)
-                .OnFocusChanged(focused => _focusInsideYear.Value = focused || IsFocusIn(_monthCells))
+                .OnControlKeyDown(e => HandleYearKey(index, e))
                 .Semantics(s =>
                 {
                     int year = DisplayDate.Year;
@@ -834,13 +822,7 @@ public sealed partial class CalendarViewNode : Layout
                 });
             cell.Clickable(() => SelectMonth(month));
             _monthCells[i] = cell;
-            row.Add(cell);
-        }
-
-        for (int i = 0; i < 12; i++)
-        {
-            int index = i;
-            _monthCells[i].TabStop(() => !_focusInsideYear.Value && YearEntryIndex() == index);
+            row.Add(_months.Add(cell, () => YearEntryIndex() == index));
         }
 
         return grid;
@@ -888,7 +870,7 @@ public sealed partial class CalendarViewNode : Layout
                     },
                     enterSelects: true)
                 .Role(SemanticRole.GridCell)
-                .OnFocusChanged(focused => _focusInsideDecade.Value = focused || IsFocusIn(_yearCells))
+                .OnControlKeyDown(e => HandleDecadeKey(index, e))
                 .Semantics(s =>
                 {
                     s.Cell(index / 4, index % 4);
@@ -902,13 +884,7 @@ public sealed partial class CalendarViewNode : Layout
             });
             _yearTexts[i] = text;
             _yearCells[i] = cell;
-            row.Add(cell);
-        }
-
-        for (int i = 0; i < 12; i++)
-        {
-            int index = i;
-            _yearCells[i].TabStop(() => !_focusInsideDecade.Value && DecadeEntryIndex() == index);
+            row.Add(_years.Add(cell, () => DecadeEntryIndex() == index));
         }
 
         return grid;
@@ -1087,9 +1063,13 @@ public sealed partial class CalendarViewNode : Layout
         if (date.Year != current.Year || date.Month != current.Month)
             SetDisplayDate(new DateOnly(date.Year, date.Month, 1));
         if (_toggle is { } toggle)
+        {
             toggle(date);
-        else
-            _select(date);
+            return;
+        }
+
+        _select(date);
+        _closeFlyout?.Invoke();
     }
 
     private void SelectMonth(int month)
@@ -1237,60 +1217,42 @@ public sealed partial class CalendarViewNode : Layout
 
     private void OnKeyDown(KeyEventArgs e)
     {
-        KeyModifiers mods = e.Modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta | KeyModifiers.Shift);
-        if (mods != KeyModifiers.None)
+        if (!IsPlain(e) || e.Key.Named is not (NamedKey.PageUp or NamedKey.PageDown))
             return;
-
-        NamedKey key = e.Key.Named;
-        if (key == NamedKey.PageUp)
-        {
-            bool inGrid = IsFocusInCurrentGrid();
+        bool inGrid = IsFocusInCurrentGrid();
+        if (e.Key.Named == NamedKey.PageUp)
             GoPrevious();
-            if (inGrid)
-                FocusActiveCell();
-            e.Handled = true;
-            return;
-        }
-
-        if (key == NamedKey.PageDown)
-        {
-            bool inGrid = IsFocusInCurrentGrid();
+        else
             GoNext();
-            if (inGrid)
-                FocusActiveCell();
-            e.Handled = true;
-            return;
-        }
-
-        if (e.Target is not StackLayout target)
-            return;
-
-        bool rtl = ResolvedDirection == LayoutDirection.RightToLeft;
-        int horizontal = rtl ? -1 : 1;
-
-        int dayIdx = Array.IndexOf(_dayCells, target);
-        if (dayIdx >= 0)
-        {
-            HandleMonthKey(key, dayIdx, horizontal, e);
-            return;
-        }
-
-        int monthIdx = Array.IndexOf(_monthCells, target);
-        if (monthIdx >= 0)
-        {
-            HandleYearKey(key, monthIdx, horizontal, e);
-            return;
-        }
-
-        int yearIdx = Array.IndexOf(_yearCells, target);
-        if (yearIdx >= 0)
-            HandleDecadeKey(key, yearIdx, horizontal, e);
+        if (inGrid)
+            FocusActiveCell();
+        e.Handled = true;
     }
 
-    private void HandleMonthKey(NamedKey key, int dayIdx, int horizontal, KeyEventArgs e)
+    private static bool IsPlain(KeyEventArgs e) =>
+        (e.Modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta | KeyModifiers.Shift)) == KeyModifiers.None;
+
+    // The step an arrow takes in a grid of so many columns, or 0 for another key.
+    private int Step(KeyEventArgs e, int columns)
+    {
+        if (!IsPlain(e))
+            return 0;
+        int forward = ResolvedDirection == LayoutDirection.RightToLeft ? -1 : 1;
+        return e.Key.Named switch
+        {
+            NamedKey.ArrowLeft => -forward,
+            NamedKey.ArrowRight => forward,
+            NamedKey.ArrowUp => -columns,
+            NamedKey.ArrowDown => columns,
+            _ => 0,
+        };
+    }
+
+    private void HandleMonthKey(int dayIdx, KeyEventArgs e)
     {
         DateOnly display = _displayDate.Peek();
-        if (key == NamedKey.Home)
+        // Home and End go to the month's ends, not the grid's, which shows days of the months around it.
+        if (IsPlain(e) && e.Key.Named == NamedKey.Home)
         {
             int start = Math.Max(0, FindDayCellIndex(new DateOnly(display.Year, display.Month, 1), display));
             for (int i = start; i < 42; i++)
@@ -1303,7 +1265,7 @@ public sealed partial class CalendarViewNode : Layout
             return;
         }
 
-        if (key == NamedKey.End)
+        if (IsPlain(e) && e.Key.Named == NamedKey.End)
         {
             int daysInMonth = DateTime.DaysInMonth(display.Year, display.Month);
             int end = Math.Min(41, FindDayCellIndex(new DateOnly(display.Year, display.Month, daysInMonth), display));
@@ -1317,14 +1279,7 @@ public sealed partial class CalendarViewNode : Layout
             return;
         }
 
-        int delta = key switch
-        {
-            NamedKey.ArrowLeft => -horizontal,
-            NamedKey.ArrowRight => horizontal,
-            NamedKey.ArrowUp => -7,
-            NamedKey.ArrowDown => 7,
-            _ => 0,
-        };
+        int delta = Step(e, 7);
         if (delta == 0 || !TryGetDayCellDate(dayIdx, display, out DateOnly currentDate))
             return;
 
@@ -1369,30 +1324,9 @@ public sealed partial class CalendarViewNode : Layout
             _dayCells[newIdx].Focus();
     }
 
-    private void HandleYearKey(NamedKey key, int monthIdx, int horizontal, KeyEventArgs e)
+    private void HandleYearKey(int monthIdx, KeyEventArgs e)
     {
-        if (key == NamedKey.Home)
-        {
-            FocusFirstEnabled(_monthCells, 0, 1);
-            e.Handled = true;
-            return;
-        }
-
-        if (key == NamedKey.End)
-        {
-            FocusFirstEnabled(_monthCells, 11, -1);
-            e.Handled = true;
-            return;
-        }
-
-        int delta = key switch
-        {
-            NamedKey.ArrowLeft => -horizontal,
-            NamedKey.ArrowRight => horizontal,
-            NamedKey.ArrowUp => -4,
-            NamedKey.ArrowDown => 4,
-            _ => 0,
-        };
+        int delta = Step(e, 4);
         if (delta == 0)
             return;
 
@@ -1416,30 +1350,9 @@ public sealed partial class CalendarViewNode : Layout
             _monthCells[targetMonthIdx].Focus();
     }
 
-    private void HandleDecadeKey(NamedKey key, int yearIdx, int horizontal, KeyEventArgs e)
+    private void HandleDecadeKey(int yearIdx, KeyEventArgs e)
     {
-        if (key == NamedKey.Home)
-        {
-            FocusFirstEnabled(_yearCells, 0, 1);
-            e.Handled = true;
-            return;
-        }
-
-        if (key == NamedKey.End)
-        {
-            FocusFirstEnabled(_yearCells, 11, -1);
-            e.Handled = true;
-            return;
-        }
-
-        int delta = key switch
-        {
-            NamedKey.ArrowLeft => -horizontal,
-            NamedKey.ArrowRight => horizontal,
-            NamedKey.ArrowUp => -4,
-            NamedKey.ArrowDown => 4,
-            _ => 0,
-        };
+        int delta = Step(e, 4);
         if (delta == 0)
             return;
 
@@ -1473,15 +1386,6 @@ public sealed partial class CalendarViewNode : Layout
 
     private bool IsFocusIn(StackLayout[] cells) =>
         WindowHost?.FocusedNode is { } focused && Array.IndexOf(cells, focused) >= 0;
-
-    private static void FocusFirstEnabled(StackLayout[] cells, int start, int step)
-    {
-        for (int i = start; (uint)i < (uint)cells.Length; i += step)
-        {
-            if (cells[i].IsEffectivelyEnabled && cells[i].Focus())
-                return;
-        }
-    }
 
     // How many days of the month before lie ahead of the first day of this one in its week.
     private int LeadingDays(DateOnly first) => ((int)first.DayOfWeek - (int)FirstDayOfWeek + 7) % 7;
@@ -1552,7 +1456,6 @@ public sealed partial class CalendarDatePickerNode : Layout
     private readonly ContentSlot? _placeholder;
     private readonly Signal<Func<string?>?> _format = new(null);
     private readonly string? _dateFormat;
-    private CalendarViewNode? _calendar;
     private readonly PickerValidation _validation;
 
     internal CalendarDatePickerNode(
@@ -1614,22 +1517,8 @@ public sealed partial class CalendarDatePickerNode : Layout
         ContentPadding = default;
         this.OnControlKeyDown(OnKeyDown);
 
-        PopupNode popup = null!;
-        var options = new PopupOptions
-        {
-            Direction = PopupDirection.Below,
-            Align = PopupAlign.Start,
-            Gap = FlyoutStyles.TargetGap,
-            Margin = FlyoutStyles.SurfaceMargin,
-            Anchor = row, // The frame: a validation message is below the flyout's anchor.
-            Adjustments = PopupAdjustments.All,
-            Dismissed = () => _open.Value = false,
-            Opened = OnPopupOpened,
-            Backdrop = FlyoutStyles.FlyoutBackdrop,
-        };
-        popup = UI.ShowPopup(() => _open.Value, () => BuildPopup(popup), options);
-        Popup = popup;
-        AttachFragment(popup);
+        Popup = PickerHelpers.Popup(_open, new CalendarContent(CreateCalendar, Close), row, FlyoutPlacement.BottomStart);
+        AttachFragment(Popup);
         SemanticBehaviour = this;
     }
 
@@ -1752,7 +1641,6 @@ public sealed partial class CalendarDatePickerNode : Layout
     protected override void OnUnmount()
     {
         Close();
-        _calendar = null;
         base.OnUnmount();
     }
 
@@ -1783,18 +1671,9 @@ public sealed partial class CalendarDatePickerNode : Layout
         }
     }
 
-    private Node BuildPopup(PopupNode popup)
+    private CalendarViewNode CreateCalendar()
     {
-        var calendar = new CalendarViewNode(
-            _date,
-            d =>
-            {
-                _setDate(d);
-                Close();
-            },
-            null,
-            null,
-            inFlyout: true);
+        var calendar = new CalendarViewNode(_date, _setDate, null, null);
         calendar.DateRange(() => MinDate, () => MaxDate);
         if (_selectable is { } selectable)
             calendar.SelectableDates(selectable);
@@ -1804,16 +1683,7 @@ public sealed partial class CalendarDatePickerNode : Layout
             calendar.StartsWeekAsRegion();
         else
             calendar.StartsWeekOn(_firstDay);
-        _calendar = calendar;
-        return UI.Stack(calendar)
-            .Style(FlyoutStyles.Presenter)
-            .EnterFrom(popup);
-    }
-
-    private void OnPopupOpened(WindowHost popup)
-    {
-        if (_calendar is null || !_calendar.FocusActiveCell())
-            popup.MoveFocus();
+        return calendar;
     }
 
     private void OnKeyDown(KeyEventArgs e)
@@ -1839,21 +1709,9 @@ public sealed partial class CalendarDatePickerNode : Layout
 public sealed partial class DatePickerNode : Layout
 {
     private readonly Func<DateOnly?> _date;
-    private readonly Action<DateOnly> _setDate;
     private readonly Signal<bool> _open = new(false);
     private readonly PickerValidation _validation;
-    private readonly Signal<int> _tempYear = new(2000);
-    private readonly Signal<int> _tempMonth = new(1);
-    private readonly Signal<int> _tempDay = new(1);
-    private PickerColumnNode? _monthColumn;
-    private PickerColumnNode? _dayColumn;
-    private PickerColumnNode? _yearColumn;
-    private readonly Signal<byte> _shown = new(7);
-    private readonly Signal<string?> _monthFormat = new(null);
-    private readonly Signal<string?> _dayFormat = new(null);
-    private readonly Signal<string?> _yearFormat = new(null);
-    private int _minYear;
-    private int _maxYear;
+    private readonly DatePickerParts _parts;
 
     internal DatePickerNode(Func<DateOnly?> date, Action<DateOnly> setDate, int minYear, int maxYear)
     {
@@ -1864,14 +1722,12 @@ public sealed partial class DatePickerNode : Layout
         ArgumentOutOfRangeException.ThrowIfLessThan(maxYear, minYear);
 
         _date = date;
-        _setDate = setDate;
-        _minYear = minYear;
-        _maxYear = maxYear;
+        _parts = new DatePickerParts { MinYear = minYear, MaxYear = maxYear };
 
-        TextNode monthText = UI.Text(() => SelectedDate is { } v ? MonthLabel(v.Month) : UiLocale.Current.Dates.MonthName).MaxLines(1);
-        TextNode dayText = UI.Text(() => SelectedDate is { } v ? DayLabel(v) : UiLocale.Current.Dates.DayName)
+        TextNode monthText = UI.Text(() => SelectedDate is { } v ? _parts.MonthLabel(v.Month) : UiLocale.Current.Dates.MonthName).MaxLines(1);
+        TextNode dayText = UI.Text(() => SelectedDate is { } v ? _parts.DayLabel(v) : UiLocale.Current.Dates.DayName)
             .FontFeatures(FontFeatures.TabularFigures).MaxLines(1);
-        TextNode yearText = UI.Text(() => SelectedDate is { } v ? YearLabel(v.Year) : UiLocale.Current.Dates.YearName)
+        TextNode yearText = UI.Text(() => SelectedDate is { } v ? _parts.YearLabel(v.Year) : UiLocale.Current.Dates.YearName)
             .FontFeatures(FontFeatures.TabularFigures).MaxLines(1);
         foreach (TextNode text in (ReadOnlySpan<TextNode>)[monthText, dayText, yearText])
         {
@@ -1883,7 +1739,7 @@ public sealed partial class DatePickerNode : Layout
             UI.Row(monthText).AlignItems(Align.Center).Padding(start: 12, end: 8).Grow(2).MinWidth(100),
             UI.Row(dayText).AlignItems(Align.Center).Justify(Justify.Center).Padding(8, 0).Grow(1).MinWidth(44),
             UI.Row(yearText).AlignItems(Align.Center).Justify(Justify.Center).Padding(8, 0).Grow(1).MinWidth(56),
-            () => _shown.Value);
+            () => _parts.Shown.Value);
 
         _validation = new PickerValidation(this, AddChild, SetErrorBorder);
         AddChild(row);
@@ -1895,23 +1751,9 @@ public sealed partial class DatePickerNode : Layout
         ContentPadding = default;
         this.OnControlKeyDown(OnKeyDown);
 
-        PopupNode popup = null!;
-        var options = new PopupOptions
-        {
-            Direction = PopupDirection.Below,
-            Align = PopupAlign.Start,
-            Gap = FlyoutStyles.TargetGap,
-            Margin = FlyoutStyles.SurfaceMargin,
-            Anchor = row, // The frame: a validation message is below the flyout's anchor.
-            MatchesAnchorWidth = true,
-            Adjustments = PopupAdjustments.All,
-            Dismissed = () => _open.Value = false,
-            Opened = OnPopupOpened,
-            Backdrop = FlyoutStyles.FlyoutBackdrop,
-        };
-        popup = UI.ShowPopup(() => _open.Value, () => BuildPopup(popup), options);
-        Popup = popup;
-        AttachFragment(popup);
+        var content = new DatePickerContent(_parts, () => Date, setDate, Close);
+        Popup = PickerHelpers.Popup(_open, content, row, FlyoutPlacement.BottomStart, matchesAnchorWidth: true);
+        AttachFragment(Popup);
         SemanticBehaviour = this;
     }
 
@@ -1928,12 +1770,12 @@ public sealed partial class DatePickerNode : Layout
     /// <exception cref="ArgumentOutOfRangeException">The year is outside <c>1..9999</c>.</exception>
     public int MinYear
     {
-        get => _minYear;
+        get => _parts.MinYear;
         set
         {
             ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
             ArgumentOutOfRangeException.ThrowIfGreaterThan(value, 9999);
-            _minYear = value;
+            _parts.MinYear = value;
         }
     }
 
@@ -1941,23 +1783,23 @@ public sealed partial class DatePickerNode : Layout
     /// <exception cref="ArgumentOutOfRangeException">The year is outside <c>1..9999</c>.</exception>
     public int MaxYear
     {
-        get => _maxYear;
+        get => _parts.MaxYear;
         set
         {
             ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
             ArgumentOutOfRangeException.ThrowIfGreaterThan(value, 9999);
-            _maxYear = value;
+            _parts.MaxYear = value;
         }
     }
 
     /// <summary>Whether the month is shown.</summary>
-    public bool IsMonthVisible => (_shown.Value & 1) != 0;
+    public bool IsMonthVisible => _parts.IsMonthVisible;
 
     /// <summary>Whether the day is shown.</summary>
-    public bool IsDayVisible => (_shown.Value & 2) != 0;
+    public bool IsDayVisible => _parts.IsDayVisible;
 
     /// <summary>Whether the year is shown.</summary>
-    public bool IsYearVisible => (_shown.Value & 4) != 0;
+    public bool IsYearVisible => _parts.IsYearVisible;
 
     /// <summary>
     /// Chooses the parts of the date to ask for, as WinUI's <c>MonthVisible</c>, <c>DayVisible</c> and
@@ -1966,7 +1808,7 @@ public sealed partial class DatePickerNode : Layout
     /// </summary>
     public DatePickerNode VisibleColumns(bool month = true, bool day = true, bool year = true)
     {
-        _shown.Value = (byte)((month ? 1 : 0) | (day ? 2 : 0) | (year ? 4 : 0));
+        _parts.Show(month, day, year);
         return this;
     }
 
@@ -1976,22 +1818,11 @@ public sealed partial class DatePickerNode : Layout
     /// </summary>
     public DatePickerNode ColumnFormats(string? month = null, string? day = null, string? year = null)
     {
-        _monthFormat.Value = month;
-        _dayFormat.Value = day;
-        _yearFormat.Value = year;
+        _parts.MonthFormat.Value = month;
+        _parts.DayFormat.Value = day;
+        _parts.YearFormat.Value = year;
         return this;
     }
-
-    private string MonthLabel(int month) => _monthFormat.Value is { } format
-        ? PickerHelpers.Format(new DateOnly(2000, month, 1), format)
-        : UiLocale.Current.Dates.Format.GetMonthName(month);
-
-    private string DayLabel(DateOnly date) =>
-        _dayFormat.Value is { } format ? PickerHelpers.Format(date, format) : PickerHelpers.Number(date.Day);
-
-    private string YearLabel(int year) => _yearFormat.Value is { } format
-        ? PickerHelpers.Format(new DateOnly(year, 1, 1), format)
-        : PickerHelpers.Number(year);
 
     /// <summary>The date picker flyout popup.</summary>
     public PopupNode Popup { get; }
@@ -2036,9 +1867,6 @@ public sealed partial class DatePickerNode : Layout
     protected override void OnUnmount()
     {
         Close();
-        _monthColumn = null;
-        _dayColumn = null;
-        _yearColumn = null;
         base.OnUnmount();
     }
 
@@ -2069,86 +1897,6 @@ public sealed partial class DatePickerNode : Layout
         }
     }
 
-    private Node BuildPopup(PopupNode popup)
-    {
-        DateOnly current = Reactive.Untracked(() => Date);
-        int minYear = _minYear;
-        int maxYear = Math.Max(_maxYear, minYear);
-        // A year that is not asked for is kept, inside the range or not.
-        int initYear = Reactive.Untracked(() => IsYearVisible) ? Math.Clamp(current.Year, minYear, maxYear) : current.Year;
-        int initMonth = current.Month;
-        int initMaxDay = DateTime.DaysInMonth(initYear, initMonth);
-        int initDay = Math.Clamp(current.Day, 1, initMaxDay);
-        _tempYear.Value = initYear;
-        _tempMonth.Value = initMonth;
-        _tempDay.Value = initDay;
-
-        var monthCol = new PickerColumnNode(static () => 12, i => UI.Slot(() => MonthLabel(i + 1)),
-            () => _tempMonth.Value - 1, i => SelectMonth(i + 1), null);
-        var dayCol = new PickerColumnNode(() => DateTime.DaysInMonth(_tempYear.Value, _tempMonth.Value),
-            i => UI.Slot(() => DayLabel(new DateOnly(_tempYear.Value, _tempMonth.Value,
-                Math.Min(i + 1, DateTime.DaysInMonth(_tempYear.Value, _tempMonth.Value))))),
-            () => _tempDay.Value - 1, i => _tempDay.Value = i + 1, null);
-        var yearCol = new PickerColumnNode(() => maxYear - minYear + 1, i => UI.Slot(() => YearLabel(minYear + i)),
-            () => _tempYear.Value - minYear, i => SelectYear(minYear + i), null);
-
-        PickerHelpers.CloseWith(Close, monthCol, dayCol, yearCol);
-        _monthColumn = monthCol;
-        _dayColumn = dayCol;
-        _yearColumn = yearCol;
-
-        RowLayout columnsRow = PickerHelpers.DateRow(
-            monthCol.Grow(2), dayCol.Grow(1), yearCol.Grow(1), () => _shown.Value, flyout: true);
-
-        ColumnLayout root = UI.Column(
-                columnsRow,
-                FluentUI.Separator().AccessibilityHidden(),
-                PickerHelpers.ActionBar(CommitAndClose, Close))
-            .AlignItems(Align.Stretch)
-            .MinWidth(DatePickerStyles.MinWidth);
-
-        return UI.Stack(root)
-            .Style(FlyoutStyles.Presenter)
-            .EnterFrom(popup);
-    }
-
-    private void SelectMonth(int month)
-    {
-        _tempMonth.Value = month;
-        SyncDayRange();
-    }
-
-    private void SelectYear(int year)
-    {
-        _tempYear.Value = year;
-        SyncDayRange();
-    }
-
-    private void SyncDayRange()
-    {
-        int maxDay = DateTime.DaysInMonth(_tempYear.Peek(), _tempMonth.Peek());
-        if (_tempDay.Peek() > maxDay)
-            _tempDay.Value = maxDay;
-    }
-
-    private void CommitAndClose()
-    {
-        int year = _tempYear.Peek();
-        int month = _tempMonth.Peek();
-        int day = Math.Clamp(_tempDay.Peek(), 1, DateTime.DaysInMonth(year, month));
-        _setDate(new DateOnly(year, month, day));
-        Close();
-    }
-
-    private void OnPopupOpened(WindowHost popup)
-    {
-        _monthColumn?.ScrollToSelected();
-        _dayColumn?.ScrollToSelected();
-        _yearColumn?.ScrollToSelected();
-        if (!PickerHelpers.FocusFirst(_monthColumn?.Parent))
-            popup.MoveFocus();
-    }
-
     private void OnKeyDown(KeyEventArgs e)
     {
         if (e.Target != this)
@@ -2173,17 +1921,9 @@ public sealed partial class DatePickerNode : Layout
 public sealed partial class TimePickerNode : Layout
 {
     private readonly Func<TimeOnly?> _time;
-    private readonly Action<TimeOnly> _setTime;
     private readonly Signal<bool> _open = new(false);
     private readonly PickerValidation _validation;
-    private readonly Signal<sbyte> _clock;
-    private int _minuteIncrement;
-    private readonly Signal<int> _tempHour = new(0);
-    private readonly Signal<int> _tempMinuteIndex = new(0);
-    private int[] _minutes = [];
-    private PickerColumnNode? _hourColumn;
-    private PickerColumnNode? _minuteColumn;
-    private PickerColumnNode? _periodColumn;
+    private readonly TimePickerParts _parts;
 
     internal TimePickerNode(Func<TimeOnly?> time, Action<TimeOnly> setTime, bool? use24HourClock, int minuteIncrement)
     {
@@ -2191,11 +1931,9 @@ public sealed partial class TimePickerNode : Layout
         ArgumentNullException.ThrowIfNull(setTime);
 
         _time = time;
-        _setTime = setTime;
-        _clock = new(use24HourClock is { } full ? (sbyte)(full ? 1 : 0) : (sbyte)-1);
-        _minuteIncrement = Math.Clamp(minuteIncrement, 1, 59);
+        _parts = new TimePickerParts(this, use24HourClock, minuteIncrement);
 
-        TextNode hourText = UI.Text(() => SelectedTime is { } v ? FormatHour(v.Hour) : UiLocale.Current.Dates.HourName)
+        TextNode hourText = UI.Text(() => SelectedTime is { } v ? _parts.FormatHour(v.Hour) : UiLocale.Current.Dates.HourName)
             .FontFeatures(FontFeatures.TabularFigures).MaxLines(1);
         TextNode minuteText = UI.Text(() => SelectedTime is { } v ? PickerHelpers.Number(v.Minute, "00") : UiLocale.Current.Dates.MinuteName)
             .FontFeatures(FontFeatures.TabularFigures).MaxLines(1);
@@ -2205,14 +1943,14 @@ public sealed partial class TimePickerNode : Layout
             .Style(CalendarDatePickerStyles.IconStyle);
         clockIcon.InteractionStateFrom(this);
 
-        TextNode periodText = UI.Text(() => SelectedTime is { } v ? Period(v.Hour >= 12) : UiLocale.Current.Dates.DayPeriodName).MaxLines(1);
+        TextNode periodText = UI.Text(() => SelectedTime is { } v ? TimePickerParts.Period(v.Hour >= 12) : UiLocale.Current.Dates.DayPeriodName).MaxLines(1);
         foreach (TextNode text in (ReadOnlySpan<TextNode>)[hourText, minuteText, periodText])
         {
             text.Style(() => SelectedTime is null ? ComboBoxStyles.PlaceholderStyle : ComboBoxStyles.LabelStyle);
             text.InteractionStateFrom(this);
         }
 
-        RowLayout row = TimeRow(
+        RowLayout row = _parts.TimeRow(
             UI.Row(hourText).AlignItems(Align.Center).Justify(Justify.Center).Padding(8, 0).Grow(1).MinWidth(44),
             UI.Row(minuteText).AlignItems(Align.Center).Justify(Justify.Center).Padding(8, 0).Grow(1).MinWidth(44),
             UI.Row(periodText).AlignItems(Align.Center).Justify(Justify.Center).Padding(8, 0).Grow(1).MinWidth(44),
@@ -2227,23 +1965,9 @@ public sealed partial class TimePickerNode : Layout
         ContentPadding = default;
         this.OnControlKeyDown(OnKeyDown);
 
-        PopupNode popup = null!;
-        var options = new PopupOptions
-        {
-            Direction = PopupDirection.Below,
-            Align = PopupAlign.Start,
-            Gap = FlyoutStyles.TargetGap,
-            Margin = FlyoutStyles.SurfaceMargin,
-            Anchor = row, // The frame: a validation message is below the flyout's anchor.
-            MatchesAnchorWidth = true,
-            Adjustments = PopupAdjustments.All,
-            Dismissed = () => _open.Value = false,
-            Opened = OnPopupOpened,
-            Backdrop = FlyoutStyles.FlyoutBackdrop,
-        };
-        popup = UI.ShowPopup(() => _open.Value, () => BuildPopup(popup), options);
-        Popup = popup;
-        AttachFragment(popup);
+        var content = new TimePickerContent(_parts, time, setTime, Close);
+        Popup = PickerHelpers.Popup(_open, content, row, FlyoutPlacement.BottomStart, matchesAnchorWidth: true);
+        AttachFragment(Popup);
         SemanticBehaviour = this;
     }
 
@@ -2262,15 +1986,15 @@ public sealed partial class TimePickerNode : Layout
     /// </summary>
     public bool Use24HourClock
     {
-        get => _clock.Value is var clock && clock >= 0 ? clock == 1 : (IsMounted ? UiLocale.At(this) : UiLocale.Current).Use24HourClock;
-        set => _clock.Value = (sbyte)(value ? 1 : 0);
+        get => _parts.Use24HourClock;
+        set => _parts.Use24HourClock = value;
     }
 
     /// <summary>The step between selectable minute entries, clamped to <c>1..59</c>; read when the flyout opens.</summary>
     public int MinuteIncrement
     {
-        get => _minuteIncrement;
-        set => _minuteIncrement = Math.Clamp(value, 1, 59);
+        get => _parts.MinuteIncrement;
+        set => _parts.MinuteIncrement = value;
     }
 
     /// <summary>The time picker flyout popup.</summary>
@@ -2316,9 +2040,6 @@ public sealed partial class TimePickerNode : Layout
     protected override void OnUnmount()
     {
         Close();
-        _hourColumn = null;
-        _minuteColumn = null;
-        _periodColumn = null;
         base.OnUnmount();
     }
 
@@ -2352,138 +2073,6 @@ public sealed partial class TimePickerNode : Layout
         }
     }
 
-    private string FormatHour(int hour24)
-    {
-        if (Use24HourClock)
-            return PickerHelpers.Number(hour24, "00");
-        int hour12 = hour24 % 12;
-        return PickerHelpers.Number(hour12 == 0 ? 12 : hour12);
-    }
-
-    private static string Period(bool afternoon)
-    {
-        DateTimeFormatInfo format = UiLocale.Current.Dates.Format;
-        return afternoon ? format.PMDesignator : format.AMDesignator;
-    }
-
-    // Keep the draft as an hour of the day. Changing clock, period order or language only changes the
-    // rows that represent it, including the selected row at noon or midnight.
-    private int HourIndex() => Use24HourClock ? _tempHour.Value : (_tempHour.Value + 11) % 12;
-
-    private void SelectHour(int index) =>
-        _tempHour.Value = Use24HourClock ? index : (_tempHour.Peek() / 12 * 12) + ((index + 1) % 12);
-
-    private RowLayout TimeRow(Node hour, Node minute, Node period, Node? icon,
-        PickerColumnNode? hours = null, PickerColumnNode? periods = null)
-    {
-        bool flyout = icon is null;
-        Node first = flyout ? PickerHelpers.FlyoutVerticalDivider() : PickerHelpers.ButtonDivider();
-        Node second = flyout ? PickerHelpers.FlyoutVerticalDivider() : PickerHelpers.ButtonDivider();
-        var row = new RowLayout();
-        if (flyout)
-            row.AlignItems(Align.Stretch).Height(DatePickerStyles.FlyoutColumnHeight);
-        else
-            row.AlignItems(Align.Baseline).MinHeight(TimePickerStyles.MinHeight);
-
-        bool? previous = null;
-        Binding<UiLocale>.Start(row, static () => UiLocale.Current, (_, locale) => Order(locale));
-        Binding<int>.Start(row, () => _clock.Value, (_, _) => Reactive.Untracked(() =>
-        {
-            Order(UiLocale.Current);
-            return true;
-        }));
-        return row;
-
-        void Order(UiLocale locale)
-        {
-            bool full = Reactive.Untracked(() => _clock.Value) is var clock && clock >= 0 ? clock == 1 : locale.Use24HourClock;
-            bool changed = previous.HasValue && full != previous && hours is not null;
-            bool refocus = changed && (hours!.IsFocusInside() || periods!.IsFocusInside());
-            previous = full;
-            string pattern = locale.Dates.TimePattern(full);
-            bool periodFirst = !full && pattern.IndexOf('t') < pattern.IndexOf('h');
-            Node left = periodFirst ? period : hour;
-            Node middle = periodFirst ? hour : minute;
-            Node right = periodFirst ? minute : period;
-            row.MinimumWidth = full ? TimePickerStyles.MinWidth24Hour : TimePickerStyles.MinWidth12Hour;
-            row.ReplaceChildren(icon is null
-                ? [left, first, middle, second, right]
-                : [left, first, middle, second, right, icon]);
-            period.IsVisible = second.IsVisible = !full;
-            if (refocus)
-                Reactive.Untracked(hours!.FocusSelected);
-        }
-    }
-
-    private Node BuildPopup(PopupNode popup)
-    {
-        TimeOnly current = Reactive.Untracked(_time) ?? TimeOnly.FromDateTime(DateTime.Now);
-        var minutes = new int[(59 / _minuteIncrement) + 1];
-        for (int i = 0; i < minutes.Length; i++)
-            minutes[i] = i * _minuteIncrement;
-        _minutes = minutes;
-        _tempHour.Value = current.Hour;
-        _tempMinuteIndex.Value = NearestMinuteIndex(current.Minute);
-
-        var hourCol = new PickerColumnNode(() => Use24HourClock ? 24 : 12,
-            i => UI.Slot(() => FormatHour(Use24HourClock ? i : i + 1)), HourIndex, SelectHour, null);
-        var minuteCol = new PickerColumnNode(() => minutes.Length,
-            i => UI.Slot(() => PickerHelpers.Number(minutes[i], "00")),
-            () => _tempMinuteIndex.Value, i => _tempMinuteIndex.Value = i, null);
-        var periodCol = new PickerColumnNode(static () => 2, i => UI.Slot(() => Period(i == 1)),
-            () => _tempHour.Value / 12, i => _tempHour.Value = (_tempHour.Peek() % 12) + (i * 12), null);
-        PickerHelpers.CloseWith(Close, hourCol, minuteCol, periodCol);
-        _hourColumn = hourCol;
-        _minuteColumn = minuteCol;
-        _periodColumn = periodCol;
-
-        RowLayout columnsRow = TimeRow(hourCol.Grow(1), minuteCol.Grow(1), periodCol.Grow(1),
-            null, hourCol, periodCol);
-        ColumnLayout root = UI.Column(
-                columnsRow,
-                FluentUI.Separator().AccessibilityHidden(),
-                PickerHelpers.ActionBar(CommitAndClose, Close))
-            .AlignItems(Align.Stretch);
-
-        return UI.Stack(root)
-            .Style(FlyoutStyles.Presenter)
-            .EnterFrom(popup);
-    }
-
-    private int NearestMinuteIndex(int minute)
-    {
-        int bestIndex = 0;
-        int bestDiff = Math.Abs(minute - _minutes[0]);
-        for (int i = 1; i < _minutes.Length; i++)
-        {
-            int diff = Math.Abs(minute - _minutes[i]);
-            if (diff < bestDiff)
-            {
-                bestDiff = diff;
-                bestIndex = i;
-            }
-        }
-
-        return bestIndex;
-    }
-
-    private void CommitAndClose()
-    {
-        int hour24 = _tempHour.Peek();
-        int minute = _minutes[Math.Clamp(_tempMinuteIndex.Peek(), 0, _minutes.Length - 1)];
-        _setTime(new TimeOnly(hour24, minute));
-        Close();
-    }
-
-    private void OnPopupOpened(WindowHost popup)
-    {
-        _hourColumn?.ScrollToSelected();
-        _minuteColumn?.ScrollToSelected();
-        _periodColumn?.ScrollToSelected();
-        if (_hourColumn is null || !_hourColumn.FocusSelected())
-            popup.MoveFocus();
-    }
-
     private void OnKeyDown(KeyEventArgs e)
     {
         if (e.Target != this)
@@ -2499,9 +2088,37 @@ public sealed partial class TimePickerNode : Layout
     }
 }
 
-/// <summary>Shared helpers for <see cref="DatePickerNode"/> and <see cref="TimePickerNode"/>.</summary>
+/// <summary>Shared helpers for the date and time pickers and their flyouts.</summary>
 internal static class PickerHelpers
 {
+    // A picker's flyout, in the design's look for flyouts.
+    public static PopupNode Popup(Signal<bool> open, IPickerContent content, Node anchor, FlyoutPlacement placement, bool matchesAnchorWidth = false)
+    {
+        PopupPresenter look = AppTheme.Design.Popups;
+        PopupNode popup = null!;
+        popup = UI.ShowPopup(() => open.Value, () => look.AnimateFlyout(UI.Stack(content.Build()).Style(look.Surface), popup), new PopupOptions
+        {
+            Direction = placement.Direction(),
+            Align = placement.Alignment(),
+            Gap = look.TargetGap,
+            Margin = look.ShadowMargin,
+            Anchor = anchor,
+            MatchesAnchorWidth = matchesAnchorWidth,
+            Adjustments = PopupAdjustments.All,
+            Dismissed = () => open.Value = false,
+            Opened = content.OnOpened,
+            Backdrop = look.FlyoutBackdrop,
+        });
+        return popup;
+    }
+
+    // Scrolls each column to its selection.
+    public static void ScrollToSelected(PickerColumnNode[] columns)
+    {
+        foreach (PickerColumnNode column in columns)
+            column.ScrollToSelected();
+    }
+
     // Change the order of existing nodes so an open picker keeps its focus, scroll positions and draft.
     // The dividers stand between the parts that are shown.
     public static RowLayout DateRow(Node month, Node day, Node year, Func<int> shown, bool flyout = false)
@@ -2550,10 +2167,8 @@ internal static class PickerHelpers
     }
 
     // Focuses the first column shown in a row of them.
-    public static bool FocusFirst(Node? row)
+    public static bool FocusFirst(Node row)
     {
-        if (row is null)
-            return false;
         foreach (Node child in row.Children)
         {
             if (child is PickerColumnNode { IsVisible: true } column)
