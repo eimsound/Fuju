@@ -148,8 +148,8 @@ public sealed class SystemNotificationTests
         while (!condition())
         {
             Assert.IsTrue(Environment.TickCount64 < end, "timed out");
+            p.WaitForPost(TimeSpan.FromMilliseconds(50));
             p.DrainPosted();
-            Thread.Sleep(1);
         }
     }
 
@@ -160,7 +160,14 @@ public sealed class SystemNotificationTests
         platform.Inner.ImageDecoder = new FakeImageDecoder();
         var m = new Model();
         SystemNotification? withdrawn = null;
-        ImageSource picture = ImageSource.FromBytes(FakeImageDecoder.Encode(80, 40, Color.Rgb(1, 2, 3)));
+        // The pictures, the unreadable one too, are read only once the script has seen that nothing is shown.
+        using var looked = new ManualResetEventSlim();
+        ImageSource Held(byte[] data, string key) => ImageSource.FromStream(() =>
+        {
+            looked.Wait(TimeSpan.FromSeconds(30));
+            return new MemoryStream(data);
+        }, key);
+        ImageSource picture = Held(FakeImageDecoder.Encode(80, 40, Color.Rgb(1, 2, 3)), "picture");
         NotificationButton[] buttons =
         [
             new("Open", () => m.Record("open")) { OpensApplication = true },
@@ -181,13 +188,14 @@ public sealed class SystemNotificationTests
             });
             withdrawn = SystemNotification.Show(new NotificationContent("Withdrawn") { Image = picture });
             withdrawn.Withdraw();
-            SystemNotification.Show(new NotificationContent("Broken") { Image = ImageSource.FromBytes(new byte[] { 1, 2, 3 }) });
+            SystemNotification.Show(new NotificationContent("Broken") { Image = Held([1, 2, 3], "broken") });
         });
         platform.Inner.Script = p =>
         {
             var main = (WindowHost)p.Windows[0].Events;
             Assert.IsEmpty(platform.Shown, "nothing is shown before the picture has loaded");
-            WaitFor(p, () => platform.Shown.Count == 2 && platform.Pictures.Exists(picture => picture.Disposed));
+            looked.Set();
+            WaitFor(p, () => platform.Shown.Count == 2 && Array.Exists(platform.Pictures, picture => picture.Disposed));
 
             FakeNotification shown = platform.Shown.Single(n => n.Request.Title == "Title");
             Assert.AreEqual("Body", shown.Request.Body);
@@ -195,7 +203,7 @@ public sealed class SystemNotificationTests
             var image = (FakePicture)shown.Request.Image!;
             Assert.AreEqual(new PixelSize(20, 10), image.Size, "fitted into what the system shows");
             Assert.IsFalse(image.Disposed);
-            Assert.IsTrue(platform.Pictures.TrueForAll(picture => picture.Thread != Environment.CurrentManagedThreadId), "off the UI thread");
+            Assert.IsTrue(Array.TrueForAll(platform.Pictures, picture => picture.Thread != Environment.CurrentManagedThreadId), "off the UI thread");
             Assert.HasCount(2, shown.Request.Buttons, "no more buttons than the system shows");
             Assert.IsTrue(shown.Request.Buttons[0].OpensApplication);
 
@@ -279,7 +287,17 @@ public sealed class SystemNotificationTests
 
         public int MostButtons { get; init; }
 
-        public List<FakePicture> Pictures { get; } = [];
+        private readonly List<FakePicture> _pictures = [];
+
+        /// <summary>The pictures prepared so far, on whichever thread.</summary>
+        public FakePicture[] Pictures
+        {
+            get
+            {
+                lock (_pictures)
+                    return [.. _pictures];
+            }
+        }
 
         public bool ShowsNotificationImages => Images;
 
@@ -290,8 +308,8 @@ public sealed class SystemNotificationTests
         public object? PrepareNotificationImage(DecodedImage image)
         {
             var picture = new FakePicture(new PixelSize(image.Width, image.Height), Environment.CurrentManagedThreadId);
-            lock (Pictures)
-                Pictures.Add(picture);
+            lock (_pictures)
+                _pictures.Add(picture);
             return picture;
         }
 
