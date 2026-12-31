@@ -974,7 +974,7 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
     /// </summary>
     /// <param name="bar">The bar, <see cref="VerticalBar"/> or <see cref="HorizontalBar"/>.</param>
     protected float BesideSpace(ScrollBar? bar) =>
-        bar is not null && Shows(bar) && Host is { ScrollBars: ScrollBarMode.AlwaysBeside } ? LayoutGrid.Round(bar.Thickness + (2 * ScrollBar.EdgeMargin)) : 0;
+        bar is not null && Shows(bar) && Host is { ScrollBars: ScrollBarMode.AlwaysBeside } ? LayoutGrid.Round(bar.Thickness + (2 * bar.Look.EdgeMargin)) : 0;
 
     // A bar the user cannot drag is not shown: it would be a control that does nothing.
     private bool Shows(ScrollBar bar) => _userScroll && (_barAxes & (bar == VerticalBar ? ScrollAxes.Vertical : ScrollAxes.Horizontal)) != 0;
@@ -995,7 +995,7 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
         bool vertical = VerticalBar is { } shownV && Shows(shownV) && (besideVertical || _content.Height > _viewport.Height + 0.5f);
         bool horizontal = HorizontalBar is { } shownH && Shows(shownH) && (besideHorizontal || _content.Width > _viewport.Width + 0.5f);
         ScrollBarMode mode = Host?.ScrollBars ?? ScrollBarMode.AutoHide;
-        const float m = ScrollBar.EdgeMargin;
+        float m = (VerticalBar ?? HorizontalBar)?.Look.EdgeMargin ?? 0;
         if (VerticalBar is { } v)
         {
             v.IsVisible = vertical;

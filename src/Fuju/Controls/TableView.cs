@@ -1280,7 +1280,7 @@ public sealed partial class TableViewNode<T, TKey> : TableViewNode
 
     private float HorizontalBesideSpace() =>
         _list.ShowsScrollBars && _list.HorizontalBar is { } bar && Host is { ScrollBars: ScrollBarMode.AlwaysBeside }
-            ? bar.Thickness + (2 * ScrollBar.EdgeMargin)
+            ? bar.Thickness + (2 * bar.Look.EdgeMargin)
             : 0;
 
     private void ApplyReservedBottom(float hKept)

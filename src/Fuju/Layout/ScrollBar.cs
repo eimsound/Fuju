@@ -34,47 +34,30 @@ namespace Fuju;
 /// </list>
 /// <para>
 /// <b>Look.</b> The bar is 12 px thick and 1 px in from the container's edges. Its colours are the theme tokens of
-/// <see cref="ScrollBarColors"/>, so a theme restyles every scroll bar by setting them. The parts are drawn by the bar
-/// itself; <see cref="Thumb"/> is the node that is dragged (its bounds are the expanded thumb) and can be styled like
+/// <see cref="ScrollBarColors"/>, so a theme restyles every scroll bar by setting them. Its sizes, its timing and the
+/// drawing of its parts are those of the design's <see cref="ScrollBarPresenter"/>
+/// (<see cref="Theming.Design.ScrollBars"/>), whose defaults are described here; <see cref="Thumb"/> is the node that is dragged (its bounds are the expanded thumb) and can be styled like
 /// any node.
 /// </para>
 /// </remarks>
 public sealed partial class ScrollBar : Node, IPointerTracker, ISlottedAnimator
 {
-    /// <summary>The thickness of a bar, in logical pixels: WinUI's <c>ScrollBarSize</c>.</summary>
+    /// <summary>The thickness of a bar, in logical pixels, unless the design has its own: WinUI's <c>ScrollBarSize</c>.</summary>
     public const float DefaultThickness = 12;
 
-    /// <summary>The space between the bar and the container's edges: <c>ScrollViewerScrollBarMargin</c>.</summary>
+    /// <summary>The space between the bar and the container's edges, unless the design has its own: <c>ScrollViewerScrollBarMargin</c>.</summary>
     public const float EdgeMargin = 1;
-
-    /// <summary>The length of each arrow button along the bar.</summary>
-    private const float ArrowLength = 12;
-
-    /// <summary>The arrow glyph's size (<c>ScrollBarButtonArrowIconFontSize</c>) and its padding at the bar's ends.</summary>
-    private const float ArrowGlyph = 8;
-    private const float ArrowPadding = 4;
-
-    /// <summary>The transparent stroke around the thumb's fill (<c>ScrollBarThumbStrokeThickness</c> 6, half inside).</summary>
-    private const float ThumbStroke = 3;
 
     /// <summary>How far an arrow scrolls: <c>ScrollViewerLineDelta</c>.</summary>
     private const float LineStep = 16;
 
-    /// <summary>The scale applied to a pressed arrow glyph: WinUI's <c>ScrollBarButtonArrowScalePressed</c>.</summary>
-    private const float ArrowPressedScale = 0.875f; // Source: ScrollBar_themeresources.xaml, ScrollBarButtonArrowScalePressed.
-
-    private static readonly TimeSpan HideDelaySpan = TimeSpan.FromSeconds(2); // Source: ScrollBar_themeresources.xaml, the collapse BeginTime of 2 s.
-    private static readonly TimeSpan ExpandDelaySpan = TimeSpan.FromMilliseconds(400); // Source: ScrollBar_themeresources.xaml, the expand BeginTime.
-    private static readonly TimeSpan ContractDelaySpan = TimeSpan.FromMilliseconds(500); // Source: ScrollBar_themeresources.xaml, the contract BeginTime.
     private static readonly TimeSpan RepeatDelaySpan = TimeSpan.FromMilliseconds(500); // Source: RepeatButton's default Delay (DependencyProperty.cpp); the template sets only Interval.
     private static readonly TimeSpan RepeatIntervalSpan = TimeSpan.FromMilliseconds(50); // Source: ScrollBar_themeresources.xaml, the arrows' Interval.
-    private static readonly Motion Fade = Motion.Milliseconds(83); // Source: ScrollBar_themeresources.xaml, ControlFasterAnimationDuration.
-    private static readonly Motion Grow = Motion.Milliseconds(167, Easing.FastOutSlowIn); // Source: ScrollBar_themeresources.xaml, ControlFastAnimationDuration with ControlFastOutSlowInKeySpline.
 
     private readonly Scroller _owner;
-    private float _thickness = DefaultThickness;
+    private float _thickness;
     private float _inset;
-    private float _minThumb = 30;
+    private float _minThumb;
     private float _trackStart;
     private float _trackLength;
     private float _thumbLength;
@@ -100,6 +83,9 @@ public sealed partial class ScrollBar : Node, IPointerTracker, ISlottedAnimator
     internal ScrollBar(Scroller owner, bool vertical)
     {
         _owner = owner;
+        Look = AppTheme.Design.ScrollBars;
+        _thickness = Look.Thickness;
+        _minThumb = Look.MinimumThumbLength;
         IsVertical = vertical;
         Thumb = new ScrollBarThumb(this);
         AddChild(Thumb);
@@ -114,13 +100,16 @@ public sealed partial class ScrollBar : Node, IPointerTracker, ISlottedAnimator
 
     internal Scroller ScrollSource => _owner;
 
+    /// <summary>How the bar looks, from the design it was made under.</summary>
+    internal ScrollBarPresenter Look { get; }
+
     /// <summary>Whether the bar scrolls the vertical axis.</summary>
     public bool IsVertical { get; }
 
     /// <summary>The thumb, whose length and position show the visible part of the content.</summary>
     public ScrollBarThumb Thumb { get; }
 
-    /// <summary>The bar's thickness across its axis, in logical pixels.</summary>
+    /// <summary>The bar's thickness across its axis, in logical pixels: the design's (<see cref="ScrollBarPresenter.Thickness"/>) unless set.</summary>
     public float Thickness
     {
         get => _thickness;
@@ -148,7 +137,7 @@ public sealed partial class ScrollBar : Node, IPointerTracker, ISlottedAnimator
         }
     }
 
-    /// <summary>The shortest the thumb gets, however long the content, in logical pixels (30, as WinUI's).</summary>
+    /// <summary>The shortest the thumb gets, however long the content, in logical pixels: the design's (<see cref="ScrollBarPresenter.MinimumThumbLength"/>) unless set.</summary>
     public float MinimumThumbLength
     {
         get => _minThumb;
@@ -194,7 +183,7 @@ public sealed partial class ScrollBar : Node, IPointerTracker, ISlottedAnimator
         float across = IsVertical ? own.Width : own.Height;
         _length = length;
         PixelGrid grid = pass.Grid;
-        float arrows = grid.Round(ArrowLength + _inset);
+        float arrows = grid.Round(Look.ArrowLength + _inset);
         _trackStart = arrows;
         _trackLength = MathF.Max(0, length - (2 * arrows));
         Size viewport = _owner.ViewportSizeUntracked;
@@ -244,29 +233,6 @@ public sealed partial class ScrollBar : Node, IPointerTracker, ISlottedAnimator
 
     // ---- Painting ----
 
-    /// <summary>
-    /// The side of the box the official caret is drawn in, centred on the <see cref="ArrowGlyph"/> box: WinUI's
-    /// CaretUpSolid8 and the others fill about 7 px of their 8 px em, the open set's 12 px carets 6 of their 12 units,
-    /// so a 14 px box gives the official caret WinUI's footprint (the scroll bar's row of <c>Theming/FluentTokens.md</c>).
-    /// </summary>
-    private const float CaretBox = 14;
-
-    /// <summary>
-    /// Draws an arrow's solid caret centred on the <see cref="ArrowGlyph"/> box whose top-left corner is at a point, as an
-    /// icon <see cref="CaretBox"/> wide would, scaled by <paramref name="scaleFactor"/> about that centre (the start and
-    /// end carets mirrored in right-to-left layout, as WinUI's <c>MirroredWhenRightToLeft</c>).
-    /// </summary>
-    private static void PaintArrow(PaintContext context, VectorPath caret, Point at, Color color, bool rightToLeft, float scaleFactor = 1f)
-    {
-        Rect box = caret.ViewBox;
-        float boxSize = CaretBox * scaleFactor;
-        float scale = boxSize / box.Width;
-        float inset = (ArrowGlyph - boxSize) / 2;
-        var origin = new Point(at.X + inset - box.X * scale, at.Y + inset - box.Y * scale);
-        float axis = rightToLeft && caret.MirroredWhenRightToLeft ? box.X + box.Width / 2 : float.NaN;
-        context.DrawPath(caret, origin, scale, color, default, axis, snap: true);
-    }
-
     /// <inheritdoc/>
     protected override void PaintContent(PaintContext context)
     {
@@ -274,68 +240,42 @@ public sealed partial class ScrollBar : Node, IPointerTracker, ISlottedAnimator
         if (visibility <= 0)
             return;
         Theme theme = Host!.PaintEnvironment.Theme;
-        bool enabled = Host.PaintEnvironment.DisabledDepth == 0;
-        float fade = enabled ? visibility : visibility * 0.5f; // The disabled bar's root opacity, 0.5.
-        float extras = _extras.Value.X * fade;
         Size size = Size;
         bool rtl = IsRightToLeft;
-
-        // The track, under everything: in high contrast it has a 1 px outline.
-        if (extras > 0)
+        var bar = new ScrollBarPaint
         {
-            Color track = theme.Get(enabled ? ScrollBarColors.Track : ScrollBarColors.TrackDisabled);
-            Color stroke = theme.Variant == ThemeVariant.HighContrast ? theme.Get(enabled ? ScrollBarColors.TrackStroke : ScrollBarColors.TrackDisabled) : default;
-            context.FillQuad(new Rect(0, 0, size.Width, size.Height), track.Faded(extras), stroke.Faded(extras),
-                stroke.A > 0 ? new Edges(1) : default, new CornerRadii(6));
+            Size = size,
+            IsVertical = IsVertical,
+            IsRightToLeft = rtl,
+            IsEnabled = Host.PaintEnvironment.DisabledDepth == 0,
+            Thumb = new Rect(Thumb.Position.X, Thumb.Position.Y, Thumb.Size.Width, Thumb.Size.Height),
+            Visibility = visibility,
+            TrackProgress = _extras.Value.X,
+            ThumbProgress = _width.Value.X,
+            IsHovered = _pointerOver,
+            IsDragging = Thumb.IsDraggingUntracked,
+            HoveredArrow = _hoverArrow,
+            PressedArrow = _pressedArrow,
+        };
 
-            bool decPressed = enabled && _pressedArrow < 0;
-            bool incPressed = enabled && _pressedArrow > 0;
-            bool decHovered = enabled && _hoverArrow < 0;
-            bool incHovered = enabled && _hoverArrow > 0;
-            Color decColor = theme.Get(!enabled ? ScrollBarColors.ArrowDisabled : decPressed ? ScrollBarColors.ArrowPressed : decHovered ? ScrollBarColors.ArrowPointerOver : ScrollBarColors.Arrow).Faded(extras);
-            Color incColor = theme.Get(!enabled ? ScrollBarColors.ArrowDisabled : incPressed ? ScrollBarColors.ArrowPressed : incHovered ? ScrollBarColors.ArrowPointerOver : ScrollBarColors.Arrow).Faded(extras);
-            float decScale = decPressed ? ArrowPressedScale : 1f;
-            float incScale = incPressed ? ArrowPressedScale : 1f;
-            float across = ((IsVertical ? size.Width : size.Height) - ArrowGlyph) / 2;
-            float length = IsVertical ? size.Height : size.Width;
-            if (IsVertical)
+        if (bar.TrackProgress > 0)
+        {
+            Look.PaintTrack(context, theme, bar);
+            float arrow = Look.ArrowLength;
+            if (arrow > 0)
             {
-                PaintArrow(context, Glyphs.CaretUp, new Point(across, ArrowPadding), decColor, rtl, decScale);
-                PaintArrow(context, Glyphs.CaretDown, new Point(across, length - ArrowPadding - ArrowGlyph), incColor, rtl, incScale);
+                // The start arrow is at the start edge and points to it (mirrored in right-to-left layout).
+                float far = (IsVertical ? size.Height : size.Width) - arrow;
+                float start = !IsVertical && rtl ? far : 0;
+                float end = far - start;
+                Look.PaintArrow(context, theme, bar, IsVertical ? new Rect(0, start, size.Width, arrow) : new Rect(start, 0, arrow, size.Height), atEnd: false);
+                Look.PaintArrow(context, theme, bar, IsVertical ? new Rect(0, end, size.Width, arrow) : new Rect(end, 0, arrow, size.Height), atEnd: true);
             }
-            else
-            {
-                // The decrease arrow is at the start edge and points to it (mirrored in right-to-left layout).
-                float start = rtl ? length - ArrowPadding - ArrowGlyph : ArrowPadding;
-                float end = rtl ? ArrowPadding : length - ArrowPadding - ArrowGlyph;
-                PaintArrow(context, Glyphs.CaretStart, new Point(start, across), decColor, rtl, decScale);
-                PaintArrow(context, Glyphs.CaretEnd, new Point(end, across), incColor, rtl, incScale);
-            }
-        }
-
-        // The thumb's fill: 2 px collapsed, 6 px expanded, its outer edge 3 px in from the bar's outer edge.
-        Point thumb = Thumb.Position;
-        Size thumbSize = Thumb.Size;
-        float width = 2 + (4 * _width.Value.X);
-        float outer = (IsVertical ? size.Width : size.Height) - ThumbStroke;
-        float alongStart = (IsVertical ? thumb.Y : thumb.X) + ThumbStroke;
-        float alongLength = MathF.Max(0, (IsVertical ? thumbSize.Height : thumbSize.Width) - (2 * ThumbStroke));
-        Color fill = theme.Get(enabled ? ScrollBarColors.Thumb : ScrollBarColors.ThumbDisabled).Faded(fade);
-        Rect rect;
-        if (IsVertical)
-        {
-            // The outer edge is the container's end edge: the left one in mirrored layout.
-            float x = rtl ? size.Width - outer : outer - width;
-            rect = new Rect(x, alongStart, width, alongLength);
-        }
-        else
-        {
-            rect = new Rect(alongStart, outer - width, alongLength, width);
         }
 
         bool animatingWidth = _width.Active;
         bool previousSubpixel = animatingWidth && context.PushSubpixel(true);
-        context.FillQuad(rect, fill, default, default, new CornerRadii(width / 2));
+        Look.PaintThumb(context, theme, bar);
         if (animatingWidth)
             context.PopSubpixel(previousSubpixel);
     }
@@ -359,7 +299,7 @@ public sealed partial class ScrollBar : Node, IPointerTracker, ISlottedAnimator
     {
         if (!IsVisible || ShowingHost is not { } host)
             return;
-        _hideAt = Later(HideDelaySpan);
+        _hideAt = Later(Look.HideDelay);
         if (!_shown)
         {
             _shown = true;
@@ -387,12 +327,13 @@ public sealed partial class ScrollBar : Node, IPointerTracker, ISlottedAnimator
         if (over == _pointerOver)
             return;
         _pointerOver = over;
-        if (!over && (_hoverArrow != 0 || _pressedArrow != 0))
+        if (!over)
         {
             _hoverArrow = 0;
             _pressedArrow = 0;
-            InvalidatePaint();
         }
+
+        InvalidatePaint();
 
         if (ShowingHost is not { } host)
             return;
@@ -401,15 +342,15 @@ public sealed partial class ScrollBar : Node, IPointerTracker, ISlottedAnimator
             ShowIndicator();
             _contractAt = long.MaxValue;
             if (!_expanded)
-                _expandAt = Later(ExpandDelaySpan);
+                _expandAt = Later(Look.ExpandDelay);
         }
         else
         {
             _expandAt = long.MaxValue;
             _repeatAt = long.MaxValue;
             if (_expanded)
-                _contractAt = Later(ContractDelaySpan);
-            _hideAt = Later(HideDelaySpan);
+                _contractAt = Later(Look.ContractDelay);
+            _hideAt = Later(Look.HideDelay);
         }
 
         Schedule(host);
@@ -494,7 +435,7 @@ public sealed partial class ScrollBar : Node, IPointerTracker, ISlottedAnimator
         {
             _shown = false;
             _hideAt = long.MaxValue;
-            _visibility.StartTween(_visibility.Value, Vector4.Zero, Fade);
+            _visibility.StartTween(_visibility.Value, Vector4.Zero, Look.FadeMotion);
             _visibility.StartAt(time);
             if (_expanded)
                 SetExpanded(false, time);
@@ -530,9 +471,9 @@ public sealed partial class ScrollBar : Node, IPointerTracker, ISlottedAnimator
     {
         _expanded = expanded;
         Vector4 target = expanded ? Vector4.One : Vector4.Zero;
-        _extras.StartTween(_extras.Value, target, Fade);
+        _extras.StartTween(_extras.Value, target, Look.FadeMotion);
         _extras.StartAt(now);
-        _width.StartTween(_width.Value, target, Grow);
+        _width.StartTween(_width.Value, target, Look.ExpandMotion);
         _width.StartAt(now);
     }
 
@@ -570,9 +511,10 @@ public sealed partial class ScrollBar : Node, IPointerTracker, ISlottedAnimator
         float length = IsVertical ? size.Height : size.Width;
         float along = IsVertical ? local.Y : (IsRightToLeft ? size.Width - local.X : local.X);
         float half = length * 0.5f;
-        if (along < ArrowLength && along < half)
+        float arrow = Look.ArrowLength;
+        if (along < arrow && along < half)
             return -1;
-        if (along >= length - ArrowLength && along >= half)
+        if (along >= length - arrow && along >= half)
             return 1;
         return 0;
     }
@@ -692,6 +634,8 @@ public sealed class ScrollBarThumb : Node, IPointerTracker
     /// <summary>Whether the thumb is being dragged. Tracked.</summary>
     public bool IsDragging => Get(ref _dragging);
 
+    internal bool IsDraggingUntracked => _dragging;
+
     bool IPointerTracker.TracksPointer => _bar.TakesPress;
 
     bool IPointerTracker.PreventsPan(Platform.PointerType pointer) => true;
@@ -701,7 +645,7 @@ public sealed class ScrollBarThumb : Node, IPointerTracker
         _startPointer = _bar.IsVertical ? position.Y : position.X;
         Point offset = _bar.ScrollSource.CurrentOffsetUntracked;
         _startOffset = _bar.IsVertical ? offset.Y : offset.X;
-        Set(ref _dragging, true);
+        SetDragging(true);
     }
 
     void IPointerTracker.PointerMoved(Point position)
@@ -725,12 +669,18 @@ public sealed class ScrollBarThumb : Node, IPointerTracker
 
     bool IPointerTracker.PointerReleased(Point position)
     {
-        Set(ref _dragging, false);
+        SetDragging(false);
         _bar.ShowIndicator(); // The two seconds before it hides start from the end of the drag.
         return false;
     }
 
-    void IPointerTracker.PointerCancelled() => Set(ref _dragging, false);
+    void IPointerTracker.PointerCancelled() => SetDragging(false);
+
+    private void SetDragging(bool dragging)
+    {
+        Set(ref _dragging, dragging);
+        _bar.InvalidatePaint();
+    }
 }
 
 /// <summary>

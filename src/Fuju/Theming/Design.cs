@@ -22,6 +22,7 @@ public abstract class Design
     private ListPresenter? _lists;
     private TableViewPresenter? _tables;
     private GridViewPresenter? _grids;
+    private ScrollBarPresenter? _scrollBars;
 
     /// <summary>Creates a design.</summary>
     protected Design()
@@ -64,6 +65,9 @@ public abstract class Design
 
     /// <summary>How the core's grid views' tiles look. <see cref="GridViewStyles"/> by default.</summary>
     public virtual GridViewPresenter Grids => _grids ??= new GridViewPresenter();
+
+    /// <summary>How scroll bars look and move: their size, thumb, track, arrows and expansion. The look of Windows 11 by default.</summary>
+    public virtual ScrollBarPresenter ScrollBars => _scrollBars ??= new ScrollBarPresenter();
 
     /// <summary>
     /// What the core shows while something it draws is loading, such as a tree item's children: a node

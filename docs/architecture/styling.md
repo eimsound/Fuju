@@ -186,7 +186,9 @@ It must invalidate exactly its node's paint and come with a replay test in `Reta
   items and separators, where a submenu opens, a menu bar's items, the edit bar a finger opens on text) and
   `TextFieldPresenter` (a text field's frame, header, description, validation message and inner buttons; a
   `TextEditorNode` keeps the presenter of the design it was made under, `TextEditorNode.Look`), and `ListPresenter`
-  (`src/Fuju/Controls/ListPresenter.cs`: the rows of list views and trees, which a list can also be given itself). The core keeps the
+  (`src/Fuju/Controls/ListPresenter.cs`: the rows of list views and trees, which a list can also be given itself), and `ScrollBarPresenter`
+  (`src/Fuju/Layout/ScrollBarPresenter.cs`: a scroll bar's sizes, timing, track, arrows and thumb; a bar keeps the presenter
+  of the design it was made under). The core keeps the
   behaviour: placement, dismissal, focus, the keyboard and type-ahead, submenu timing, the system's own menus and
   accessibility; the design only builds nodes and styles. `AppTheme.Design` is the application's; every theme starts
   from its token values for the theme's variant (`Theme._effective`: the design's values with the application's changes
@@ -311,7 +313,7 @@ There is no template mechanism. The controls are in two places:
   the design supplies: menus and the menu bar (also the drawn fallback for the system's menus), flyouts, tooltips,
   text fields, links, images, scroll bars, list views, tables, trees, grid views, split panels and selection areas.
   Their factories are in `UI`; they draw with the core's tokens (`ThemeColors` and the others) and ask the design
-  (`AppTheme.Design`) for what differs in structure: `PopupPresenter`, `MenuPresenter`, `TextFieldPresenter`, `ListPresenter`, `Design.LoadingIndicator`.
+  (`AppTheme.Design`) for what differs in structure: `PopupPresenter`, `MenuPresenter`, `TextFieldPresenter`, `ListPresenter`, `ScrollBarPresenter`, `Design.LoadingIndicator`.
 - **`Fuju.Fluent`** (`src/Fuju.Fluent/`, namespace `Fuju.Fluent`) has the Fluent tokens, `FluentDesign` and its
   presenters, and the Fluent controls (buttons, checkbox, radio buttons, toggle switch, slider, progress bar and ring,
   combo box, number box, auto-suggest box, calendar view, date, time and colour pickers, tabs, navigation view, split

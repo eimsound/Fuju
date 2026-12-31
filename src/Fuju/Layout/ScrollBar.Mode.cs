@@ -61,8 +61,8 @@ public sealed partial class ScrollBar
         if (ShowingHost is not { } host)
             return;
         if (!_pointerOver)
-            _contractAt = Later(ContractDelaySpan);
-        _hideAt = Later(HideDelaySpan);
+            _contractAt = Later(Look.ContractDelay);
+        _hideAt = Later(Look.HideDelay);
         Schedule(host);
     }
 }

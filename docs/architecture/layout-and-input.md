@@ -298,7 +298,8 @@ finger's pull past an edge shows the content beyond it, where the platform shows
   end and bottom edges as overlays. Where the system's setting asks for bars that never hide
   (`ScrollBarMode`, reported as `SystemAppearance.ScrollBars` and applied in `ScrollBar.Mode.cs`), they stay expanded, and with
   `AlwaysBeside` they sit beside the content and take their space from the viewport (`ScrollBarModeTests`). Their
-  colours are the theme tokens of `ScrollBarColors`. Thumb dragging, track presses and arrow repeats use the internal
+  colours are the theme tokens of `ScrollBarColors`; their sizes, timing and drawing are the design's
+  `ScrollBarPresenter` (`Design.ScrollBars`, `ScrollBarPresenterTests`). Thumb dragging, track presses and arrow repeats use the internal
   `IPointerTracker` (`src/Fuju/Layout/IPointerTracker.cs`), the same mechanism the public `.Draggable(...)` behaviour
   uses (`src/Fuju/Controls/Drag.cs`).
 

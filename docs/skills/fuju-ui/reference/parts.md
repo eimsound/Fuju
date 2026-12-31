@@ -117,7 +117,7 @@ Guide: [overlays](https://github.com/eimsound/Fuju/blob/main/docs/guide/controls
 ## Designs and presenters
 
 `Design`: `SetTokens(ThemeBuilder, ThemeVariant)` (skip high contrast to keep the user's system colours), `Popups`,
-`Menus`, `TextFields`, `LoadingIndicator(size)`; `Design.Plain` is the core's own. `PopupPresenter`: `Surface`,
+`Menus`, `TextFields`, `ScrollBars`, `LoadingIndicator(size)`; `Design.Plain` is the core's own. `PopupPresenter`: `Surface`,
 `Flyout(content)`, `ToolTip(content)`, `AnimateFlyout`, `AnimateMenu`, `AnimateToolTip` (`.Enter`/`.Exit` on the surface, on a
 motion or a spring; a popup closes when the surface's exit settles), the backdrops, `TargetGap`,
 `ShadowMargin`. `MenuPresenter`: `Surface(scroll, entries)`, `Item(entry, checkColumn, iconColumn)` (returns the row
@@ -126,7 +126,9 @@ separators, told which group of how many; returns the column by default; drawn m
 shows in `ShadowMargin` beside every edge the entries are not scrolled past), `Separator()`, `Header(entry)` (how a header's words look;
 the core makes its text the name of its group), the item styles and spacings, `SubMenuGap`, `SubMenuOffset`,
 `BarItem(open)`. `TextFieldPresenter`: `Field`, `Header`, `Description`, `ValidationText`, the
-validation colours, `InnerButton` and its sizes. Each member that a presenter leaves alone keeps the core's plain look.
+validation colours, `InnerButton` and its sizes. `ScrollBarPresenter`: `Thickness`, `EdgeMargin`, `ArrowLength` (zero:
+no arrows), `MinimumThumbLength`, `CollapsedThumbThickness`, `ExpandedThumbThickness`, `ThumbMargin`, the delays and
+motions, `PaintTrack`, `PaintArrow`, `PaintThumb`. Each member that a presenter leaves alone keeps the core's plain look.
 `FluentDesign` and `FluentPopupPresenter`, `FluentMenuPresenter`, `FluentTextFieldPresenter` are open for deriving.
 Source: [`Presenters.cs`](https://github.com/eimsound/Fuju/blob/main/src/Fuju/Controls/Presenters.cs),
 [`FluentPresenters.cs`](https://github.com/eimsound/Fuju/blob/main/src/Fuju.Fluent/Controls/FluentPresenters.cs).
