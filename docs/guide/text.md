@@ -1254,7 +1254,9 @@ public sealed class Greetings : Component
 ## Numbers, dates and currency
 
 [Fuju's date and time pickers](localisation.md#dates-and-clocks) use the platform's preferences and bundled
-Gregorian data. Application code can use the same numeric date with `UiLocale.Current.Dates.ShortDate(date)`.
+Gregorian data. Application code can use the same numeric date with `UiLocale.Current.Dates.ShortDate(date)`, and write
+numbers, percentages and abbreviated large numbers as the region does with
+[`UiLocale.Current.FormatNumber` and `FormatCompact`](localisation.md#numbers).
 
 The template and `Fuju.Sdk` set `InvariantGlobalization` to `true` by default. This leaves out .NET culture data.
 Calling `ToString("C")` with no provider then shows the generic currency sign (`¤12.50`).

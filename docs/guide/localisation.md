@@ -124,7 +124,7 @@ to “下午2:05”. The numeric date remains `03/04/2026`.
 | Fluent control | Default and overrides |
 | --- | --- |
 | `CalendarView` | Weeks start on Sunday as in WinUI; `StartsWeekAsRegion()` starts them as the region does. The headings and accessible names follow the language. |
-| `NumberBox` | Writes and reads numbers with the region's decimal and group separators and digits. |
+| `NumberBox` | Writes and reads numbers with the region's separators, groups of digits, signs and digits. |
 | `CalendarDatePicker` | Uses the regional short date. Pass `dateFormat: "yyyy-MM-dd"` to keep an ISO-style display. |
 | `DatePicker` | The fields and the columns in the flyout follow the region's field order. |
 | `TimePicker` | Omit `use24HourClock` to follow the user's clock. Pass `true` for 24 hours or `false` for 12. Existing compiled calls keep the value passed by the old overload. |
@@ -132,8 +132,33 @@ to “下午2:05”. The numeric date remains `03/04/2026`.
 Changing settings while a picker is open keeps its draft. Only accepting an edit writes the selected value.
 For a label, `UiLocale.Current.Dates.LongDate(date, weekday: true)` writes the whole date.
 Use `UiLocale.Current.Dates.ShortDate(date)` for a numeric date in the regional digits.
-`UiLocale.Current.Dates.Format` is a read-only `DateTimeFormatInfo`. The built-in Gregorian data works with
-[.NET invariant globalisation](text.md#numbers-dates-and-currency), including in a browser.
+`UiLocale.Current.Dates.Format` is a read-only `DateTimeFormatInfo` for every standard format of .NET: a month and day
+(`"M"`, “3 April”), a month and year (`"Y"`), a time without and with seconds (`"t"` and `"T"`, on the clock in use) and
+a date with a time (`"g"`, `"G"`, `"f"`, `"F"`). `AbbreviatedDatePattern`, `AbbreviatedMonthDayPattern` and
+`AbbreviatedYearMonthPattern` are the short written forms, for a chart's axis or a narrow column. The built-in Gregorian
+data works with [.NET invariant globalisation](text.md#numbers-dates-and-currency), including in a browser.
+
+## Numbers
+
+Read `UiLocale.Current` in a binding and write a number to show with `FormatNumber` and a .NET format string. The region
+gives the separators, the groups of digits, the minus and percent signs with their place and spacing, and the digits.
+
+| Region | `FormatNumber(1234567.5, "N1")` | `FormatNumber(0.46, "P0")` | `FormatCompact(12_900_000)`, in the region's language |
+| --- | --- | --- | --- |
+| `en-US` | 1,234,567.5 | 46% | 12.9M |
+| `de-DE` | 1.234.567,5 | 46 % | 12,9 Mio. |
+| `tr-TR` | 1.234.567,5 | %46 | 12,9 Mn |
+| `en-IN` | 12,34,567.5 | 46% | 1.3Cr |
+| `zh-CN` | 1,234,567.5 | 46% | 1290万 |
+
+`FormatCompact` abbreviates a large number with the interface language's units. A language without a unit for a number
+writes it whole: 12,900 is “12.9K” in English and “12.900” in German. Pass `decimals` for more or fewer than one.
+
+`UiLocale.Current.Numbers` is the read-only `NumberFormatInfo` behind them, for `ToString` and `TryParse`. It writes ASCII
+digits, and always separates groups: `FormatNumber` also writes 2500 without a separator where the region does (Spain,
+Poland, Portugal). A `NumberBox` reads the region's digits, separators and groups, and with the format `P` a percentage as
+it writes it. Amounts of money need the currency's own rules: see
+[Numbers, dates and currency](text.md#numbers-dates-and-currency).
 
 ## Packaging
 

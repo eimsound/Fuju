@@ -380,45 +380,28 @@ internal static partial class LocaleData
         "skr" or "sma" or "sma-NO" or "smj" or "smj-NO" or "sms" or "sn" or "ss" or
         "ss-SZ" or "ssy" or "st" or "st-LS" or "suz" or "suz-Deva" or "suz-Sunu" or "tig" or
         "tn" or "tn-BW" or "trv" or "trw" or "ts" or "und" or "uz-Arab" or "ve" or
-        "vo" or "wa" or "wal" or "wbp" or "zh-Latn" => "yyyy MMMM d, dddd|yyyy MMMM d|yyyy MMMM|yyyy MMM d|h:mm tt|HH:mm",
-        "af" or "af-NA" => "dddd dd MMMM yyyy|dd MMMM yyyy|MMMM yyyy|d MMM yyyy|h:mm tt|HH:mm",
+        "vo" or "wa" or "wal" or "wbp" or "zh-Latn" => "yyyy MMMM d, dddd|yyyy MMMM d|yyyy MMMM|yyyy MMM d|h:mm tt|HH:mm|MMMM d||||",
+        "af" or "af-NA" => "dddd dd MMMM yyyy|dd MMMM yyyy|MMMM yyyy|d MMM yyyy|h:mm tt|HH:mm|d MMMM||||",
         "agq" or "bas" or "dje" or "dua" or "dyo" or "ewo" or "ksf" or "ln" or
         "ln-AO" or "ln-CF" or "ln-CG" or "lu" or "mua" or "nmg" or "nus" or "rn" or
-        "twq" or "yav" => "dddd d MMMM yyyy|d MMMM yyyy|yyyy MMMM|d MMM yyyy|h:mm tt|HH:mm",
-        "ak" => "dddd, d, MMMM, yyyy|d, MMMM, yyyy|MMMM yyyy|MMM d, yyyy|h:mm tt|HH:mm",
-        "am" => "dddd d MMMM yyyy|d MMMM yyyy|MMMM yyyy|MMM d yyyy|tt h:mm|HH:mm",
+        "twq" or "yav" => "dddd d MMMM yyyy|d MMMM yyyy|yyyy MMMM|d MMM yyyy|h:mm tt|HH:mm|MMMM d|d MMM|MMM yyyy||",
+        "ak" => "dddd, d, MMMM, yyyy|d, MMMM, yyyy|MMMM yyyy|MMM d, yyyy|h:mm tt|HH:mm|MMMM d||||",
+        "am" => "dddd d MMMM yyyy|d MMMM yyyy|MMMM yyyy|MMM d yyyy|tt h:mm|HH:mm|MMMM d||||",
         "ar" or "ar-AE" or "ar-BH" or "ar-DJ" or "ar-DZ" or "ar-EG" or "ar-EH" or "ar-ER" or
         "ar-IL" or "ar-IQ" or "ar-JO" or "ar-KM" or "ar-KW" or "ar-LB" or "ar-LY" or "ar-MA" or
         "ar-MR" or "ar-OM" or "ar-PS" or "ar-QA" or "ar-SA" or "ar-SD" or "ar-SO" or "ar-SS" or
-        "ar-SY" or "ar-TD" or "ar-TN" or "ar-YE" => "dddd، d MMMM yyyy|d MMMM yyyy|MMMM yyyy|d MMM yyyy|h:mm tt|HH:mm",
-        "as" => "dddd, d MMMM, yyyy|d MMMM, yyyy|MMMM yyyy|d MMM yyyy|tt h:mm|HH:mm",
-        "asa" or "bem" or "bez" or "cgg" or "cy" or "dav" or "ebu" or "en-001" or
-        "en-150" or "en-AE" or "en-AG" or "en-AI" or "en-AT" or "en-AU" or "en-BB" or "en-BE" or
-        "en-BM" or "en-BS" or "en-CC" or "en-CH" or "en-CK" or "en-CM" or "en-CX" or "en-CY" or
-        "en-CZ" or "en-DE" or "en-DG" or "en-DM" or "en-EE" or "en-ER" or "en-ES" or "en-FJ" or
-        "en-FK" or "en-FM" or "en-FR" or "en-GB" or "en-GD" or "en-GE" or "en-GG" or "en-GH" or
-        "en-GI" or "en-GM" or "en-GS" or "en-GY" or "en-HK" or "en-HU" or "en-IM" or "en-IN" or
-        "en-IO" or "en-IT" or "en-JE" or "en-JM" or "en-KE" or "en-KI" or "en-KN" or "en-KY" or
-        "en-LC" or "en-LR" or "en-LS" or "en-LT" or "en-LV" or "en-MG" or "en-MO" or "en-MS" or
-        "en-MU" or "en-MW" or "en-MY" or "en-NA" or "en-NF" or "en-NG" or "en-NL" or "en-NO" or
-        "en-NR" or "en-NU" or "en-NZ" or "en-PG" or "en-PK" or "en-PL" or "en-PN" or "en-PT" or
-        "en-PW" or "en-RO" or "en-RW" or "en-SB" or "en-SC" or "en-SD" or "en-SE" or "en-SG" or
-        "en-SH" or "en-SI" or "en-SK" or "en-SL" or "en-SS" or "en-SX" or "en-SZ" or "en-TC" or
-        "en-TK" or "en-TO" or "en-TT" or "en-TV" or "en-TZ" or "en-UA" or "en-UG" or "en-VC" or
-        "en-VG" or "en-VU" or "en-WS" or "en-ZM" or "fr-CH" or "hi" or "ig" or "it-CH" or
-        "jv" or "kxv" or "kxv-Deva" or "kxv-Latn" or "kxv-Orya" or "kxv-Telu" or "lo" or "mai" or
-        "mi" or "ms" or "ms-SG" or "pa" or "pa-Guru" or "pcm" or "pl" or "ro" or
-        "ro-MD" or "sa" or "sq" or "sq-MK" or "sq-XK" or "sw" or "sw-CD" or "sw-KE" or
-        "sw-UG" or "xnr" or "yrl" or "yrl-CO" or "yrl-VE" => "dddd, d MMMM yyyy|d MMMM yyyy|MMMM yyyy|d MMM yyyy|h:mm tt|HH:mm",
-        "ast" => "dddd, d MMMM 'de' yyyy|d MMMM 'de' yyyy|MMMM 'de' yyyy|d MMM yyyy|h:mm tt|HH:mm",
-        "az" or "az-Latn" => "d MMMM yyyy, dddd|d MMMM yyyy|MMMM yyyy|d MMM yyyy|h:mm tt|HH:mm",
-        "az-Cyrl" => "d MMMM yyyy, dddd|d MMMM yyyy|yyyy MMMM|d MMM yyyy|h:mm tt|HH:mm",
-        "ba" => "d MMMM, dddd, yyyy 'й'.|d MMMM, yyyy 'й'.|MMMM, yyyy 'й'.|d MMM, yyyy 'й'.|h:mm tt|HH:mm",
-        "bal" or "bal-Arab" or "lmo" or "nso" or "pms" or "szl" or "tpi" or "vmw" => "yyyy MMMM d, dddd|yyyy MMMM d|yyyy MMMM|d MMM yyyy|h:mm tt|HH:mm",
-        "bal-Latn" => "dd,MM,yyyy|d MMMM, yyyy|yyyy MMMM|MM,dd,yyyy|h:mm|HH:mm",
-        "be" or "be-tarask" => "dddd, d MMMM yyyy 'г'.|d MMMM yyyy 'г'.|MMMM yyyy|d MMM yyyy|h:mm tt|HH:mm",
-        "bg" => "dddd, d MMMM yyyy 'г'.|d MMMM yyyy 'г'.|MMMM yyyy 'г'.|d.MM.yyyy 'г'.|h:mm 'ч'. tt|HH:mm 'ч'.",
-        "blo" => "dddd, MMMM d/yyyy|yyyy MMMM d|MMMM yyyy|MMM d/yyyy|h:mm tt|HH:mm",
+        "ar-SY" or "ar-TD" or "ar-TN" or "ar-YE" => "dddd، d MMMM yyyy|d MMMM yyyy|MMMM yyyy|d MMM yyyy|h:mm tt|HH:mm|d MMMM||||",
+        "as" => "dddd, d MMMM, yyyy|d MMMM, yyyy|MMMM yyyy|d MMM yyyy|tt h:mm|HH:mm|d MMMM||||",
+        "asa" or "bem" or "bez" or "cgg" or "dav" or "ebu" => "dddd, d MMMM yyyy|d MMMM yyyy|MMMM yyyy|d MMM yyyy|h:mm tt|HH:mm|MMMM d||||",
+        "ast" => "dddd, d MMMM 'de' yyyy|d MMMM 'de' yyyy|MMMM 'de' yyyy|d MMM yyyy|h:mm tt|HH:mm|d MMMM||MMM yyyy||",
+        "az" or "az-Latn" => "d MMMM yyyy, dddd|d MMMM yyyy|MMMM yyyy|d MMM yyyy|h:mm tt|HH:mm|d MMMM||||",
+        "az-Cyrl" => "d MMMM yyyy, dddd|d MMMM yyyy|yyyy MMMM|d MMM yyyy|h:mm tt|HH:mm|MMMM d|d MMM|MMM, yyyy||",
+        "ba" => "d MMMM, dddd, yyyy 'й'.|d MMMM, yyyy 'й'.|MMMM, yyyy 'й'.|d MMM, yyyy 'й'.|h:mm tt|HH:mm|d MMMM||||",
+        "bal" or "bal-Arab" or "lmo" or "nso" or "pms" or "szl" or "tpi" or "vmw" => "yyyy MMMM d, dddd|yyyy MMMM d|yyyy MMMM|d MMM yyyy|h:mm tt|HH:mm|MMMM d||||",
+        "bal-Latn" => "dd,MM,yyyy|d MMMM, yyyy|yyyy MMMM|MM,dd,yyyy|h:mm|HH:mm|MMMM d|||h:mm:ss tt|",
+        "be" or "be-tarask" => "dddd, d MMMM yyyy 'г'.|d MMMM yyyy 'г'.|MMMM yyyy|d MMM yyyy|h:mm tt|HH:mm|d MMMM||||",
+        "bg" => "dddd, d MMMM yyyy 'г'.|d MMMM yyyy 'г'.|MMMM yyyy 'г'.|d.MM.yyyy 'г'.|h:mm 'ч'. tt|HH:mm 'ч'.|d MMMM|d.MM|MM.yyyy 'г'.||",
+        "blo" => "dddd, MMMM d/yyyy|yyyy MMMM d|MMMM yyyy|MMM d/yyyy|h:mm tt|HH:mm|MMMM d||||",
         "bm" or "br" or "el" or "el-CY" or "el-polyton" or "en-IE" or "en-MV" or "ff" or
         "ff-Latn" or "ff-Latn-BF" or "ff-Latn-CM" or "ff-Latn-GH" or "ff-Latn-GM" or "ff-Latn-GN" or "ff-Latn-GW" or "ff-Latn-LR" or
         "ff-Latn-MR" or "ff-Latn-NE" or "ff-Latn-NG" or "ff-Latn-SL" or "fr" or "fr-BE" or "fr-BF" or "fr-BI" or
@@ -430,154 +413,176 @@ internal static partial class LocaleData
         "ga" or "ga-GB" or "ht" or "ie" or "it" or "it-SM" or "it-VA" or "kab" or
         "khq" or "km" or "mfe" or "mg" or "nl" or "nl-AW" or "nl-BE" or "nl-BQ" or
         "nl-CW" or "nl-SR" or "nl-SX" or "scn" or "se-FI" or "ses" or "sv" or "sv-AX" or
-        "to" or "vec" => "dddd d MMMM yyyy|d MMMM yyyy|MMMM yyyy|d MMM yyyy|h:mm tt|HH:mm",
-        "bn" or "bn-IN" or "ccp" or "ccp-IN" or "gu" or "ta" or "ta-LK" or "ta-MY" or
-        "ta-SG" => "dddd, d MMMM, yyyy|d MMMM, yyyy|MMMM yyyy|d MMM, yyyy|h:mm tt|HH:mm",
-        "bo" or "bo-IN" => "yyyy MMMMའི་ཚེས་d, dddd|སྤྱི་ལོ་yyyy MMMMའི་ཚེས་d|yyyy MMMM|yyyy ལོའི་MMMཚེས་d|h:mm tt|HH:mm",
-        "brx" => "d MMMM yyyy, dddd|d MMMM, yyyy|MMMM yyyy|d MMM yyyy|h:mm tt|HH:mm",
-        "bs" or "bs-Latn" or "hr" or "hr-BA" => "dddd, d. MMMM yyyy.|d. MMMM yyyy.|MMMM yyyy.|d. MMM yyyy.|hh:mm tt|HH:mm",
-        "bs-Cyrl" => "dddd, dd. MMMM yyyy.|dd. MMMM yyyy.|MMMM yyyy.|dd. MMM yyyy.|h:mm tt|HH:mm",
-        "bua" => "yyyy MMMM d, dddd|yyyy MMMM d|yyyy 'оной' MMMM|yyyy 'оной' MM 'һарын' d|h:mm tt|HH:mm",
-        "ca" or "ca-AD" or "ca-ES-valencia" or "ca-FR" or "ca-IT" => "dddd, d MMMM 'del' yyyy|d MMMM 'del' yyyy|MMMM 'del' yyyy|d MMM 'del' yyyy|h:mm tt|H:mm",
+        "to" or "vec" => "dddd d MMMM yyyy|d MMMM yyyy|MMMM yyyy|d MMM yyyy|h:mm tt|HH:mm|d MMMM||||",
+        "bn" or "bn-IN" or "ccp" or "ccp-IN" or "gu" => "dddd, d MMMM, yyyy|d MMMM, yyyy|MMMM yyyy|d MMM, yyyy|h:mm tt|HH:mm|d MMMM||||",
+        "bo" or "bo-IN" => "yyyy MMMMའི་ཚེས་d, dddd|སྤྱི་ལོ་yyyy MMMMའི་ཚེས་d|yyyy MMMM|yyyy ལོའི་MMMཚེས་d|h:mm tt|HH:mm|MMMMའི་ཚེས་d|MMMཚེས་d|||",
+        "brx" => "d MMMM yyyy, dddd|d MMMM, yyyy|MMMM yyyy|d MMM yyyy|h:mm tt|HH:mm|MMMM d|d-MMM|||",
+        "bs" or "bs-Latn" or "hr" or "hr-BA" => "dddd, d. MMMM yyyy.|d. MMMM yyyy.|MMMM yyyy.|d. MMM yyyy.|hh:mm tt|HH:mm|d. MMMM||||",
+        "bs-Cyrl" => "dddd, dd. MMMM yyyy.|dd. MMMM yyyy.|MMMM yyyy.|dd. MMM yyyy.|h:mm tt|HH:mm|d. MMMM|dd. MMM|||",
+        "bua" => "yyyy MMMM d, dddd|yyyy MMMM d|yyyy 'оной' MMMM|yyyy 'оной' MM 'һарын' d|h:mm tt|HH:mm|MM 'һарын' d||yyyy MMM||",
+        "ca" or "ca-AD" or "ca-ES-valencia" or "ca-FR" or "ca-IT" => "dddd, d MMMM 'del' yyyy|d MMMM 'del' yyyy|MMMM 'del' yyyy|d MMM 'del' yyyy|h:mm tt|H:mm|d MMMM||||",
         "ceb" or "chr" or "en" or "en-AS" or "en-BI" or "en-CA" or "en-GU" or "en-MH" or
         "en-MP" or "en-PH" or "en-PR" or "en-UM" or "en-VI" or "fil" or "om" or "om-KE" or
-        "or" or "sd-Deva" or "so" or "so-DJ" or "so-ET" or "so-KE" or "xh" or "zu" => "dddd, MMMM d, yyyy|MMMM d, yyyy|MMMM yyyy|MMM d, yyyy|h:mm tt|HH:mm",
-        "ckb" or "ckb-IR" => "yyyy MMMM d, dddd|dی MMMMی yyyy|yyyy MMMM|dی MMMی yyyy|h:mm tt|HH:mm",
-        "cs" or "sk" => "dddd d. MMMM yyyy|d. MMMM yyyy|MMMM yyyy|d. M. yyyy|h:mm tt|H:mm",
-        "cv" => "yyyy, MMMM, d, dddd|yyyy, MMMM, d|yyyy, MMMM|yyyy, MMM, d|tt h:mm|HH:mm",
-        "da" or "da-GL" => "dddd 'den' d. MMMM yyyy|d. MMMM yyyy|MMMM yyyy|d. MMM yyyy|h.mm tt|HH.mm",
+        "or" or "sd-Deva" or "so" or "so-DJ" or "so-ET" or "so-KE" or "xh" or "zu" => "dddd, MMMM d, yyyy|MMMM d, yyyy|MMMM yyyy|MMM d, yyyy|h:mm tt|HH:mm|MMMM d||||",
+        "ckb" or "ckb-IR" => "yyyy MMMM d, dddd|dی MMMMی yyyy|yyyy MMMM|dی MMMی yyyy|h:mm tt|HH:mm|MMMM d|dی MMM|MMMی yyyy||",
+        "cs" => "dddd d. MMMM yyyy|d. MMMM yyyy|MMMM yyyy|d. M. yyyy|h:mm tt|H:mm|d. MMMM|d. M.|MMMM yyyy||",
+        "cv" => "yyyy, MMMM, d, dddd|yyyy, MMMM, d|yyyy, MMMM|yyyy, MMM, d|tt h:mm|HH:mm|MMMM, d||||",
+        "cy" or "pa" or "pa-Guru" => "dddd, d MMMM yyyy|d MMMM yyyy|MMMM yyyy|d MMM yyyy|h:mm tt|HH:mm|MMMM d|d MMM|||",
+        "da" or "da-GL" => "dddd 'den' d. MMMM yyyy|d. MMMM yyyy|MMMM yyyy|d. MMM yyyy|h.mm tt|HH.mm|d. MMMM||||",
         "de" or "de-AT" or "de-BE" or "de-CH" or "de-IT" or "de-LI" or "de-LU" or "et" or
-        "fo" or "fo-DK" or "is" or "lb" or "sl" => "dddd, d. MMMM yyyy|d. MMMM yyyy|MMMM yyyy|d. MMM yyyy|h:mm tt|HH:mm",
-        "doi" => "dddd, d, MMMM yyyy|d, MMMM yyyy|MMMM yyyy|d, MMM yyyy|h:mm tt|HH:mm",
-        "dsb" => "dddd, d. MMMM yyyy|d. MMMM yyyy|MMMM yyyy|d. MMM yyyy|h:mm tt|'zeg'. H:mm",
-        "dz" => "dddd, སྤྱི་ལོ་yyyy MMMM ཚེས་dd|སྤྱི་ལོ་yyyy MMMM ཚེས་ dd|yyyy MMMM|yyyy MMM d|h:mm tt|HH:mm",
-        "ee" or "ee-TG" => "dddd, MMMM d 'lia' yyyy|MMMM d 'lia' yyyy|MMMM yyyy|MMM d 'lia', yyyy|tt 'ga' h:mm|HH:mm",
-        "en-BW" or "en-BZ" or "en-ZA" => "dddd, dd MMMM yyyy|dd MMMM yyyy|MMMM yyyy|dd MMM yyyy|h:mm tt|HH:mm",
-        "en-DK" or "en-ID" => "dddd, d MMMM yyyy|d MMMM yyyy|MMMM yyyy|d MMM yyyy|h.mm tt|HH.mm",
-        "en-FI" => "dddd, d MMMM yyyy|d MMMM yyyy|MMMM yyyy|d MMM yyyy|h.mm tt|H.mm",
-        "en-IL" => "dddd, d MMMM yyyy|d MMMM yyyy|MMMM yyyy|d MMM yyyy|h:mm tt|H:mm",
-        "en-JP" => "dddd, MMMM d, yyyy|MMMM d, yyyy|MMMM yyyy|MMM d, yyyy|h:mm tt|H:mm",
-        "en-MT" => "dddd, d MMMM yyyy|dd MMMM yyyy|MMMM yyyy|dd MMM yyyy|h:mm tt|HH:mm",
-        "en-ZW" => "dddd, dd MMMM yyyy|dd MMMM yyyy|MMMM yyyy|dd MMM, yyyy|h:mm tt|HH:mm",
-        "eo" => "dddd, 'la' d-'a' 'de' MMMM yyyy|yyyy-MMMM-dd|MMMM yyyy|d MMM yyyy|h:mm tt|HH:mm",
-        "es" or "es-EA" or "es-GQ" or "es-IC" or "es-PH" => "dddd, d 'de' MMMM 'de' yyyy|d 'de' MMMM 'de' yyyy|MMMM 'de' yyyy|d MMM yyyy|h:mm tt|H:mm",
+        "fo" or "fo-DK" or "is" or "lb" or "sl" => "dddd, d. MMMM yyyy|d. MMMM yyyy|MMMM yyyy|d. MMM yyyy|h:mm tt|HH:mm|d. MMMM||||",
+        "doi" => "dddd, d, MMMM yyyy|d, MMMM yyyy|MMMM yyyy|d, MMM yyyy|h:mm tt|HH:mm|d MMMM||||",
+        "dsb" => "dddd, d. MMMM yyyy|d. MMMM yyyy|MMMM yyyy|d. MMM yyyy|h:mm tt|'zeg'. H:mm|d. MMMM||||H:mm:ss",
+        "dz" => "dddd, སྤྱི་ལོ་yyyy MMMM ཚེས་dd|སྤྱི་ལོ་yyyy MMMM ཚེས་ dd|yyyy MMMM|yyyy MMM d|h:mm tt|HH:mm|MMMM d|སྤྱི་MMM ཚེ་d|yyyy སྤྱི་ཟླ་MMM||",
+        "ee" or "ee-TG" => "dddd, MMMM d 'lia' yyyy|MMMM d 'lia' yyyy|MMMM yyyy|MMM d 'lia', yyyy|tt 'ga' h:mm|HH:mm|MMMM d 'lia'||||",
+        "en-001" or "en-150" or "en-AE" or "en-AG" or "en-AI" or "en-AT" or "en-AU" or "en-BB" or
+        "en-BE" or "en-BM" or "en-BS" or "en-CC" or "en-CH" or "en-CK" or "en-CM" or "en-CX" or
+        "en-CY" or "en-CZ" or "en-DE" or "en-DG" or "en-DM" or "en-EE" or "en-ER" or "en-ES" or
+        "en-FJ" or "en-FK" or "en-FM" or "en-FR" or "en-GB" or "en-GD" or "en-GE" or "en-GG" or
+        "en-GH" or "en-GI" or "en-GM" or "en-GS" or "en-GY" or "en-HK" or "en-HU" or "en-IM" or
+        "en-IN" or "en-IO" or "en-IT" or "en-JE" or "en-JM" or "en-KE" or "en-KI" or "en-KN" or
+        "en-KY" or "en-LC" or "en-LR" or "en-LS" or "en-LT" or "en-LV" or "en-MG" or "en-MO" or
+        "en-MS" or "en-MU" or "en-MW" or "en-MY" or "en-NA" or "en-NF" or "en-NG" or "en-NL" or
+        "en-NO" or "en-NR" or "en-NU" or "en-NZ" or "en-PG" or "en-PK" or "en-PL" or "en-PN" or
+        "en-PT" or "en-PW" or "en-RO" or "en-RW" or "en-SB" or "en-SC" or "en-SD" or "en-SE" or
+        "en-SG" or "en-SH" or "en-SI" or "en-SK" or "en-SL" or "en-SS" or "en-SX" or "en-SZ" or
+        "en-TC" or "en-TK" or "en-TO" or "en-TT" or "en-TV" or "en-TZ" or "en-UA" or "en-UG" or
+        "en-VC" or "en-VG" or "en-VU" or "en-WS" or "en-ZM" or "fr-CH" or "hi" or "ig" or
+        "it-CH" or "jv" or "kxv" or "kxv-Deva" or "kxv-Latn" or "kxv-Orya" or "kxv-Telu" or "lo" or
+        "mai" or "mi" or "ms" or "ms-SG" or "pcm" or "pl" or "ro" or "ro-MD" or
+        "sa" or "sq" or "sq-MK" or "sq-XK" or "sw" or "sw-CD" or "sw-KE" or "sw-UG" or
+        "xnr" or "yrl" or "yrl-CO" or "yrl-VE" => "dddd, d MMMM yyyy|d MMMM yyyy|MMMM yyyy|d MMM yyyy|h:mm tt|HH:mm|d MMMM||||",
+        "en-BW" or "en-BZ" or "en-ZA" => "dddd, dd MMMM yyyy|dd MMMM yyyy|MMMM yyyy|dd MMM yyyy|h:mm tt|HH:mm|d MMMM|dd MMM|||",
+        "en-DK" or "en-ID" => "dddd, d MMMM yyyy|d MMMM yyyy|MMMM yyyy|d MMM yyyy|h.mm tt|HH.mm|d MMMM||||",
+        "en-FI" => "dddd, d MMMM yyyy|d MMMM yyyy|MMMM yyyy|d MMM yyyy|h.mm tt|H.mm|d MMMM||||",
+        "en-IL" => "dddd, d MMMM yyyy|d MMMM yyyy|MMMM yyyy|d MMM yyyy|h:mm tt|H:mm|d MMMM||||",
+        "en-JP" => "dddd, MMMM d, yyyy|MMMM d, yyyy|MMMM yyyy|MMM d, yyyy|h:mm tt|H:mm|MMMM d||||",
+        "en-MT" => "dddd, d MMMM yyyy|dd MMMM yyyy|MMMM yyyy|dd MMM yyyy|h:mm tt|HH:mm|d MMMM|dd MMM|||",
+        "en-ZW" => "dddd, dd MMMM yyyy|dd MMMM yyyy|MMMM yyyy|dd MMM, yyyy|h:mm tt|HH:mm|d MMMM|dd MMM|||",
+        "eo" => "dddd, 'la' d-'a' 'de' MMMM yyyy|yyyy-MMMM-dd|MMMM yyyy|d MMM yyyy|h:mm tt|HH:mm|d MMMM||||",
+        "es" or "es-EA" or "es-GQ" or "es-IC" or "es-PH" => "dddd, d 'de' MMMM 'de' yyyy|d 'de' MMMM 'de' yyyy|MMMM 'de' yyyy|d MMM yyyy|h:mm tt|H:mm|d 'de' MMMM|d MMM|MMM yyyy||",
         "es-419" or "es-BO" or "es-BR" or "es-BZ" or "es-CL" or "es-CR" or "es-CU" or "es-EC" or
         "es-GT" or "es-MX" or "es-NI" or "es-PA" or "es-PE" or "es-PR" or "es-PY" or "es-SV" or
-        "es-US" or "es-UY" or "es-VE" => "dddd, d 'de' MMMM 'de' yyyy|d 'de' MMMM 'de' yyyy|MMMM 'de' yyyy|d MMM yyyy|h:mm tt|HH:mm",
-        "es-AR" or "gl" or "pt" => "dddd, d 'de' MMMM 'de' yyyy|d 'de' MMMM 'de' yyyy|MMMM 'de' yyyy|d 'de' MMM 'de' yyyy|h:mm tt|HH:mm",
-        "es-CO" or "seh" => "dddd, d 'de' MMMM 'de' yyyy|d 'de' MMMM 'de' yyyy|MMMM 'de' yyyy|d 'de' MMM 'de' yyyy|h:mm tt|H:mm",
-        "es-DO" => "dddd, d 'de' MMMM 'de' yyyy|d 'de' MMMM 'de' yyyy|MMMM 'de' yyyy|d MMM 'de' yyyy|h:mm tt|HH:mm",
-        "es-HN" => "dddd dd 'de' MMMM 'de' yyyy|dd 'de' MMMM 'de' yyyy|MMMM 'de' yyyy|d MMM yyyy|h:mm tt|HH:mm",
-        "eu" => "yyyy('e')'ko' MMMM'ren' d('a'), dddd|yyyy('e')'ko' MMMM'ren' d('a')|yyyy('e')'ko' MMMM|yyyy MMM d('a')|h:mm tt|HH:mm",
-        "fa" => "dddd d MMMM yyyy|d MMMM yyyy|MMMM yyyy|d MMM yyyy|h:mm tt|H:mm",
-        "fa-AF" => "dddd d MMMM yyyy|d MMMM yyyy|MMMM yyyy|MMM d, yyyy|h:mm tt|HH:mm",
+        "es-US" or "es-UY" or "es-VE" => "dddd, d 'de' MMMM 'de' yyyy|d 'de' MMMM 'de' yyyy|MMMM 'de' yyyy|d MMM yyyy|h:mm tt|HH:mm|d 'de' MMMM|d MMM|MMM yyyy||",
+        "es-AR" => "dddd, d 'de' MMMM 'de' yyyy|d 'de' MMMM 'de' yyyy|MMMM 'de' yyyy|d 'de' MMM 'de' yyyy|h:mm tt|HH:mm|d 'de' MMMM|d MMM|MMM yyyy||",
+        "es-CO" => "dddd, d 'de' MMMM 'de' yyyy|d 'de' MMMM 'de' yyyy|MMMM 'de' yyyy|d 'de' MMM 'de' yyyy|h:mm tt|H:mm|d 'de' MMMM||||",
+        "es-DO" => "dddd, d 'de' MMMM 'de' yyyy|d 'de' MMMM 'de' yyyy|MMMM 'de' yyyy|d MMM 'de' yyyy|h:mm tt|HH:mm|d 'de' MMMM|d MMM|MMM yyyy||",
+        "es-HN" => "dddd dd 'de' MMMM 'de' yyyy|dd 'de' MMMM 'de' yyyy|MMMM 'de' yyyy|d MMM yyyy|h:mm tt|HH:mm|d 'de' MMMM|d MMM|MMM yyyy||",
+        "eu" => "yyyy('e')'ko' MMMM'ren' d('a'), dddd|yyyy('e')'ko' MMMM'ren' d('a')|yyyy('e')'ko' MMMM|yyyy MMM d('a')|h:mm tt|HH:mm|MMMM'ren' d('a')|MMM d('a')|yyyy MMM||",
+        "fa" => "dddd d MMMM yyyy|d MMMM yyyy|MMMM yyyy|d MMM yyyy|h:mm tt|H:mm|d MMMM||||",
+        "fa-AF" => "dddd d MMMM yyyy|d MMMM yyyy|MMMM yyyy|MMM d, yyyy|h:mm tt|HH:mm|MMMM d||||",
         "ff-Adlm" or "ff-Adlm-BF" or "ff-Adlm-CM" or "ff-Adlm-GH" or "ff-Adlm-GM" or "ff-Adlm-GW" or "ff-Adlm-LR" or "ff-Adlm-MR" or
-        "ff-Adlm-NE" or "ff-Adlm-NG" or "ff-Adlm-SL" or "ff-Adlm-SN" => "dddd d MMMM⹁ yyyy|d MMMM⹁ yyyy|MMMM yyyy|d MMM⹁ yyyy|h:mm tt|HH:mm",
-        "fi" => "dddd d. MMMM yyyy|d. MMMM yyyy|MMMM yyyy|d.M.yyyy|h.mm tt|H.mm",
-        "fr-CA" => "dddd d MMMM yyyy|d MMMM yyyy|MMMM yyyy|d MMM yyyy|h 'h' mm tt|HH 'h' mm",
-        "fr-CM" => "dddd d MMMM yyyy|d MMMM yyyy|MMMM yyyy|d MMM yyyy|h:mm|HH:mm",
-        "fur" => "dddd d 'di' MMMM 'dal' yyyy|d 'di' MMMM 'dal' yyyy|MMMM 'dal' yyyy|yyyy MMM d|h:mm tt|H:mm",
-        "gaa" => "yyyy MMMM d, dddd|yyyy MMMM d|yyyy MMMM|MMM d, yyyy|h:mm tt|HH:mm",
-        "gd" => "dddd, d'mh' MMMM yyyy|d'mh' MMMM yyyy|MMMM yyyy|d MMM yyyy|h:mmtt|HH:mm",
-        "gsw" or "gsw-FR" or "gsw-LI" => "dddd, d. MMMM yyyy|d. MMMM yyyy|MMMM yyyy|yyyy MMM d|h:mm tt|HH:mm",
+        "ff-Adlm-NE" or "ff-Adlm-NG" or "ff-Adlm-SL" or "ff-Adlm-SN" => "dddd d MMMM⹁ yyyy|d MMMM⹁ yyyy|MMMM yyyy|d MMM⹁ yyyy|h:mm tt|HH:mm|d MMMM||||",
+        "fi" => "dddd d. MMMM yyyy|d. MMMM yyyy|MMMM yyyy|d.M.yyyy|h.mm tt|H.mm|d. MMMM|d.M.|||",
+        "fr-CA" => "dddd d MMMM yyyy|d MMMM yyyy|MMMM yyyy|d MMM yyyy|h 'h' mm tt|HH 'h' mm|d MMMM|||h 'h' mm 'min' ss 's' tt|HH 'h' mm 'min' ss 's'",
+        "fr-CM" => "dddd d MMMM yyyy|d MMMM yyyy|MMMM yyyy|d MMM yyyy|h:mm|HH:mm|d MMMM||||",
+        "fur" => "dddd d 'di' MMMM 'dal' yyyy|d 'di' MMMM 'dal' yyyy|MMMM 'dal' yyyy|yyyy MMM d|h:mm tt|H:mm|d 'di' MMMM|d MMM|MMM yyyy||HH:mm:ss",
+        "gaa" => "yyyy MMMM d, dddd|yyyy MMMM d|yyyy MMMM|MMM d, yyyy|h:mm tt|HH:mm|MMMM d||||",
+        "gd" => "dddd, d'mh' MMMM yyyy|d'mh' MMMM yyyy|MMMM yyyy|d MMM yyyy|h:mmtt|HH:mm|d'mh' MMMM|d MMM||h:mm:ss tt|",
+        "gl" or "pt" => "dddd, d 'de' MMMM 'de' yyyy|d 'de' MMMM 'de' yyyy|MMMM 'de' yyyy|d 'de' MMM 'de' yyyy|h:mm tt|HH:mm|d 'de' MMMM||||",
+        "gsw" or "gsw-FR" or "gsw-LI" => "dddd, d. MMMM yyyy|d. MMMM yyyy|MMMM yyyy|yyyy MMM d|h:mm tt|HH:mm|d. MMMM||||",
         "guz" or "jmc" or "kam" or "kde" or "ki" or "kln" or "ksb" or "lag" or
         "lg" or "luo" or "luy" or "mas" or "mas-TZ" or "mer" or "naq" or "nd" or
         "nyn" or "rof" or "rwk" or "saq" or "teo" or "teo-KE" or "tzm" or "vai" or
-        "vai-Vaii" or "vun" or "xog" => "dddd, d MMMM yyyy|d MMMM yyyy|MMMM yyyy|yyyy MMM d|h:mm tt|HH:mm",
-        "ha" or "ha-GH" or "ha-NE" => "dddd d MMMM, yyyy|d MMMM, yyyy|MMMM yyyy|d MMM, yyyy|h:mm tt|HH:mm",
-        "haw" => "dddd, d MMMM yyyy|d MMMM yyyy|yyyy MMMM|d MMM yyyy|h:mm tt|HH:mm",
-        "he" => "dddd, d בMMMM yyyy|d בMMMM yyyy|MMMM yyyy|d בMMM yyyy|h:mm tt|H:mm",
-        "hi-Latn" => "dddd, d MMMM yyyy|d MMMM, yyyy|MMMM yyyy|d MMM, yyyy|h:mm tt|HH:mm",
-        "hsb" => "dddd, d. MMMM yyyy|d. MMMM yyyy|MMMM yyyy|d. MMM yyyy|h:mm tt|H:mm 'hodź'.",
-        "hu" => "yyyy. MMMM d., dddd|yyyy. MMMM d.|yyyy. MMMM|yyyy. MMM d.|tt h:mm|H:mm",
-        "hy" => "yyyy թ. MMMM d, dddd|dd MMMM, yyyy թ.|yyyy թ․ MMMM|d MMM, yyyy թ.|h:mm tt|H:mm",
-        "ia" => "dddd 'le' d 'de' MMMM yyyy|d 'de' MMMM yyyy|MMMM yyyy|d MMM yyyy|h:mm tt|HH:mm",
-        "id" or "ms-ID" => "dddd, dd MMMM yyyy|d MMMM yyyy|MMMM yyyy|d MMM yyyy|h.mm tt|HH.mm",
-        "ii" => "yyyy MMMM d, dddd|yyyy MMMM d|yyyy MMMM|yyyyꈎMꆪdꑍ|tth:mm|HH:mm",
-        "iu" => "dddd, MMMM d, yyyy|MMMM d, yyyy|yyyy MMMM|MMM d, yyyy|h:mm tt|HH:mm",
-        "ja" => "yyyy年M月d日dddd|yyyy年M月d日|yyyy年M月|yyyy年M月d日|tth:mm|H:mm",
-        "jgo" or "mgo" => "dddd, yyyy MMMM dd|yyyy MMMM d|yyyy MMMM|yyyy MMM d|h:mm tt|HH:mm",
-        "ka" => "dddd, dd MMMM, yyyy|d MMMM, yyyy|MMMM, yyyy|d MMM. yyyy|h:mm tt|HH:mm",
-        "kea" => "dddd, d 'di' MMMM 'di' yyyy|d 'di' MMMM 'di' yyyy|MMMM 'di' yyyy|d MMM yyyy|h:mm tt|HH:mm",
-        "kgp" => "dddd, d 'ne' MMMM, yyyy|d 'ne' MMMM, yyyy|MMMM, yyyy|d 'ne' MMM, yyyy|h:mm tt|HH:mm",
-        "kk" or "kk-Cyrl" or "kk-KZ" => "yyyy 'ж'. d MMMM, dddd|yyyy 'ж'. d MMMM|yyyy 'ж'. MMMM|yyyy 'ж'. d MMM|h:mm tt|HH:mm",
-        "kk-Arab" => "yyyy، d- MMMM، dddd|yyyy، d- MMMM|yyyy MMMM|yyyy d- MMM|h:mm tt|HH:mm",
-        "kkj" => "dddd dd MMMM yyyy|d MMMM yyyy|yyyy MMMM|d MMM yyyy|h:mm tt|HH:mm",
-        "kn" => "dddd, MMMM d, yyyy|MMMM d, yyyy|MMMM yyyy|MMM d,yyyy|h:mm tt|HH:mm",
-        "ko" or "ko-CN" or "ko-KP" => "yyyy년 MMMM d일 dddd|yyyy년 MMMM d일|yyyy년 MMMM|yyyy년 MMM d일|tt h:mm|HH:mm",
-        "kok" or "kok-Deva" => "dddd d MMMM yyyy|d MMMM yyyy|MMMM, yyyy|d MMM, yyyy|tt h:mm|HH:mm",
-        "kok-Latn" => "dddd, d MMMM, yyyy|d MMMM, yyyy|MMMM yyyy|d MMM, yyyy|tt h:mm|HH:mm",
-        "ks" or "ks-Arab" => "dddd, MMMM d, yyyy|MMMM d, yyyy|MMMM yyyy|yyyy MMM d|h:mm tt|HH:mm",
-        "ks-Deva" or "mgh" => "dddd, d MMMM yyyy|d MMMM yyyy|yyyy MMMM|MMM d, yyyy|h:mm tt|HH:mm",
-        "ksh" => "dddd, 'dä' d. MMMM yyyy|d. MMMM yyyy|MMMM yyyy|d. MMM. yyyy|h:mm tt|H:mm",
-        "ku" or "ku-Latn" or "ku-Latn-IQ" or "ku-Latn-SY" or "ku-TR" => "dddd, d'ê' MMMM'a' yyyy'an'|d'ê' MMMM'a' yyyy'an'|MMMM'a' yyyy'an'|d MMM, yyyy|h:mm tt|HH:mm",
-        "ky" => "yyyy-'ж'., d-MMMM, dddd|yyyy-'ж'., d-MMMM|yyyy-'ж'., MMMM|yyyy-'ж'. d-MMM|h:mm tt|HH:mm",
-        "lij" => "yyyy MMMM d, dddd|yyyy MMMM d|yyyy MMMM|d MMM 'do' yyyy|h:mm tt|HH:mm",
-        "lkt" => "dddd, MMMM d, yyyy|MMMM d, yyyy|yyyy MMMM|yyyy MMM d|h:mm tt|HH:mm",
-        "lld" => "dddd, d MMMM 'dl' yyyy|d MMMM yyyy|MMMM yyyy|d MMM yyyy|h:mm tt|HH:mm",
-        "lt" => "yyyy 'm'. MMMM d 'd'., dddd|yyyy 'm'. MMMM d 'd'.|yyyy 'm'. MMMM|yyyy-MM-dd|hh:mm tt|HH:mm",
-        "lv" => "dddd, yyyy. 'gada' d. MMMM|yyyy. 'gada' d. MMMM|yyyy. 'g'. MMMM|yyyy. 'g'. d. MMM|h:mm tt|HH:mm",
-        "mk" or "ru" or "ru-BY" or "ru-KG" or "ru-KZ" or "ru-MD" or "ru-UA" => "dddd, d MMMM yyyy 'г'.|d MMMM yyyy 'г'.|MMMM yyyy 'г'.|d MMM yyyy 'г'.|h:mm tt|HH:mm",
-        "mn" => "yyyy 'оны' MMMM'ын' d, dddd 'гараг'|yyyy 'оны' MMMM'ын' d|yyyy 'оны' MMMM|yyyy 'оны' MMM'ын' d|h:mm tt|HH:mm",
-        "mn-Mong-MN" => "yyyy ᠣᠨ ᠎᠎᠎ᠤ MMMM᠎᠎ᠢᠢᠨd. dddd ᠋ᠭᠠᠷᠠᠭ|yyyy ᠋ᠣᠨ ᠤMMMM᠎᠎ ᠤᠩ d|yyyy MMMM|yyyy MMM d|h:mm tt|HH:mm",
-        "mni" or "mni-Beng" => "MMMM d, yyyy, dddd|MMMM d, yyyy|MMMM yyyy|MMM d, yyyy|h:mm tt|HH:mm",
-        "mr" => "dddd, d MMMM, yyyy|d MMMM, yyyy|MMMM yyyy|d MMM, yyyy|h:mm tt|H:mm",
-        "ms-Arab" => "dddd، d MMMM yyyy|d MMMM yyyy|yyyy MMMM|d MMM yyyy|h:mm tt|HH:mm",
-        "ms-Arab-BN" => "dd MMMM yyyy|d MMMM yyyy|yyyy MMMM|d MMM yyyy|h:mm tt|HH:mm",
-        "ms-BN" => "dd MMMM yyyy|d MMMM yyyy|MMMM yyyy|d MMM yyyy|h:mm tt|HH:mm",
-        "mt" => "dddd, d 'ta'’ MMMM yyyy|d 'ta'’ MMMM yyyy|MMMM yyyy|d 'ta'’ MMM, yyyy|h:mm tt|HH:mm",
-        "my" => "yyyy MMMM d dddd|yyyy MMMM d|yyyy MMMM|yyyy MMM d|tt h:mm|HH:mm",
-        "nb" or "nb-SJ" or "nn" or "no" => "dddd d. MMMM yyyy|d. MMMM yyyy|MMMM yyyy|d. MMM yyyy|h:mm tt|HH:mm",
-        "nds" or "nds-NL" => "yyyy MMMM d, dddd|yyyy MMMM d|yyyy MMMM|d. MMM yyyy|'Kl'. h.mm tt|'Kl'. H.mm",
-        "nnh" => "dddd , 'lyɛ'̌ʼ d 'na' MMMM, yyyy|'lyɛ'̌ʼ d 'na' MMMM, yyyy|yyyy MMMM|'lyɛ'̌ʼ d 'na' MMMM, yyyy|h:mm tt|HH:mm",
-        "nqo" => "yyyy MMMM d, dddd|yyyy MMMM d|yyyy MMMM|yyyy / dd MMM|h:mm tt|HH:mm",
-        "oc" or "oc-ES" => "yyyy MMMM d, dddd|yyyy MMMM d|yyyy MMMM|d MMM yyyy|h'h'mm tt|HH'h'mm",
-        "os" or "os-RU" => "dddd, d MMMM, yyyy 'аз'|d MMMM, yyyy 'аз'|yyyy MMMM|yyyy MMM d|h:mm tt|HH:mm",
-        "pa-Arab" => "dddd, dd MMMM yyyy|d MMMM yyyy|yyyy MMMM|yyyy MMM d|h:mm tt|HH:mm",
-        "prg" => "yyyy MMMM d, dddd|yyyy MMMM d|yyyy MMMM|dd.MM 'st'. yyyy|h:mm tt|HH:mm",
-        "ps" or "ps-PK" => "dddd د yyyy د MMMM d|yyyy MMMM d|yyyy MMMM|yyyy MMM d|h:mm tt|HH:mm",
+        "vai-Vaii" or "vun" or "xog" => "dddd, d MMMM yyyy|d MMMM yyyy|MMMM yyyy|yyyy MMM d|h:mm tt|HH:mm|MMMM d||||",
+        "ha" or "ha-GH" or "ha-NE" => "dddd d MMMM, yyyy|d MMMM, yyyy|MMMM yyyy|d MMM, yyyy|h:mm tt|HH:mm|MMMM d||||",
+        "haw" => "dddd, d MMMM yyyy|d MMMM yyyy|yyyy MMMM|d MMM yyyy|h:mm tt|HH:mm|MMMM d|d MMM|MMM yyyy||",
+        "he" => "dddd, d בMMMM yyyy|d בMMMM yyyy|MMMM yyyy|d בMMM yyyy|h:mm tt|H:mm|d בMMMM||||",
+        "hi-Latn" => "dddd, d MMMM yyyy|d MMMM, yyyy|MMMM yyyy|d MMM, yyyy|h:mm tt|HH:mm|d MMMM||||",
+        "hsb" => "dddd, d. MMMM yyyy|d. MMMM yyyy|MMMM yyyy|d. MMM yyyy|h:mm tt|H:mm 'hodź'.|d. MMMM||||H:mm:ss",
+        "hu" => "yyyy. MMMM d., dddd|yyyy. MMMM d.|yyyy. MMMM|yyyy. MMM d.|tt h:mm|H:mm|MMMM d.||||",
+        "hy" => "yyyy թ. MMMM d, dddd|dd MMMM, yyyy թ.|yyyy թ․ MMMM|d MMM, yyyy թ.|h:mm tt|H:mm|MMMM d|d MMM|yyyy թ. MMM||",
+        "ia" => "dddd 'le' d 'de' MMMM yyyy|d 'de' MMMM yyyy|MMMM yyyy|d MMM yyyy|h:mm tt|HH:mm|d 'de' MMMM|d MMM|||",
+        "id" or "ms-ID" => "dddd, dd MMMM yyyy|d MMMM yyyy|MMMM yyyy|d MMM yyyy|h.mm tt|HH.mm|d MMMM||||",
+        "ii" => "yyyy MMMM d, dddd|yyyy MMMM d|yyyy MMMM|yyyyꈎMꆪdꑍ|tth:mm|HH:mm|MMMM dꑍ||||",
+        "iu" => "dddd, MMMM d, yyyy|MMMM d, yyyy|yyyy MMMM|MMM d, yyyy|h:mm tt|HH:mm|MMMM d||MMM yyyy||",
+        "ja" => "yyyy年M月d日dddd|yyyy年M月d日|yyyy年M月|yyyy年M月d日|tth:mm|H:mm|M月d日||||",
+        "jgo" or "mgo" => "dddd, yyyy MMMM dd|yyyy MMMM d|yyyy MMMM|yyyy MMM d|h:mm tt|HH:mm|MMMM d||||",
+        "ka" => "dddd, dd MMMM, yyyy|d MMMM, yyyy|MMMM, yyyy|d MMM. yyyy|h:mm tt|HH:mm|d MMMM||MMM. yyyy||",
+        "kea" => "dddd, d 'di' MMMM 'di' yyyy|d 'di' MMMM 'di' yyyy|MMMM 'di' yyyy|d MMM yyyy|h:mm tt|HH:mm|d 'di' MMMM|d MMM|MMM yyyy||",
+        "kgp" => "dddd, d 'ne' MMMM, yyyy|d 'ne' MMMM, yyyy|MMMM, yyyy|d 'ne' MMM, yyyy|h:mm tt|HH:mm|d 'ne' MMMM||||",
+        "kk" or "kk-Cyrl" or "kk-KZ" => "yyyy 'ж'. d MMMM, dddd|yyyy 'ж'. d MMMM|yyyy 'ж'. MMMM|yyyy 'ж'. d MMM|h:mm tt|HH:mm|d MMMM||||",
+        "kk-Arab" => "yyyy، d- MMMM، dddd|yyyy، d- MMMM|yyyy MMMM|yyyy d- MMM|h:mm tt|HH:mm|d- MMMM||||",
+        "kkj" => "dddd dd MMMM yyyy|d MMMM yyyy|yyyy MMMM|d MMM yyyy|h:mm tt|HH:mm|MMMM d|d MMM|MMM yyyy||",
+        "kn" => "dddd, MMMM d, yyyy|MMMM d, yyyy|MMMM yyyy|MMM d,yyyy|h:mm tt|HH:mm|d MMMM||||",
+        "ko" or "ko-CN" or "ko-KP" => "yyyy년 MMMM d일 dddd|yyyy년 MMMM d일|yyyy년 MMMM|yyyy년 MMM d일|tt h:mm|HH:mm|MMMM d일||||H시 m분 s초",
+        "kok" or "kok-Deva" => "dddd d MMMM yyyy|d MMMM yyyy|MMMM, yyyy|d MMM, yyyy|tt h:mm|HH:mm|d MMMM||MMM yyyy||",
+        "kok-Latn" => "dddd, d MMMM, yyyy|d MMMM, yyyy|MMMM yyyy|d MMM, yyyy|tt h:mm|HH:mm|d MMMM||||",
+        "ks" or "ks-Arab" => "dddd, MMMM d, yyyy|MMMM d, yyyy|MMMM yyyy|yyyy MMM d|h:mm tt|HH:mm|MMMM d||||",
+        "ks-Deva" => "dddd, d MMMM yyyy|d MMMM yyyy|yyyy MMMM|MMM d, yyyy|h:mm tt|HH:mm|MMMM d||||",
+        "ksh" => "dddd, 'dä' d. MMMM yyyy|d. MMMM yyyy|MMMM yyyy|d. MMM. yyyy|h:mm tt|H:mm|d. MMMM||||",
+        "ku" or "ku-Latn" or "ku-Latn-IQ" or "ku-Latn-SY" or "ku-TR" => "dddd, d'ê' MMMM'a' yyyy'an'|d'ê' MMMM'a' yyyy'an'|MMMM'a' yyyy'an'|d MMM, yyyy|h:mm tt|HH:mm|d'ê' MMMM'ê'|d MMM|MMM, yyyy||",
+        "ky" => "yyyy-'ж'., d-MMMM, dddd|yyyy-'ж'., d-MMMM|yyyy-'ж'., MMMM|yyyy-'ж'. d-MMM|h:mm tt|HH:mm|d-MMMM||yyyy-'ж'. MMM||",
+        "lij" => "yyyy MMMM d, dddd|yyyy MMMM d|yyyy MMMM|d MMM 'do' yyyy|h:mm tt|HH:mm|MMMM d||||",
+        "lkt" => "dddd, MMMM d, yyyy|MMMM d, yyyy|yyyy MMMM|yyyy MMM d|h:mm tt|HH:mm|MMMM d||||",
+        "lld" => "dddd, d MMMM 'dl' yyyy|d MMMM yyyy|MMMM yyyy|d MMM yyyy|h:mm tt|HH:mm|d MMMM||||",
+        "lt" => "yyyy 'm'. MMMM d 'd'., dddd|yyyy 'm'. MMMM d 'd'.|yyyy 'm'. MMMM|yyyy-MM-dd|hh:mm tt|HH:mm|MMMM d 'd'.|MM-dd|yyyy-MM||",
+        "lv" => "dddd, yyyy. 'gada' d. MMMM|yyyy. 'gada' d. MMMM|yyyy. 'g'. MMMM|yyyy. 'g'. d. MMM|h:mm tt|HH:mm|d. MMMM||||",
+        "mgh" => "dddd, d MMMM yyyy|d MMMM yyyy|yyyy MMMM|MMM d, yyyy|h:mm tt|HH:mm|MMMM d||MMM yyyy||",
+        "mk" or "ru" or "ru-BY" or "ru-KG" or "ru-KZ" or "ru-MD" or "ru-UA" => "dddd, d MMMM yyyy 'г'.|d MMMM yyyy 'г'.|MMMM yyyy 'г'.|d MMM yyyy 'г'.|h:mm tt|HH:mm|d MMMM||||",
+        "mn" => "yyyy 'оны' MMMM'ын' d, dddd 'гараг'|yyyy 'оны' MMMM'ын' d|yyyy 'оны' MMMM|yyyy 'оны' MMM'ын' d|h:mm tt|HH:mm|MMMM'ын' d||||",
+        "mn-Mong-MN" => "yyyy ᠣᠨ ᠎᠎᠎ᠤ MMMM᠎᠎ᠢᠢᠨd. dddd ᠋ᠭᠠᠷᠠᠭ|yyyy ᠋ᠣᠨ ᠤMMMM᠎᠎ ᠤᠩ d|yyyy MMMM|yyyy MMM d|h:mm tt|HH:mm|MMMM d||||",
+        "mni" or "mni-Beng" => "MMMM d, yyyy, dddd|MMMM d, yyyy|MMMM yyyy|MMM d, yyyy|h:mm tt|HH:mm|MMMM d||||",
+        "mr" => "dddd, d MMMM, yyyy|d MMMM, yyyy|MMMM yyyy|d MMM, yyyy|h:mm tt|H:mm|d MMMM||||",
+        "ms-Arab" => "dddd، d MMMM yyyy|d MMMM yyyy|yyyy MMMM|d MMM yyyy|h:mm tt|HH:mm|d MMMM||MMM yyyy||",
+        "ms-Arab-BN" => "dd MMMM yyyy|d MMMM yyyy|yyyy MMMM|d MMM yyyy|h:mm tt|HH:mm|d MMMM||MMM yyyy||",
+        "ms-BN" => "dd MMMM yyyy|d MMMM yyyy|MMMM yyyy|d MMM yyyy|h:mm tt|HH:mm|d MMMM||||",
+        "mt" => "dddd, d 'ta'’ MMMM yyyy|d 'ta'’ MMMM yyyy|MMMM yyyy|d 'ta'’ MMM, yyyy|h:mm tt|HH:mm|d 'ta'’ MMMM|MMM d|||",
+        "my" => "yyyy MMMM d dddd|yyyy MMMM d|yyyy MMMM|yyyy MMM d|tt h:mm|HH:mm|MMMM d||||",
+        "nb" or "nb-SJ" or "nn" or "no" => "dddd d. MMMM yyyy|d. MMMM yyyy|MMMM yyyy|d. MMM yyyy|h:mm tt|HH:mm|d. MMMM||||",
+        "nds" or "nds-NL" => "yyyy MMMM d, dddd|yyyy MMMM d|yyyy MMMM|d. MMM yyyy|'Kl'. h.mm tt|'Kl'. H.mm|MMMM d|||'Klock' h.mm:ss tt|'Klock' H.mm:ss",
+        "nnh" => "dddd , 'lyɛ'̌ʼ d 'na' MMMM, yyyy|'lyɛ'̌ʼ d 'na' MMMM, yyyy|yyyy MMMM|'lyɛ'̌ʼ d 'na' MMMM, yyyy|h:mm tt|HH:mm|MMMM d||MMM yyyy||",
+        "nqo" => "yyyy MMMM d, dddd|yyyy MMMM d|yyyy MMMM|yyyy / dd MMM|h:mm tt|HH:mm|MMMM d||||",
+        "oc" or "oc-ES" => "yyyy MMMM d, dddd|yyyy MMMM d|yyyy MMMM|d MMM yyyy|h'h'mm tt|HH'h'mm|MMMM d|||h'h'mm:ss tt|HH'h'mm ss 'seg'.",
+        "os" or "os-RU" => "dddd, d MMMM, yyyy 'аз'|d MMMM, yyyy 'аз'|yyyy MMMM|yyyy MMM d|h:mm tt|HH:mm|MMMM d|d MMM|MMM yyyy||",
+        "pa-Arab" => "dddd, dd MMMM yyyy|d MMMM yyyy|yyyy MMMM|yyyy MMM d|h:mm tt|HH:mm|MMMM d||MMM yyyy||",
+        "prg" => "yyyy MMMM d, dddd|yyyy MMMM d|yyyy MMMM|dd.MM 'st'. yyyy|h:mm tt|HH:mm|MMMM d||||",
+        "ps" or "ps-PK" => "dddd د yyyy د MMMM d|yyyy MMMM d|yyyy MMMM|yyyy MMM d|h:mm tt|HH:mm|MMMM d||||",
         "pt-AO" or "pt-CH" or "pt-CV" or "pt-GQ" or "pt-GW" or "pt-LU" or "pt-MO" or "pt-MZ" or
-        "pt-PT" or "pt-ST" or "pt-TL" => "dddd, d 'de' MMMM 'de' yyyy|d 'de' MMMM 'de' yyyy|MMMM 'de' yyyy|d/MM/yyyy|h:mm tt|HH:mm",
-        "qu" or "qu-BO" or "qu-EC" => "dddd, d MMMM, yyyy|d MMMM yyyy|MMMM yyyy|d MMM yyyy|h:mm tt|HH:mm",
-        "rm" => "dddd, 'ils' d MMMM yyyy|d MMMM yyyy|MMMM yyyy|d MMM yyyy|h:mm tt|HH:mm",
-        "rw" => "yyyy MMMM d, dddd|yyyy MMMM d|MMMM yyyy|d MMMM yyyy|h:mm tt|HH:mm",
-        "sah" => "yyyy 'сыл' MMMM d 'күнэ', dddd|yyyy, MMMM d|yyyy MMMM|yyyy MMM d|h:mm tt|HH:mm",
-        "sat" or "sat-Olck" => "dddd, d MMMM yyyy|d MMMM yyyy|yyyy MMMM|yyyy MMM d|h:mm tt|HH:mm",
-        "sbp" or "vai-Latn" => "dddd, d MMMM yyyy|d MMMM yyyy|yyyy MMMM|MMM d yyyy|h:mm tt|HH:mm",
-        "sc" => "dddd d 'de' MMMM 'de' 'su' yyyy|d 'de' MMMM 'de' 'su' yyyy|MMMM 'de' 'su' yyyy|d 'de' MMM yyyy|h:mm tt|HH:mm",
-        "sd" or "sd-Arab" => "dddd, MMMM d, yyyy|yyyy MMMM d|yyyy MMMM|yyyy MMM d|h:mm tt|HH:mm",
-        "sg" or "shi" or "shi-Latn" or "shi-Tfng" => "dddd d MMMM yyyy|d MMMM yyyy|MMMM yyyy|yyyy MMM d|h:mm tt|HH:mm",
-        "shn" or "shn-TH" => "yyyy MMMM d - dddd|yyyy MMMM d|yyyy MMMM|yyyy MMM d|h:mm tt|HH:mm",
-        "si" => "yyyy MMMM d, dddd|yyyy MMMM d|yyyy MMMM|yyyy MMM d|tt h.mm|HH.mm",
-        "smn" => "dddd, MMMM d. yyyy|MMMM d. yyyy|MMMM yyyy|MMM d. yyyy|h.mm tt|H.mm",
+        "pt-PT" or "pt-ST" or "pt-TL" => "dddd, d 'de' MMMM 'de' yyyy|d 'de' MMMM 'de' yyyy|MMMM 'de' yyyy|d/MM/yyyy|h:mm tt|HH:mm|d 'de' MMMM|d/MM|MM/yyyy||",
+        "qu" or "qu-BO" or "qu-EC" => "dddd, d MMMM, yyyy|d MMMM yyyy|MMMM yyyy|d MMM yyyy|h:mm tt|HH:mm|d MMMM||||",
+        "rm" => "dddd, 'ils' d MMMM yyyy|d MMMM yyyy|MMMM yyyy|d MMM yyyy|h:mm tt|HH:mm|d MMMM||||",
+        "rw" => "yyyy MMMM d, dddd|yyyy MMMM d|MMMM yyyy|d MMMM yyyy|h:mm tt|HH:mm|d MMMM||||",
+        "sah" => "yyyy 'сыл' MMMM d 'күнэ', dddd|yyyy, MMMM d|yyyy MMMM|yyyy MMM d|h:mm tt|HH:mm|MMMM d||||",
+        "sat" or "sat-Olck" => "dddd, d MMMM yyyy|d MMMM yyyy|yyyy MMMM|yyyy MMM d|h:mm tt|HH:mm|MMMM d||||",
+        "sbp" or "vai-Latn" => "dddd, d MMMM yyyy|d MMMM yyyy|yyyy MMMM|MMM d yyyy|h:mm tt|HH:mm|MMMM d||MMM yyyy||",
+        "sc" => "dddd d 'de' MMMM 'de' 'su' yyyy|d 'de' MMMM 'de' 'su' yyyy|MMMM 'de' 'su' yyyy|d 'de' MMM yyyy|h:mm tt|HH:mm|d 'de' MMMM||MMM yyyy||",
+        "sd" or "sd-Arab" => "dddd, MMMM d, yyyy|yyyy MMMM d|yyyy MMMM|yyyy MMM d|h:mm tt|HH:mm|MMMM d||||",
+        "seh" => "dddd, d 'de' MMMM 'de' yyyy|d 'de' MMMM 'de' yyyy|MMMM 'de' yyyy|d 'de' MMM 'de' yyyy|h:mm tt|H:mm|d MMMM||||HH:mm:ss",
+        "sg" or "shi" or "shi-Latn" or "shi-Tfng" => "dddd d MMMM yyyy|d MMMM yyyy|MMMM yyyy|yyyy MMM d|h:mm tt|HH:mm|d MMMM||||",
+        "shn" or "shn-TH" => "yyyy MMMM d - dddd|yyyy MMMM d|yyyy MMMM|yyyy MMM d|h:mm tt|HH:mm|MMMM d||||",
+        "si" => "yyyy MMMM d, dddd|yyyy MMMM d|yyyy MMMM|yyyy MMM d|tt h.mm|HH.mm|MMMM d||||",
+        "sk" => "dddd d. MMMM yyyy|d. MMMM yyyy|MMMM yyyy|d. M. yyyy|h:mm tt|H:mm|d. MMMM|d. M.|M/yyyy||",
+        "smn" => "dddd, MMMM d. yyyy|MMMM d. yyyy|MMMM yyyy|MMM d. yyyy|h.mm tt|H.mm|MMMM d.||||",
         "sr" or "sr-Cyrl" or "sr-Cyrl-BA" or "sr-Cyrl-ME" or "sr-Cyrl-XK" or "sr-Latn" or "sr-Latn-BA" or "sr-Latn-ME" or
-        "sr-Latn-XK" => "dddd, d. MMMM yyyy.|d. MMMM yyyy.|MMMM yyyy.|d. MMM yyyy.|h:mm tt|HH:mm",
-        "su" or "su-Latn" => "dddd, d MMMM yyyy|d MMMM yyyy|MMMM yyyy|d MMM, yyyy|h.mm tt|HH.mm",
-        "sv-FI" => "dddd d MMMM yyyy|d MMMM yyyy|MMMM yyyy|d MMM yyyy|h.mm tt|HH.mm",
-        "syr" or "syr-SY" => "dddd، d ܒMMMM yyyy|d ܒMMMM yyyy|MMMM yyyy|d ܒMMM yyyy|h:mm tt|HH:mm",
-        "te" => "d, MMMM yyyy, dddd|d MMMM, yyyy|MMMM yyyy|d, MMM yyyy|h:mm tt|HH:mm",
-        "tg" => "dddd, dd MMMM yyyy|dd MMMM yyyy|MMMM yyyy|d MMM yyyy|h:mm tt|HH:mm",
-        "th" => "ddddที่ d MMMM yyyy|d MMMM yyyy|MMMM yyyy|d MMM yyyy|h:mm tt|HH:mm น.",
-        "ti" or "ti-ER" => "dddd፣ d MMMM yyyy|MMMM d, yyyy|MMMM yyyy|d MMM yyyy|h:mm tt|HH:mm",
-        "tk" => "d MMMM yyyy dddd|d MMMM yyyy|MMMM yyyy|d MMM yyyy|h:mm tt|HH:mm",
-        "tok" => "'sike' #yyyy 'la' MMM 'la' 'suno' #d|'tenpo' 'sike' #yyyy 'la' 'tenpo' MMMM 'la' 'tenpo' 'suno' #d|#yyyy 'la' MMMM|'sike' #yyyy ) #M ) #d|#h:mm tt|#HH:mm",
-        "tr" or "tr-CY" => "d MMMM yyyy dddd|d MMMM yyyy|MMMM yyyy|d MMM yyyy|tt h:mm|HH:mm",
-        "tt" => "d MMMM, yyyy 'ел', dddd|d MMMM, yyyy 'ел'|yyyy 'ел', MMMM|yyyy 'ел', d MMM|h:mm tt|HH:mm",
-        "tyv" => "yyyy'ч' MMMM d, dddd|yyyy'ч' MMMM d|yyyy'ч' MMMM|yyyy'ч' MMM d|h:mm tt|HH:mm",
-        "ug" => "yyyy d-MMMM، dddd|d-MMMM، yyyy|yyyy MMMM|yyyy d-MMM|h:mm tt|HH:mm",
-        "uk" => "dddd, d MMMM yyyy 'р'.|d MMMM yyyy 'р'.|MMMM yyyy 'р'.|d MMM yyyy 'р'.|h:mm tt|HH:mm",
-        "ur" or "ur-IN" => "dddd، d MMMM، yyyy|d MMMM، yyyy|MMMM yyyy|d MMM، yyyy|h:mm tt|HH:mm",
-        "uz" or "uz-Latn" => "dddd, d-MMMM, yyyy|d-MMMM, yyyy|MMMM, yyyy|d-MMM, yyyy|h:mm tt|HH:mm",
-        "uz-Cyrl" => "dddd, dd MMMM, yyyy|d MMMM, yyyy|MMMM, yyyy|d MMM, yyyy|h:mm tt|HH:mm",
-        "vi" => "dddd, d MMMM, yyyy|d MMMM, yyyy|MMMM 'năm' yyyy|d MMM, yyyy|h:mm tt|H:mm",
-        "wae" => "dddd, d. MMMM yyyy|d. MMMM yyyy|yyyy MMMM|d. MMM yyyy|h:mm tt|HH:mm",
-        "wo" => "dddd, d MMM, yyyy|d MMMM, yyyy|MMMM yyyy|d MMM yyyy|h:mm tt|HH:mm",
-        "yi" => "dddd, dטן MMMM yyyy|dטן MMMM yyyy|yyyy MMMM|dטן MMM yyyy|h:mm tt|HH:mm",
-        "yo" or "yo-BJ" => "dddd, d MMM yyyy|d MMM yyyy|MMMM yyyy|d MMM yyyy|h:mm tt|HH:mm",
-        "yue" or "yue-Hans" or "yue-Hant" or "yue-Hant-CN" or "yue-Hant-MO" or "zh-Hant" or "zh-Hant-MY" => "yyyy年M月d日 dddd|yyyy年M月d日|yyyy年M月|yyyy年M月d日|tth:mm|HH:mm",
-        "za" => "yyyy MMMM d, dddd|yyyy MMMM d|yyyy MMMM|'bi' yyyy 'ndwen' M 'ngoenz' d|tt h:mm|HH:mm",
-        "zgh" => "dddd d MMMM yyyy|d MMMM yyyy|yyyy MMMM|yyyy MMM d|h:mm tt|HH:mm",
-        "zh" or "zh-Hans" or "zh-Hans-HK" or "zh-Hans-MO" or "zh-Hans-MY" or "zh-Hans-SG" or "zh-Hant-HK" or "zh-Hant-MO" => "yyyy年M月d日dddd|yyyy年M月d日|yyyy年M月|yyyy年M月d日|tth:mm|HH:mm",
+        "sr-Latn-XK" => "dddd, d. MMMM yyyy.|d. MMMM yyyy.|MMMM yyyy.|d. MMM yyyy.|h:mm tt|HH:mm|d. MMMM||||",
+        "su" or "su-Latn" => "dddd, d MMMM yyyy|d MMMM yyyy|MMMM yyyy|d MMM, yyyy|h.mm tt|HH.mm|d MMMM||||",
+        "sv-FI" => "dddd d MMMM yyyy|d MMMM yyyy|MMMM yyyy|d MMM yyyy|h.mm tt|HH.mm|d MMMM||||",
+        "syr" or "syr-SY" => "dddd، d ܒMMMM yyyy|d ܒMMMM yyyy|MMMM yyyy|d ܒMMM yyyy|h:mm tt|HH:mm|d ܒMMMM||||",
+        "ta" or "ta-LK" or "ta-MY" or "ta-SG" => "dddd, d MMMM, yyyy|d MMMM, yyyy|MMMM yyyy|d MMM, yyyy|h:mm tt|HH:mm|d MMMM|MMM d|||",
+        "te" => "d, MMMM yyyy, dddd|d MMMM, yyyy|MMMM yyyy|d, MMM yyyy|h:mm tt|HH:mm|d MMMM||||",
+        "tg" => "dddd, dd MMMM yyyy|dd MMMM yyyy|MMMM yyyy|d MMM yyyy|h:mm tt|HH:mm|d MMMM||||",
+        "th" => "ddddที่ d MMMM yyyy|d MMMM yyyy|MMMM yyyy|d MMM yyyy|h:mm tt|HH:mm น.|d MMMM||||HH:mm:ss",
+        "ti" or "ti-ER" => "dddd፣ d MMMM yyyy|MMMM d, yyyy|MMMM yyyy|d MMM yyyy|h:mm tt|HH:mm|d MMMM||||",
+        "tk" => "d MMMM yyyy dddd|d MMMM yyyy|MMMM yyyy|d MMM yyyy|h:mm tt|HH:mm|d MMMM||||",
+        "tok" => "'sike' #yyyy 'la' MMM 'la' 'suno' #d|'tenpo' 'sike' #yyyy 'la' 'tenpo' MMMM 'la' 'tenpo' 'suno' #d|#yyyy 'la' MMMM|'sike' #yyyy ) #M ) #d|#h:mm tt|#HH:mm|MMMM d||yyyy MMM||",
+        "tr" or "tr-CY" => "d MMMM yyyy dddd|d MMMM yyyy|MMMM yyyy|d MMM yyyy|tt h:mm|HH:mm|d MMMM||||",
+        "tt" => "d MMMM, yyyy 'ел', dddd|d MMMM, yyyy 'ел'|yyyy 'ел', MMMM|yyyy 'ел', d MMM|h:mm tt|HH:mm|d MMMM||||",
+        "tyv" => "yyyy'ч' MMMM d, dddd|yyyy'ч' MMMM d|yyyy'ч' MMMM|yyyy'ч' MMM d|h:mm tt|HH:mm|MMMM d||||",
+        "ug" => "yyyy d-MMMM، dddd|d-MMMM، yyyy|yyyy MMMM|yyyy d-MMM|h:mm tt|HH:mm|d-MMMM||||",
+        "uk" => "dddd, d MMMM yyyy 'р'.|d MMMM yyyy 'р'.|MMMM yyyy 'р'.|d MMM yyyy 'р'.|h:mm tt|HH:mm|d MMMM||||",
+        "ur" or "ur-IN" => "dddd، d MMMM، yyyy|d MMMM، yyyy|MMMM yyyy|d MMM، yyyy|h:mm tt|HH:mm|d MMMM||||",
+        "uz" or "uz-Latn" => "dddd, d-MMMM, yyyy|d-MMMM, yyyy|MMMM, yyyy|d-MMM, yyyy|h:mm tt|HH:mm|d-MMMM||||",
+        "uz-Cyrl" => "dddd, dd MMMM, yyyy|d MMMM, yyyy|MMMM, yyyy|d MMM, yyyy|h:mm tt|HH:mm|d MMMM||||",
+        "vi" => "dddd, d MMMM, yyyy|d MMMM, yyyy|MMMM 'năm' yyyy|d MMM, yyyy|h:mm tt|H:mm|d MMMM||MMM yyyy||HH:mm:ss",
+        "wae" => "dddd, d. MMMM yyyy|d. MMMM yyyy|yyyy MMMM|d. MMM yyyy|h:mm tt|HH:mm|MMMM d|d. MMM|MMM yyyy||",
+        "wo" => "dddd, d MMM, yyyy|d MMMM, yyyy|MMMM yyyy|d MMM yyyy|h:mm tt|HH:mm|d MMMM||||",
+        "yi" => "dddd, dטן MMMM yyyy|dטן MMMM yyyy|yyyy MMMM|dטן MMM yyyy|h:mm tt|HH:mm|MMMM d||MMM yyyy||",
+        "yo" or "yo-BJ" => "dddd, d MMM yyyy|d MMM yyyy|MMMM yyyy|d MMM yyyy|h:mm tt|HH:mm|d MMMM||||",
+        "yue" or "yue-Hans" or "yue-Hant" or "yue-Hant-CN" or "yue-Hant-MO" or "zh-Hant" or "zh-Hant-MY" => "yyyy年M月d日 dddd|yyyy年M月d日|yyyy年M月|yyyy年M月d日|tth:mm|HH:mm|M月d日||||",
+        "za" => "yyyy MMMM d, dddd|yyyy MMMM d|yyyy MMMM|'bi' yyyy 'ndwen' M 'ngoenz' d|tt h:mm|HH:mm|MMMM d||||",
+        "zgh" => "dddd d MMMM yyyy|d MMMM yyyy|yyyy MMMM|yyyy MMM d|h:mm tt|HH:mm|MMMM d|d MMM|MMM yyyy||",
+        "zh" or "zh-Hans" or "zh-Hans-HK" or "zh-Hans-MO" or "zh-Hans-MY" or "zh-Hans-SG" or "zh-Hant-HK" or "zh-Hant-MO" => "yyyy年M月d日dddd|yyyy年M月d日|yyyy年M月|yyyy年M月d日|tth:mm|HH:mm|M月d日||||",
         _ => null,
     };
 
@@ -1042,65 +1047,243 @@ internal static partial class LocaleData
 
     internal static string? Separators(string tag) => tag switch
     {
-        "aa" or "ab" or "ak" or "am" or "an" or "ann" or "apc" or "ar" or
-        "arn" or "as" or "asa" or "bal" or "bem" or "bew" or "bez" or "bgc" or
-        "bho" or "blt" or "bm" or "bn" or "bo" or "bqi" or "brx" or "bss" or
-        "byn" or "cad" or "cch" or "ccp" or "ce" or "ceb" or "cgg" or "cho" or
-        "chr" or "cic" or "co" or "cop" or "csw" or "cu" or "cy" or "dav" or
-        "doi" or "dv" or "dz" or "ebu" or "ee" or "en" or "es-419" or "es-BR" or
+        "aa" or "ab" or "ak" or "am" or "an" or "ann" or "apc" or "arn" or
+        "asa" or "bal" or "bem" or "bew" or "bez" or "bgc" or "bho" or "blt" or
+        "bm" or "bo" or "bqi" or "bss" or "byn" or "cad" or "cch" or "ceb" or
+        "cgg" or "cho" or "chr" or "cic" or "co" or "cop" or "csw" or "cu" or
+        "cy" or "dav" or "doi" or "dv" or "ebu" or "en" or "es-419" or "es-BR" or
         "es-BZ" or "es-CU" or "es-DO" or "es-GT" or "es-HN" or "es-MX" or "es-NI" or "es-PA" or
         "es-PE" or "es-PR" or "es-SV" or "es-US" or "fil" or "frr" or "ga" or "gaa" or
-        "gd" or "gez" or "gn" or "gu" or "guz" or "gv" or "ha" or "haw" or
-        "he" or "hi" or "hnj" or "ig" or "ii" or "io" or "iu" or "ja" or
-        "jbo" or "jmc" or "kaa" or "kaj" or "kam" or "kcg" or "kde" or "kek" or
-        "ken" or "ki" or "kk-Arab" or "kln" or "km" or "kn" or "ko" or "kok" or
-        "kpe" or "ks-Deva" or "ksb" or "ku-Arab" or "kw" or "kxv" or "la" or "lag" or
-        "lg" or "lkt" or "ltg" or "luo" or "luy" or "lzz" or "mai" or "mas" or
-        "mdf" or "mer" or "mg" or "mgo" or "mhn" or "mi" or "mic" or "ml" or
-        "mn" or "mni" or "moh" or "mr" or "ms" or "mt" or "mus" or "mww" or
-        "my" or "myv" or "naq" or "nd" or "ne" or "nso" or "nus" or "nv" or
-        "ny" or "nyn" or "oka" or "om" or "or" or "osa" or "pa" or "pap" or
-        "pcm" or "pi" or "pis" or "qu" or "quc" or "raj" or "rhg" or "rif" or
-        "rof" or "rwk" or "sa" or "saq" or "sat" or "sbp" or "sd-Deva" or "sgs" or
-        "shn" or "si" or "sid" or "skr" or "sma" or "smj" or "sms" or "sn" or
-        "so" or "ssy" or "st" or "suz" or "sw" or "syr" or "ta" or "te" or
-        "teo" or "th" or "ti" or "tig" or "to" or "tpi" or "trv" or "trw" or
-        "ug" or "und" or "ur" or "vai" or "vo" or "vun" or "wa" or "wal" or
-        "wbp" or "xnr" or "xog" or "yi" or "yo" or "yue" or "za" or "zh" or
-        "zu" => ".|,",
-        "af" or "agq" or "bas" or "be" or "bg" or "blo" or "br" or "bua" or
-        "cs" or "cv" or "de-AT" or "dua" or "dyo" or "en-CZ" or "en-EE" or "en-FI" or
-        "en-HU" or "en-LT" or "en-LV" or "en-NO" or "en-PT" or "en-SE" or "en-SK" or "en-UA" or
-        "en-ZA" or "es-CR" or "et" or "ewo" or "ff" or "fi" or "fr-CA" or "ht" or
-        "hu" or "hy" or "ie" or "ka" or "kab" or "kea" or "kk" or "ksf" or
-        "ksh" or "ky" or "lt" or "lv" or "nb" or "nmg" or "nn" or "no" or
-        "nr" or "oc" or "os" or "pl" or "prg" or "pt-AO" or "pt-CH" or "pt-CV" or
-        "pt-GQ" or "pt-GW" or "pt-LU" or "pt-MO" or "pt-MZ" or "pt-PT" or "pt-ST" or "pt-TL" or
-        "ru" or "sah" or "se" or "shi" or "sk" or "smn" or "sq" or "ss" or
-        "sv" or "szl" or "tg" or "tk" or "tok" or "ts" or "tt" or "tzm" or
-        "uk" or "uz" or "ve" or "yav" or "zgh" => ",| ",
+        "gd" or "gez" or "gn" or "guz" or "gv" or "ha" or "haw" or "hnj" or
+        "ig" or "ii" or "io" or "iu" or "ja" or "jbo" or "jmc" or "kaa" or
+        "kaj" or "kam" or "kcg" or "kde" or "kek" or "ken" or "ki" or "kk-Arab" or
+        "kln" or "km" or "kn" or "ko" or "kpe" or "ks-Deva" or "ksb" or "ku-Arab" or
+        "kw" or "la" or "lag" or "lg" or "lkt" or "ltg" or "luo" or "luy" or
+        "lzz" or "mai" or "mas" or "mdf" or "mer" or "mg" or "mgo" or "mhn" or
+        "mi" or "mic" or "mn" or "mni" or "moh" or "ms" or "mt" or "mus" or
+        "mww" or "my" or "myv" or "naq" or "nd" or "nso" or "nus" or "nv" or
+        "ny" or "nyn" or "oka" or "om" or "osa" or "pap" or "pcm" or "pi" or
+        "pis" or "quc" or "raj" or "rhg" or "rif" or "rof" or "rwk" or "saq" or
+        "sat" or "sbp" or "sd-Deva" or "sgs" or "shn" or "si" or "sid" or "skr" or
+        "sma" or "smj" or "sms" or "sn" or "so" or "ssy" or "st" or "suz" or
+        "sw" or "syr" or "ta-MY" or "ta-SG" or "teo" or "th" or "ti" or "tig" or
+        "to" or "tpi" or "trv" or "trw" or "ug" or "und" or "vai" or "vo" or
+        "vun" or "wa" or "wal" or "wbp" or "xog" or "yi" or "yo" or "yue" or
+        "za" or "zh" or "zu" => ".|,|-|%|333333111",
+        "af" or "agq" or "dyo" or "en-CZ" or "en-EE" or "en-HU" or "en-LT" or "en-LV" or
+        "en-PT" or "en-SK" or "en-UA" or "en-ZA" or "es-CR" or "ewo" or "ff" or "kab" or
+        "kea" or "kk" or "ksf" or "ky" or "nmg" or "nr" or "os" or "prg" or
+        "pt-AO" or "sah" or "shi" or "ss" or "szl" or "tg" or "ts" or "tzm" or
+        "uk" or "uz" or "ve" or "yav" => ",| |-|%|333333111",
+        "ar" => ".|,|‎-|‎%‎|333333111",
         "ar-BH" or "ar-DJ" or "ar-EG" or "ar-ER" or "ar-IL" or "ar-IQ" or "ar-JO" or "ar-KM" or
         "ar-KW" or "ar-LB" or "ar-MR" or "ar-OM" or "ar-PS" or "ar-QA" or "ar-SA" or "ar-SD" or
-        "ar-SO" or "ar-SS" or "ar-SY" or "ar-TD" or "ar-YE" or "az-Arab" or "bgn" or "ckb" or
-        "fa" or "ks" or "lrc" or "mzn" or "pa-Arab" or "ps" or "sdh" or "ur-IN" or
-        "uz-Arab" => "٫|٬",
-        "ar-DZ" or "ar-LY" or "ar-MA" or "ar-TN" or "ast" or "az" or "bs" or "ca" or
-        "ca-ES-valencia" or "da" or "de" or "dsb" or "el" or "en-AT" or "en-BE" or "en-DE" or
-        "en-DK" or "en-ES" or "en-ID" or "en-IT" or "en-NL" or "en-PL" or "en-RO" or "en-SI" or
-        "es" or "eu" or "fo" or "fr-LU" or "fr-MA" or "fur" or "fy" or "gl" or
-        "hr" or "hsb" or "ia" or "id" or "is" or "it" or "jgo" or "jv" or
-        "kgp" or "kkj" or "kl" or "ku" or "lb" or "lij" or "lld" or "ln" or
-        "lo" or "lu" or "mgh" or "mk" or "ms-Arab-BN" or "ms-BN" or "ms-ID" or "mua" or
-        "nds" or "nl" or "nnh" or "pms" or "pt" or "qu-BO" or "rn" or "ro" or
-        "rw" or "sc" or "scn" or "seh" or "sg" or "sl" or "sr" or "su" or
-        "sw-CD" or "tr" or "vi" or "vmw" or "wo" or "yrl" => ",|.",
-        "ba" or "dje" or "khq" or "mfe" or "ses" or "twq" or "tyv" or "xh" => ".| ",
-        "de-CH" or "de-LI" or "en-CH" or "gsw" or "it-CH" or "tn" => ".|'",
-        "en-FR" or "en-GE" or "eo" or "fr" or "rm" or "vec" => ",| ",
-        "ff-Adlm" => ".|⹁",
-        "lmo" or "wae" => ",|'",
-        "nqo" => ".|،",
-        "sd" => ".|٬",
+        "ar-SO" or "ar-SS" or "ar-SY" or "ar-TD" or "ar-YE" or "sdh" => "٫|٬|؜-|٪؜|333333111",
+        "ar-DZ" or "ar-LY" or "ar-MA" or "ar-TN" => ",|.|‎-|‎%‎|333333111",
+        "as" or "brx" or "en-IN" or "gu" or "hi" or "ne" or "pa" or "sa" or
+        "ta" or "xnr" => ".|,|-|%|323232111",
+        "ast" or "az" or "bs" or "el" or "en-BE" or "en-ES" or "en-ID" or "en-IT" or
+        "en-NL" or "en-PL" or "en-RO" or "en-SI" or "es-AR" or "es-BO" or "es-CL" or "es-CO" or
+        "es-EC" or "es-PY" or "es-UY" or "es-VE" or "fur" or "fy" or "id" or "is" or
+        "jgo" or "jv" or "kgp" or "kkj" or "lij" or "lld" or "ln" or "lo" or
+        "lu" or "mgh" or "ms-Arab-BN" or "ms-BN" or "ms-ID" or "mua" or "nl" or "nnh" or
+        "pms" or "pt" or "rw" or "sc" or "scn" or "seh" or "sg" or "sr" or
+        "su" or "sw-CD" or "vi" or "vmw" or "wo" or "yrl" => ",|.|-|%|333333111",
+        "az-Arab" or "bgn" or "ks" or "lrc" or "mzn" or "pa-Arab" or "ps" or "uz-Arab" => "٫|٬|‎-‎|٪|333333111",
+        "ba" or "dje" or "khq" or "mfe" or "ses" or "twq" or "tyv" or "xh" => ".| |-|%|333333111",
+        "bas" or "br" or "bua" or "cs" or "cv" or "de-AT" or "dua" or "en-FI" or
+        "en-NO" or "en-SE" or "fr-CA" or "ht" or "oc" or "ru" or "sk" or "smn" or
+        "tk" or "tt" or "zgh" => ",| |-|%|333333001",
+        "be" or "ru-UA" => ",| |-|%|333333002",
+        "bg" or "hu" or "hy" or "ie" or "ka" or "lv" or "pl" or "pt-CH" or
+        "pt-CV" or "pt-GQ" or "pt-GW" or "pt-LU" or "pt-MO" or "pt-MZ" or "pt-PT" or "pt-ST" or
+        "pt-TL" or "sq" => ",| |-|%|333333112",
+        "blo" => ",| |-|%|3322333a1",
+        "bn" or "ccp" or "kok" or "kxv" or "te" => ".|,|-|%|323332111",
+        "ca" or "ca-ES-valencia" or "da" or "de" or "dsb" or "en-AT" or "en-DE" or "en-DK" or
+        "fr-LU" or "fr-MA" or "gl" or "hsb" or "kl" or "lb" or "mk" or "nds" or
+        "qu-BO" or "rn" or "ro" => ",|.|-|%|333333001",
+        "ce" or "qu" => ".|,|-|%|333333001",
+        "ckb" => "٫|٬|‏-|٪|333333001",
+        "de-CH" or "de-LI" or "en-CH" or "tn" => ".|'|-|%|333333111",
+        "dz" => ".|,|-|%|323232001",
+        "ee" => ".|,|-|%|333333113",
+        "en-FR" or "en-GE" or "eo" or "fr-CH" or "rm" or "vec" => ",| |-|%|333333111",
+        "es" => ",|.|-|%|333333002",
+        "et" => ",| |−|%|333333112",
+        "eu" => ",|.|−|%|333333371",
+        "fa" => "٫|٬|‎−|٪|333333111",
+        "ff-Adlm" => ".|⹁|-|%|333333111",
+        "fi" or "ksh" or "lt" or "nb" or "nn" or "no" or "se" or "sv" => ",| |−|%|333333001",
+        "fo" or "hr" => ",|.|−|%|333333001",
+        "fr" => ",| |-|%|333333001",
+        "gsw" => ".|'|−|%|333333001",
+        "he" or "ur" => ".|,|‎-|%|333333111",
+        "ia" or "it" => ",|.|-|%|333333112",
+        "it-CH" => ".|'|-|%|333333112",
+        "ku" or "tr" => ",|.|-|%|333333221",
+        "lmo" or "wae" => ",|'|-|%|333333111",
+        "ml" or "mr" or "or" => ".|,|-|%|323333111",
+        "nqo" => ".|،|-|%|333333111",
+        "sd" => ".|٬|؜-|٪؜|333333111",
+        "sl" => ",|.|−|%|333333002",
+        "tok" => ",| |-|%|223322111",
+        "ur-IN" => "٫|٬|‎-‎|%|333333111",
+        _ => null,
+    };
+
+    internal static string? Compact(string tag) => tag switch
+    {
+        "aa" or "ab" or "agq" or "ak" or "an" or "ann" or "apc" or "arn" or
+        "asa" or "ast" or "az-Arab" or "az-Cyrl" or "bal" or "bas" or "bem" or "bew" or
+        "bez" or "bgc" or "bgn" or "bho" or "blt" or "bm" or "bo" or "bqi" or
+        "bss" or "bua" or "byn" or "cad" or "cch" or "ccp" or "cgg" or "cho" or
+        "cic" or "ckb" or "co" or "cop" or "csw" or "cu" or "dav" or "dje" or
+        "doi" or "dua" or "dv" or "dyo" or "dz" or "ebu" or "en-Dsrt" or "en-Shaw" or
+        "ewo" or "ff" or "frr" or "fur" or "gaa" or "gez" or "gn" or "guz" or
+        "gv" or "ha-Arab" or "haw" or "hnj" or "ie" or "ig" or "ii" or "io" or
+        "iu" or "jbo" or "jgo" or "jmc" or "kaa" or "kab" or "kaj" or "kam" or
+        "kcg" or "kde" or "kek" or "ken" or "khq" or "ki" or "kkj" or "kl" or
+        "kln" or "kpe" or "ks" or "ksb" or "ksf" or "ku-Arab" or "kw" or "kxv-Deva" or
+        "kxv-Orya" or "kxv-Telu" or "la" or "lag" or "lg" or "lij" or "lkt" or "lmo" or
+        "ln" or "lrc" or "ltg" or "lu" or "luo" or "luy" or "lzz" or "mai" or
+        "mas" or "mdf" or "mer" or "mfe" or "mg" or "mgh" or "mgo" or "mhn" or
+        "mi" or "mic" or "mn-Mong" or "mni" or "moh" or "ms-Arab" or "mt" or "mua" or
+        "mus" or "mww" or "myv" or "mzn" or "naq" or "nd" or "nds" or "nmg" or
+        "nnh" or "nqo" or "nr" or "nso" or "nus" or "nv" or "ny" or "nyn" or
+        "oc" or "oka" or "om" or "os" or "osa" or "pa-Arab" or "pap" or "pi" or
+        "pis" or "pms" or "prg" or "qu" or "quc" or "raj" or "rhg" or "rif" or
+        "rn" or "rof" or "rw" or "rwk" or "sa" or "saq" or "sat" or "sbp" or
+        "scn" or "sd-Deva" or "sdh" or "seh" or "ses" or "sg" or "sgs" or "shi" or
+        "shn" or "sid" or "skr" or "sma" or "smj" or "smn" or "sms" or "sn" or
+        "ss" or "ssy" or "st" or "su" or "suz" or "syr" or "szl" or "teo" or
+        "tig" or "tn" or "tok" or "tpi" or "trv" or "trw" or "ts" or "twq" or
+        "tyv" or "tzm" or "und" or "uz-Arab" or "vai" or "ve" or "vmw" or "vo" or
+        "vun" or "wa" or "wae" or "wal" or "wbp" or "xh" or "xog" or "yav" or
+        "yi" or "yo" or "za" or "zgh" or "zh-Latn" => "3:0K|6:0M|9:0G|12:0T",
+        "af" => "3:0 k|6:0 m|9:0 mjd|12:0 bn",
+        "am" => "3:0 ሺ|6:0 ሚ|9:0 ቢ|12:0 ት",
+        "ar" => "3:0 ألف~few=0 آلاف|4/3:0 ألف|6:0 مليون|9:0 مليار|12:0 ترليون",
+        "as" => "3:0 হাজাৰ|5:0 লাখ|6:0 নিযুত|8:0 নিঃ|9:0 শঃ কোঃ|11/9:0 শঃ কঃ|12:0 শঃ পঃ",
+        "az" => "3:0K|6:0 mln|9:0 mlrd|12:0 trln",
+        "ba" => "3:0 мең|6:0 млн|9:0 млрд|12:0 трлн",
+        "bal-Latn" => "3:0H|6:0M|9:0Kr|12:0T",
+        "be" or "ru" => "3:0 тыс.|6:0 млн|9:0 млрд|12:0 трлн",
+        "bg" => "3:0 хил.|6:0 млн.|9:0 млрд.|12:0 трлн.",
+        "blo" => "3:ɩkt 0~zero=kt 0~one=kt 0|6:bkl 0~zero=gkl 0~one=gkl 0|9:akl 0~zero=ŋkl 0~one=ŋkl 0|12:akr 0~zero=ŋkr 0~one=ŋkr 0",
+        "bn" => "3:0 হা|5:0 লা|7:0 কো|10:0শত কো~one=0 শত কো|11:0কো|12:0 লা.কো.",
+        "br" or "eo" => "3:0k|6:0M|9:0G|12:0T",
+        "brx" => "3:0के|6:0एम|9:0बि|12:0ति",
+        "bs" or "sr-Latn" => "3:0 hilj.|6:0 mil.|9:0 mlrd.|12:0 bil.",
+        "bs-Cyrl" => "3/0:0|4/3:0 хиљ|6:0 мил|9:0 млрд|12:0 бил",
+        "ca" or "ca-ES-valencia" => "3:0 k|6:0 M|10/9:0 kM|12:0 B",
+        "ce" => "3:0 эзар|6:0 млн|9:0 млрд|12:0 трлн",
+        "ceb" or "chr" or "cy" or "ee" or "en" or "fil" or "gd" or "ml" or
+        "pcm" or "so" or "th" or "wo" or "zh-Hant-HK" or "zh-Hant-MO" or "zu" => "3:0K|6:0M|9:0B|12:0T",
+        "cs" or "sk" => "3:0 tis.|6:0 mil.|9:0 mld.|12:0 bil.",
+        "cv" => "3:0 пин|6:0 млн|9:0 млрд|12:0 трлн",
+        "da" => "3:0 t|6:0 mio.|9:0 mia.|12:0 bio.",
+        "de" => "3/0:0|6:0 Mio.|9:0 Mrd.|12:0 Bio.",
+        "dsb" or "hsb" => "3:0 tys.|6:0 mio.|9:0 mrd.|12:0 bil.",
+        "el" => "3:0 χιλ.|6:0 εκ.|9:0 δισ.|12:0 τρισ.",
+        "en-GB" => "3:0k|6:0m|9:0bn|12:0tn",
+        "en-IN" or "hi-Latn" => "3:0K|5:0L|7:0Cr|10:0KCr|12:0LCr",
+        "es" => "3:0 mil|6:0 M|10/9:0 mil M|12:0 B",
+        "es-419" or "es-AR" or "es-BO" or "es-BR" or "es-BZ" or "es-CL" or "es-CO" or "es-CR" or
+        "es-CU" or "es-DO" or "es-EC" or "es-GT" or "es-HN" or "es-NI" or "es-PA" or "es-PE" or
+        "es-PR" or "es-PY" or "es-SV" or "es-UY" or "es-VE" => "3:0 K|4/3:0 k|6:0 M|10/9:0 mil M|12:0 B",
+        "es-MX" => "3:0 k|6:0 M|10/9:0 mil M|12:0 B",
+        "es-US" => "3:0 K|6:0 M|10/9:0 mil M|12:0 B",
+        "et" => "3:0 tuh|6:0 mln|9:0 mld|12:0 trln",
+        "eu" or "gl" => "3/0:0|6:0 M|12:0 B",
+        "fa" => "3:0 هزار|6:0 میلیون|9:0 میلیارد|12:0 تریلیون",
+        "ff-Adlm" => "3:0𞤓|6:0𞤁|9:0𞤁𞤶|12:0𞤚",
+        "fi" => "3:0 t.|6:0 milj.|9:0 mrd.|12:0 bilj.",
+        "fo" => "3:0 tús.|6:0 mió.|9:0 mia.|12:0 bió.",
+        "fr" or "ht" => "3:0 k|6:0 M|9:0 Md|12:0 Bn",
+        "fr-CA" => "3:0 k|6:0 M|9:0 G|12:0 T",
+        "fy" or "nl" => "3:0K|6:0 mln.|9:0 mld.|12:0 bln.",
+        "ga" => "3:0k|6:0M|9:0B|12:0T",
+        "gsw" => "3:0 Tsg.|6:0 Mio.|9:0 Mrd.|12:0 Bio.",
+        "gu" => "3:0 હજાર|5:0 લાખ|7:0 કરોડ|9:0 અબજ|11:0 નિખર્વ|12:0 મહાપદ્મ|13:0 શંકુ|14:0 જલધિ",
+        "ha" => "3:0K|4/3:0D|6:0M|9:0B|12:0T",
+        "he" => "3:0K‏|6:0M‏|9:0B‏|12:0T‏",
+        "hi" => "3:0 हज़ार|5:0 लाख|7:0 क॰|9:0 अ॰|11:0 ख॰|13:0 नील",
+        "hr" => "3:0 tis.|6:0 mil.|9:0 mlr.|12:0 bil.",
+        "hu" => "3:0 E|6:0 M|9:0 Mrd|12:0 B",
+        "hy" => "3:0 հզր|6:0 մլն|9:0 մլրդ|12:0 տրլն",
+        "ia" => "3:0 mil|6:0 mln|9:0 mld|12:0 bln",
+        "id" => "3:0 rb|6:0 jt|9:0 M|12:0 T",
+        "is" => "3:0 þ.|6:0 m.|9:0 ma.|12:0 bn",
+        "it" => "3:0K|6:0 Mln|9:0 Mld|12:0 Bln",
+        "ja" => "3/0:0|4:0万|8:0億|12:0兆",
+        "jv" => "3:0È|6:0Y|9:0M|12:0T",
+        "ka" => "3:0 ათ.|6:0 მლნ.|9:0 მლრდ.|11/9:0 მლრ.|12:0 ტრლ.",
+        "kea" => "3:0 mil|6:0 M|9:0 MM|12:0 Bi",
+        "kgp" or "pt" => "3:0 mil|6:0 mi|9:0 bi|12:0 tri",
+        "kk" => "3:0 мың|5/3:0 м.|6:0 млн|9:0 млрд|12:0 трлн",
+        "kk-Arab" => "3:0 مىڭ|6:0 ميلليون|8/6:0 ملن|9:0 ميلليارد|10/9:0 ملرد|12:0 تريلليون|13/12:0 ترلن",
+        "km" => "3:0ពាន់|4/3:0 ពាន់|6:0 លាន|9:0 ប៊ីលាន|12:0 ទ្រីលាន",
+        "kn" => "3:0ಸಾ|6:0ಮಿ|9:0ಬಿ|12:0ಟ್ರಿ",
+        "ko" => "3:0천|4:0만|8:0억|12:0조",
+        "kok" => "3:0हज|5:0लाख|7:0कोटी|9:0अब्ज|11:0निख|14:0हज.निख.",
+        "kok-Latn" => "3:0hoz|5:0lak|7:0ko|9:0obz|11:0nikh|14:0hoz.nikh.",
+        "ksh" => "3:0 tsd|6:0 Mio|9:0 Mrd|12:0 Bio",
+        "ku" => "3:0H|6:0MN|9:0MR|12:0TN",
+        "kxv" => "3:0 h|6:0 mi|9:0 bi|12:0 tri",
+        "ky" => "3:0 миң|6:0 млн|9:0 млд|12:0 трлн",
+        "lb" => "3:0 Dsd.|6:0 Mio.|9:0 Mrd.|12:0 Bio.",
+        "lld" => "3:0m|6:0 Mln|9:0 Mlg|12:0 Bln",
+        "lo" => "3:0 ພັນ|6:0 ລ້ານ|9:0 ຕື້|12:0 ລ້ານລ້ານ|13/12:0ລລ",
+        "lt" => "3:0 tūkst.|6:0 mln.|9:0 mlrd.|12:0 trln.",
+        "lv" => "3:0 tūkst.|6:0 milj.|9:0 mljrd.|12:0 trilj.",
+        "mk" => "3:0 илј.|6:0 мил.|8/6:0 М|9:0 милј.|11/9:0 ми.~one=0 мј.|12:0 бил.",
+        "mn" => "3:0 мян~one=0 мян.|6:0 сая|9:0 тэрбум|11/9:0Т|12:0ИН",
+        "mr" => "3:0 ह|5:0 लाख|7:0 कोटी|9:0 अब्ज|11:0 खर्व|13:0 पद्म",
+        "ms" => "3:0K|6:0J|9:0B|12:0T",
+        "my" => "3:0 ထောင်|4:0 သောင်း|5:0 သိန်း|6:0 သန်း|7:0 ကုဋေ|9/7:0 ဋေ|10:ဋေ 0 ထ|11:ဋေ 0 သ|12:ဋေ 0 သိန်း|13:ဋေ 0 သန်း|14:0 ကောဋိ",
+        "nb" or "nn" or "no" => "3:0k|6:0 mill.|9:0 mrd.|12:0 bill.",
+        "ne" => "3:0 हजार|5:0 लाख|7:0 करोड|9:0 अरब|11:0 खरब|13:0 शंख",
+        "or" => "3:0ହ|6:0ନି|9:0ବି|12:0ଟ୍ରି",
+        "pa" => "3:0 ਹਜ਼ਾਰ|5:0 ਲੱਖ|7:0 ਕਰੋੜ|9:0 ਅਰਬ|11:0 ਖਰਬ|13:0 ਨੀਲ",
+        "pl" => "3:0 tys.|6:0 mln|9:0 mld|12:0 bln",
+        "ps" => "3:0K|6:0M|9:0B|11/9:0B~one=0G|12:0T",
+        "pt-AO" or "pt-CH" or "pt-CV" or "pt-GQ" or "pt-GW" or "pt-LU" or "pt-MO" or "pt-MZ" or
+        "pt-PT" or "pt-ST" or "pt-TL" => "3:0 mil|6:0 M|9:0 mM|12:0 Bi",
+        "rm" => "3/0:0|6:0 miu.|9:0 mia.|12:0 biu.|14/12:0 biu.~one=0T biu.",
+        "ro" => "3:0 K|6:0 mil.|9:0 mld.|12:0 tril.",
+        "sah" => "3:0 тыһ.|6:0 мөл|9:0 млрд|12:0 трлн",
+        "sc" => "3:0 mìg|6:0 Mln|9:0 Mrd|12:0 Bln",
+        "sd" => "3:0 هزار|6:0 ملين|9:0 بلين|12:0 ٽرلين",
+        "se" => "3:0 dt|6:0 mn|9:0 md|12:0 bn",
+        "si" => "3:ද0|6:මි0|9:බි0|12:ට්‍රි0",
+        "sl" => "3:0 tis.|6:0 mio.|9:0 mrd.|12:0 bil.",
+        "sq" => "3:0 mijë|6:0 mln|9:0 mld|12:0 bln",
+        "sr" => "3:0 хиљ.|6:0 мил.|9:0 млрд.|12:0 бил.",
+        "sv" => "3:0 tn|6:0 mn|9:0 md|12:0 bn",
+        "sw" => "3:elfu 0|6:0M|9:0B|12:0T",
+        "sw-KE" => "3:elfu 0|6:M0|9:B0|12:T0",
+        "ta" => "3:0ஆ|6:0மி|9:0பி|12:0டி",
+        "te" => "3:0వే|6:0మి|9:0బి|12:0ట్రి",
+        "tg" => "3:0 ҳзр.|6:0 млн.|9:0 млрд.|12:0 трлн.",
+        "ti" => "3:0 ሽ|6:0 ሚ|9:0 ቢ|12:0 ት",
+        "tk" => "3:0 müň|6:0 mln|9:0 mlrd|12:0 trln",
+        "to" => "3:0a|4:0m|5:0k|6:0M|9:0P|12:0T",
+        "tr" => "3:0 B|6:0 Mn|9:0 Mr|12:0 Tn",
+        "tt" => "3:0 мең|6:0 млн|9:0 млрд|11/9:0млрд|12:0 трлн",
+        "ug" => "3:0مىڭ|6:0مىليون|9:0مىليارد|12:0T",
+        "uk" => "3:0 тис.|6:0 млн|9:0 млрд|12:0 трлн",
+        "ur" => "3:0 ہزار|5:0 لاکھ|7:0 کروڑ|9:0 ارب|11:0 کھرب|13/12:0 ٹریلین",
+        "uz" => "3:0 ming|6:0 mln|9:0 mlrd|12:0 trln",
+        "uz-Cyrl" => "3:0минг|6:0млн|9:0млрд|12:0трлн",
+        "vec" => "3:0 mila|6:0 mln|9:0 mld|12:0 bln",
+        "vi" => "3:0 N|6:0 Tr|9:0 T|12:0 NT",
+        "xnr" => "3:0 हजार|5:0 लख|7:0 क॰|9:0 अ॰|11:0 ख॰|13:0 नील",
+        "yrl" => "3:0 miu|6:0 mi|9:0 bi|12:0 tiri",
+        "yue" => "3:0千|4:0萬|8:0億|12:0兆",
+        "yue-Hans" => "3:0千|4:0万|8:0亿|12:0兆",
+        "zh" => "3/0:0|4:0万|8:0亿|12:0万亿",
+        "zh-Hant" => "3/0:0|4:0萬|8:0億|12:0兆",
         _ => null,
     };
 

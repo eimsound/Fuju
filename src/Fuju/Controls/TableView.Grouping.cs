@@ -201,7 +201,7 @@ public sealed partial class TableViewNode<T, TKey>
     internal override Node CreateGroupHeader(object group) => _grouping!.HasHeader
         ? _grouping.Header(group)
         : UI.Row(_grouping.Header(group),
-                UI.Text(() => "(" + GroupCount(group).ToString(System.Globalization.CultureInfo.CurrentCulture) + ")").Opacity(0.7f)) // Source: TableView_themeresources.xaml, TableViewGroupHeaderCountOpacity (0.7).
+                UI.Text(() => "(" + UiLocale.Current.FormatNumber(GroupCount(group)) + ")").Opacity(0.7f)) // Source: TableView_themeresources.xaml, TableViewGroupHeaderCountOpacity (0.7).
             .Gap(8) // Source: TableView.xaml, the group header's count is 8 px after its text.
             .AlignItems(Align.Center);
 

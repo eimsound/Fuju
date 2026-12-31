@@ -8,10 +8,10 @@ namespace Fuju;
 /// <c>node.Provide(UiLocale.Key, choice)</c>. A signal lets the user change it while the window is open.
 /// </summary>
 /// <remarks>
-/// Language selects translations and the words in a date. Region selects the numeric date order, separator
-/// and default clock. Each choice left open follows the platform, independently for each window.
+/// Language selects translations and the words in a date. Region selects the numeric date order, how numbers
+/// are written and the default clock. Each choice left open follows the platform, independently for each window.
 /// </remarks>
-public sealed class UiLocale
+public sealed partial class UiLocale
 {
     private readonly string[] _languages;
     private readonly string[] _candidates;
@@ -22,7 +22,7 @@ public sealed class UiLocale
     private UiLocale? _automatic;
     private volatile Resolution? _lastResolution;
     private UiDateFormats? _formats;
-    private NumberFormatInfo? _numbers;
+    private volatile NumberFormatInfo? _numbers;
     private ControlStrings? _controls;
 
     internal ControlStrings Controls => _controls ??= new ControlStrings(this);
@@ -159,29 +159,6 @@ public sealed class UiLocale
 
     /// <summary>The Gregorian date and time formats. These work in invariant-globalization builds too.</summary>
     public UiDateFormats Dates => _formats ??= new UiDateFormats(Language, Region, _shortDate, _clock);
-
-    /// <summary>
-    /// The region's decimal and group separators, read only, for use with <see cref="double.ToString(IFormatProvider)"/>
-    /// and <see cref="double.TryParse(string, IFormatProvider, out double)"/>. These work in invariant-globalization builds
-    /// too. Digits are written as ASCII; <see cref="UiDateFormats.LocalizeDigits"/> replaces them with the region's.
-    /// </summary>
-    public NumberFormatInfo Numbers => _numbers ??= CreateNumbers(Region);
-
-    private static NumberFormatInfo CreateNumbers(string region)
-    {
-        // Two strings: the decimal separator, then the group separator.
-        string[] separators = UiDateFormats.Get(region, LocaleData.Separators).Split('|');
-        var numbers = new NumberFormatInfo
-        {
-            NumberDecimalSeparator = separators[0],
-            NumberGroupSeparator = separators[1],
-            CurrencyDecimalSeparator = separators[0],
-            CurrencyGroupSeparator = separators[1],
-            PercentDecimalSeparator = separators[0],
-            PercentGroupSeparator = separators[1],
-        };
-        return NumberFormatInfo.ReadOnly(numbers);
-    }
 
     /// <summary>Whether the language's script runs from right to left.</summary>
     public bool IsRightToLeft { get; }
