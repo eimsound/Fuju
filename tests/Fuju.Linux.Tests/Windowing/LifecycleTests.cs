@@ -1,4 +1,6 @@
+using Fuju.Graphics;
 using Fuju.Linux.DBus;
+using Fuju.Platform;
 
 namespace Fuju.Linux.Tests.Windowing;
 
@@ -27,6 +29,28 @@ public sealed class LifecycleTests
             }
             return false;
         }, 5000);
+    }
+
+    /// <summary>A window draws through the platform's connection, so it cannot outlive it.</summary>
+    [TestMethod]
+    [DataRow(LinuxBackend.Wayland)]
+    [DataRow(LinuxBackend.X11)]
+    public void TheEndOfThePlatformClosesTheWindowsStillOpen(LinuxBackend backend)
+    {
+        using DisplayServer server = backend == LinuxBackend.X11 ? new Xvfb() : new Sway();
+        LinuxPlatform platform = new(null, backend, server.ConnectionName);
+        RecordingEvents[] events = [new(), new()];
+        foreach (RecordingEvents recorded in events)
+        {
+            recorded.Window = platform.CreateWindow(new WindowOptions("Fuju test", new Size(200, 100)), recorded);
+            recorded.Window.RequestFrame();
+        }
+        Assert.IsTrue(platform.Pump(() => events.All(e => e.Frames > 0), 5000), "no frame was delivered");
+
+        platform.Dispose();
+        Assert.IsTrue(events.All(e => e.Closed), "closed before the connection, and told so");
+        foreach (RecordingEvents recorded in events)
+            recorded.Window!.Dispose();
     }
 
     [TestMethod]

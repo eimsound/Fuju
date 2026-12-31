@@ -377,7 +377,7 @@ public sealed partial class LinuxPlatform : IPlatform, IDisposable
             _loop.Wake();
     }
 
-    /// <summary>Closes the connection to the window system. Windows are not closed by this method.</summary>
+    /// <summary>Closes the windows that are still open, which draw through the connection to the window system, then the connection.</summary>
     /// <remarks>Call it on the UI thread after <see cref="Run"/> has returned.</remarks>
     public void Dispose()
     {
@@ -388,6 +388,8 @@ public sealed partial class LinuxPlatform : IPlatform, IDisposable
             _disposed = true;
             _posted.Clear();
         }
+        foreach (IPlatformWindow window in _windows.ToArray())
+            window.Dispose();
         _terminationSignals?.Dispose();
         _portal?.Dispose();
         _endTray?.Invoke();
