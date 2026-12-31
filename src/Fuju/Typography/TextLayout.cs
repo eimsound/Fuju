@@ -60,7 +60,7 @@ internal struct TextLayoutParams : IEquatable<TextLayoutParams>
 /// </para>
 /// <para>
 /// Positions are in layout coordinates: x from the left of the width lines are aligned in (<see cref="AlignWidth"/>),
-/// y from the first paragraph's top. Vertical positions are doubles where a text can be taller than a float places to
+/// y from the first paragraph's top (or from <see cref="TextLayoutOptions.TopEdge"/>). Vertical positions are doubles where a text can be taller than a float places to
 /// the pixel (<see cref="TotalHeight"/>, <see cref="ParagraphTop"/>); the queries that return rectangles take an origin
 /// in double precision their y is measured from, such as a text area's scroll position.
 /// </para>
@@ -75,6 +75,7 @@ public sealed partial class TextLayout
     private TextSource _source;
     private ParagraphLayout[] _paragraphs = new ParagraphLayout[1];
     private float[] _tops = new float[2];
+    private float _trimBelow; // How much of the last line is below the text's box (LineOptions.BottomEdge).
     private int _count;
     private int _laidOut;
     private int _firstDirty;
@@ -106,7 +107,10 @@ public sealed partial class TextLayout
     /// <summary>The width of the widest line, without trailing white space.</summary>
     public float Width => _width;
 
-    /// <summary>The height of every line laid out (see <see cref="TotalHeight"/> for a tall text).</summary>
+    /// <summary>
+    /// The height of every line laid out (see <see cref="TotalHeight"/> for a tall text), less what
+    /// <see cref="TextLayoutOptions.TopEdge"/> and <see cref="TextLayoutOptions.BottomEdge"/> leave out.
+    /// </summary>
     public float Height => (float)TotalHeight;
 
     /// <summary>
@@ -120,7 +124,7 @@ public sealed partial class TextLayout
     /// The height of every line laid out, in double precision: a lazily shaped document of a million lines is taller
     /// than a float can place to the pixel. Its paragraphs not yet shaped count at an estimate.
     /// </summary>
-    public double TotalHeight => _lazy is null ? _tops[_laidOut] : _lazy.Height;
+    public double TotalHeight => _lazy is null ? Math.Max(0, _tops[_laidOut] - _trimBelow) : _lazy.Height;
 
     /// <summary>The number of lines laid out; with lazy shaping, those of the paragraphs shaped.</summary>
     public int LineCount => _lineCount;
@@ -374,6 +378,15 @@ public sealed partial class TextLayout
             }
 
             paragraph.Break(textSystem, text, own);
+            if (p == 0)
+            {
+                // The box starts at an edge of the first line, not always its top: every paragraph moves with it.
+                float edge = Trim(textSystem, paragraph, 0, parameters).Above;
+                if (_tops[0] != -edge)
+                    ChangedTop = Math.Min(_tops[0], -edge);
+                _tops[0] = -edge;
+            }
+
             ChangedTop = Math.Min(ChangedTop, _tops[p] + paragraph.ChangedTop);
             _tops[p + 1] = _tops[p] + paragraph.Height;
             moved = _tops[p + 1] != next || p + 1 > previous;
@@ -392,12 +405,18 @@ public sealed partial class TextLayout
         if (laidOut < previous || moved)
             ChangedTop = Math.Min(ChangedTop, _tops[laidOut]); // Paragraphs left at the end.
         _laidOut = laidOut;
+        _trimBelow = laidOut > 0 ? Trim(textSystem, _paragraphs[laidOut - 1], _paragraphs[laidOut - 1].LineCount - 1, parameters).Below : 0;
         _lineCount = lines;
         _width = width;
         _anyDirty = false;
         _firstDirty = count;
         return true;
     }
+
+    private static (float Above, float Below) Trim(ITextSystem textSystem, ParagraphLayout paragraph, int line, in TextLayoutParams parameters) =>
+        (parameters.Lines.TopEdge == TextTopEdge.Line && parameters.Lines.BottomEdge == TextBottomEdge.Line) || (uint)line >= (uint)paragraph.LineCount
+            ? default
+            : ParagraphLayout.Trim(textSystem, paragraph.LineAt(line), parameters.DefaultFont, parameters.DefaultSize, parameters.Lines);
 
     /// <summary>
     /// The line options and the direction a paragraph is laid out with: the layout's, with the paragraph's own

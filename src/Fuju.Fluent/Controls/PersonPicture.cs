@@ -5,6 +5,7 @@ using Fuju.Accessibility;
 using Fuju.Imaging;
 using Fuju.Styling;
 using Fuju.Theming;
+using Fuju.Typography;
 
 namespace Fuju.Fluent;
 
@@ -110,6 +111,7 @@ public sealed partial class PersonPictureNode : Layout
             _text = UI.Text(Initials ?? string.Empty)
                 .FontSize(fontSize)
                 .FontWeight(PersonPictureStyles.InitialsFontWeight)
+                .TextEdges(TextTopEdge.CapHeight, TextBottomEdge.Baseline) // TextLineBounds="Tight" (PersonPicture.xaml).
                 .MaxLines(1)
                 .AccessibilityHidden();
         }

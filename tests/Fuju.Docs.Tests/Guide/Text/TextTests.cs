@@ -33,6 +33,12 @@ public sealed class TextTests
         using (var ui = UITest.Mount(() => new Greetings(), new TestOptions { TextSystem = new TestTextSystem { Runs = [] } }))
             Assert.IsNotEmpty(ui.FindAll<TextNode>());
 
+        using (var ui = UITest.Mount(() => CountBadge.Count(7)))
+        {
+            Rect badge = ui.FindByTestId("count").BoundsInWindow, digits = ui.FindByText("7").BoundsInWindow;
+            Assert.AreEqual(badge.Y + (badge.Height / 2), digits.Y + (digits.Height / 2), 0.51f);
+        }
+
         using (var ui = UITest.Mount(() => new Price(12.5m)))
             Assert.IsNotEmpty(ui.FindAll<TextNode>());
 

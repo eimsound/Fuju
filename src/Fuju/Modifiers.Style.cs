@@ -405,6 +405,23 @@ public static partial class Modifiers
     public static T TextSpacingTrim<T>(this T node, Typography.TextSpacingTrim trim)
         where T : Node => SetText(node, static (s, v) => s.TextSpacingTrim((Typography.TextSpacingTrim)v), (byte)trim);
 
+    /// <summary>
+    /// Sets where a text's box starts above its first line and ends below its last: a text node's own, or that inherited
+    /// by the text nodes in a subtree. By default the box holds whole lines, and a font leaves more space above its
+    /// letters than below them, so letters centred by their box stand a little low; a box from
+    /// <see cref="TextTopEdge.CapHeight"/> to <see cref="TextBottomEdge.Baseline"/> is centred, padded and aligned by the
+    /// capital letters themselves.
+    /// </summary>
+    /// <remarks>
+    /// Only the box changes: the lines, the space between them, the selection's highlight and the glyphs stay as they
+    /// were, and what is drawn above or below the box is not cut off. The letters measured are those of the text's own
+    /// font at its size, not of spans in other fonts; the edges are on the device pixel grid. A text box and text a
+    /// canvas draws keep whole lines.
+    /// </remarks>
+    [Modifier]
+    public static T TextEdges<T>(this T node, TextTopEdge top, TextBottomEdge bottom)
+        where T : Node => SetText(node, static (s, v) => s.TextEdges((TextTopEdge)(v >> 8), (TextBottomEdge)(v & 0xFF)), ((int)top << 8) | (int)bottom);
+
     // ---- Opacity and transforms ----
 
     /// <summary>

@@ -73,6 +73,10 @@ Text("Quote").Font(new FontFamily("Georgia")).Italic()
   shared above and below the text. Each line is a whole number of device pixels above and below its baseline (the
   font's ascent and descent, a fixed height and the space shared out are rounded to the display's pixels), so a
   baseline falls on the same pixel row wherever the text is placed.
+- `.TextEdges(top, bottom)` says where the text's box starts above its first line and ends below its last. By default
+  it holds whole lines (`TextTopEdge.Line`, `TextBottomEdge.Line`). A font leaves more room above its letters than
+  below them, so letters centred by whole lines stand a little low (up to a pixel at 14 px); see
+  [Centring by the letters](#centring-by-the-letters).
 - `.Font(new FontFamily(...))` takes a list of family names, most preferred first. The first name that the system
   has (or that the application [loaded](#fonts-of-your-own)) is used; if it has none of them, the system's
   interface font is used.
@@ -85,6 +89,42 @@ Text("Quote").Font(new FontFamily("Georgia")).Italic()
 Within the family, the system picks the face nearest the weight and slant asked for. On Windows, Linux, Android and
 the web, the text system synthesises bold or oblique where a family has no such face; Core Text (macOS and iOS) uses
 the nearest face.
+
+### Centring by the letters
+
+A badge, a large number or a label in a tight box looks centred when its letters are, not its lines. `.TextEdges(...)`
+moves the edges of the text's box to them, as CSS's `text-box-trim` and WinUI's `TextLineBounds` do, and everything
+that places the text by its box (alignment, padding, a gap) then measures from the letters:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Text/CountBadge.cs#edges -->
+```csharp
+public static Node Count(int value) =>
+    Stack(Text($"{value}").FontSize(11).FontWeight(600).TextEdges(TextTopEdge.CapHeight, TextBottomEdge.Baseline))
+        .Height(20).MinWidth(20).Padding(horizontal: 6, vertical: 0).CornerRadius(10)
+        .Background(FluentColors.AccentFillColorDefault).Foreground(FluentColors.TextOnAccentFillColorPrimary)
+        .AlignItems(Align.Center).AlignSelf(Align.Start).TestId("count");
+```
+<!-- endsnippet -->
+
+| Top edge | The box starts at |
+| --- | --- |
+| `Line` (the default) | the first line's top |
+| `Text` | the font's ascent, leaving out what a set line height adds above it |
+| `CapHeight` | the top of the capital letters |
+| `XHeight` | the top of the small letters without ascenders |
+
+| Bottom edge | The box ends at |
+| --- | --- |
+| `Line` (the default) | the last line's bottom |
+| `Text` | the font's descent, leaving out what a set line height adds below it |
+| `Baseline` | the last line's baseline |
+
+Only the box changes. The lines keep their distance, and the glyphs, a selection's highlight and an underline are drawn
+as before, over the edges where they pass them. The letters measured are the text's own font's, not a span's. The setting is
+inherited, so it can be given to a control or in a `Style`; text boxes and text drawn on a canvas keep whole lines.
+
+The Fluent buttons need none of this: as in WinUI, their padding is a pixel larger below than above, which puts a
+label's capital letters in the middle.
 
 ### Fonts of your own
 

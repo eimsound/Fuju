@@ -94,6 +94,9 @@ public enum StyleProperties : uint
     /// <summary>Whether adjacent full-width punctuation marks give up the blank between them, inherited. Changes layout.</summary>
     TextSpacingTrim = 1 << 27,
 
+    /// <summary>Where a text's box starts above its first line and ends below its last, inherited. Changes layout.</summary>
+    TextEdges = 1 << 28,
+
     /// <summary>The colours: background, border and foreground.</summary>
     Colors = Background | BorderColor | Foreground,
 
@@ -104,7 +107,7 @@ public enum StyleProperties : uint
     Paint = 0xFFFF,
 
     /// <summary>The inherited text properties that change layout.</summary>
-    Text = FontFamily | FontSize | FontWeight | Italic | LineHeight | TextStyle | Language | FontFeatures | FontVariations | LetterSpacing | OpticalSizing | TextSpacingTrim,
+    Text = FontFamily | FontSize | FontWeight | Italic | LineHeight | TextStyle | Language | FontFeatures | FontVariations | LetterSpacing | OpticalSizing | TextSpacingTrim | TextEdges,
 }
 
 /// <summary>A colour given as a value or as a theme token.</summary>

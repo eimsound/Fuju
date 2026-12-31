@@ -56,6 +56,8 @@ public sealed class Style
     internal float LetterSpacingValue;
     internal byte OpticalSizingValue;
     internal byte TextSpacingTrimValue;
+    internal byte TextTopEdgeValue;
+    internal byte TextBottomEdgeValue;
 
     // Applied to the node when the style is: they belong to layout and input, not to this storage.
     internal Insets? PaddingValue;
@@ -446,6 +448,18 @@ public sealed class Style
         return this;
     }
 
+    /// <summary>
+    /// Sets where a text's box starts above its first line and ends below its last
+    /// (the <c>.TextEdges(...)</c> modifier), inherited by text in the subtree.
+    /// </summary>
+    public Style TextEdges(Typography.TextTopEdge top, Typography.TextBottomEdge bottom)
+    {
+        Change(StyleProperties.TextEdges);
+        TextTopEdgeValue = (byte)top;
+        TextBottomEdgeValue = (byte)bottom;
+        return this;
+    }
+
     // ---- Applied to the node ----
 
     /// <summary>
@@ -611,6 +625,12 @@ public sealed class Style
             OpticalSizingValue = other.OpticalSizingValue;
         if ((set & StyleProperties.TextSpacingTrim) != 0)
             TextSpacingTrimValue = other.TextSpacingTrimValue;
+        if ((set & StyleProperties.TextEdges) != 0)
+        {
+            TextTopEdgeValue = other.TextTopEdgeValue;
+            TextBottomEdgeValue = other.TextBottomEdgeValue;
+        }
+
         Set |= set;
     }
 

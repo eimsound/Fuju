@@ -46,6 +46,16 @@ public sealed class PersonPictureTests
     }
 
     [TestMethod]
+    public void TheInitialsAreCentredByTheirLettersAsInWinUI()
+    {
+        PersonPictureNode picture = null!;
+        using var ui = Harness.Open(() => Column(picture = PersonPicture("Ada Lovelace", size: 100)));
+        TextNode text = ControlTestSupport.Find<TextNode>(picture);
+        Assert.AreEqual(28, text.Size.Height, "the capital letters of 40 px");
+        Assert.AreEqual(50, text.BoundsInWindow.Y - picture.BoundsInWindow.Y + (text.Size.Height / 2));
+    }
+
+    [TestMethod]
     public void ALoadedPictureHidesTheInitialsAndGlyphBehindIt()
     {
         ImageSource face = ImageSource.FromBytes(FakeImageDecoder.Encode(8, 8, new Color(1, 0, 0, 1)), "face");

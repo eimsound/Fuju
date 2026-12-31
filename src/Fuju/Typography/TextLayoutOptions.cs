@@ -69,6 +69,17 @@ public readonly struct TextLayoutOptions : IEquatable<TextLayoutOptions>
     /// <summary>The height of every line, in logical pixels, or NaN (the default) for each line's own ascent and descent.</summary>
     public float LineHeight { get; init; } = float.NaN;
 
+    /// <summary>Where the layout's height starts above the first line; its top (the default) or a line of its letters. Ignored by lazy shaping.</summary>
+    /// <remarks>
+    /// With another edge than the default, y zero is at that edge: the first line's top, and so the first paragraph's
+    /// (<see cref="TextLayout.ParagraphTop"/>), is above it, at a negative y. The letters are those of <see cref="Font"/> at
+    /// <see cref="Size"/>.
+    /// </remarks>
+    public TextTopEdge TopEdge { get; init; }
+
+    /// <summary>Where the layout's height ends below the last line; its bottom by default. Ignored by lazy shaping.</summary>
+    public TextBottomEdge BottomEdge { get; init; }
+
     /// <summary>The distance between tab stops, in logical pixels, or NaN (the default) for four times the paragraph's first font size.</summary>
     public float TabWidth { get; init; } = float.NaN;
 
@@ -83,7 +94,8 @@ public readonly struct TextLayoutOptions : IEquatable<TextLayoutOptions>
         Font == other.Font && Size.Equals(other.Size) && Style == other.Style && FontFeatures.Same(Features, other.Features) &&
         LetterSpacing.Equals(other.LetterSpacing) && SpacingTrim == other.SpacingTrim && TextLanguage.Same(Language, other.Language) && Direction == other.Direction &&
         IsRightToLeft == other.IsRightToLeft && MaxWidth.Equals(other.MaxWidth) && Wrapping == other.Wrapping && MaxLines == other.MaxLines &&
-        Ellipsis == other.Ellipsis && LineHeight.Equals(other.LineHeight) && TabWidth.Equals(other.TabWidth) && PixelScale.Equals(other.PixelScale);
+        Ellipsis == other.Ellipsis && LineHeight.Equals(other.LineHeight) && TabWidth.Equals(other.TabWidth) && PixelScale.Equals(other.PixelScale) &&
+        TopEdge == other.TopEdge && BottomEdge == other.BottomEdge;
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is TextLayoutOptions other && Equals(other);
@@ -117,6 +129,8 @@ public readonly struct TextLayoutOptions : IEquatable<TextLayoutOptions>
             MaxLines = MaxLines,
             Ellipsis = Ellipsis,
             LineHeight = LineHeight,
+            TopEdge = TopEdge,
+            BottomEdge = BottomEdge,
             TabWidth = TabWidth,
             Scale = PixelScale,
             Justifier = justifier,

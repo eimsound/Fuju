@@ -127,6 +127,14 @@ nodes use (justification's internals, inline objects, padding, effects) stays in
   afresh (`TextLayout.Lazy`), so estimated paragraph tops stay on the grid; the editor's caret, selection and inline
   object boxes come from the same line tops and heights. `TextNode` rounds its measured width up, and the editor its
   field's size and the offset that centres a single line.
+- **The box's edges** (`.TextEdges(...)`, `LineOptions.TopEdge` and `BottomEdge`, inherited through `TextInheritance`)
+  move only where the layout's height starts and ends. `TextLayout` puts the first paragraph's top at minus the part of the
+  first line above the edge and takes the part of the last line below its edge off `TotalHeight`; every line, and so
+  the painter, the carets, the selection and the semantic text, follows from the paragraph tops unchanged. An edge is
+  a metric of the default font (`ParagraphLayout.Trim`), rounded to the device pixel grid. The lazy layout ignores them.
+  The Fluent styles do as WinUI's templates: its text styles say `TextLineBounds="Full"`, and a button makes up for the
+  font's uneven space with its padding (`ButtonPadding` 11,5,11,6), so text keeps whole lines; the initials of a
+  `PersonPicture` are `Tight` there and have the letters' edges here. `TextEdgesTests`.
 - **Tabs** advance to stops four times the paragraph's first font size apart, measured from the line's logical
   start, as DirectWrite's default.
 - **Alignment** (`TextAlignment`, `.TextAlign(...)`): `Start`, `Center`, `End`, relative to the node's layout

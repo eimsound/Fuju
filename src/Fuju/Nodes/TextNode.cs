@@ -19,7 +19,7 @@ namespace Fuju;
 /// <para>
 /// The node's size is its widest line by the sum of its line heights: each line's height is the largest ascent plus
 /// descent of the faces on it, unless a line height is set, in which case the extra space (or the overlap) is shared
-/// equally above and below. A change of colour only repaints.
+/// equally above and below. <c>.TextEdges(...)</c> starts and ends the box at the letters instead. A change of colour only repaints.
 /// </para>
 /// <para>
 /// Every text property it does not set itself is inherited: the font family, size, weight, slant and line
@@ -238,7 +238,7 @@ public sealed partial class TextNode : Node
     {
         if (_layout is not { ParagraphCount: > 0 } layout || layout.Paragraph(0).LineCount == 0)
             return TextLine.None;
-        float baseline = ResolvedPadding.Top + layout.Paragraph(0).LineAt(0).Baseline;
+        float baseline = ResolvedPadding.Top + (float)layout.ParagraphTop(0) + layout.Paragraph(0).LineAt(0).Baseline;
         return new TextLine(baseline, baseline - _letterMiddle);
     }
 
@@ -380,6 +380,8 @@ public sealed partial class TextNode : Node
                 MaxLines = _maxLines,
                 Ellipsis = _maxLines > 0,
                 LineHeight = _resolvedLineHeight,
+                TopEdge = _inherited.TopEdge,
+                BottomEdge = _inherited.BottomEdge,
                 TabWidth = float.NaN,
                 Justifier = _justifier,
                 Scale = grid.Scale,

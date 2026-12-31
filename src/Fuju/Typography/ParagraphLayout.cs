@@ -26,6 +26,11 @@ internal struct LineOptions : IEquatable<LineOptions>
     /// <summary>The line height in logical pixels, or NaN for each line's natural height.</summary>
     public float LineHeight;
 
+    /// <summary>Where the text's box starts above its first line and ends below its last; read by <see cref="TextLayout"/>.</summary>
+    public TextTopEdge TopEdge;
+
+    public TextBottomEdge BottomEdge;
+
     /// <summary>The distance between tab stops in logical pixels, or NaN for four times the paragraph's first font size.</summary>
     public float TabWidth;
 
@@ -57,7 +62,7 @@ internal struct LineOptions : IEquatable<LineOptions>
         MaxWidth.Equals(other.MaxWidth) && Wrapping == other.Wrapping && ReferenceEquals(Breaker, other.Breaker) && MaxLines == other.MaxLines &&
         Ellipsis == other.Ellipsis && MoreFollows == other.MoreFollows && LineHeight.Equals(other.LineHeight) && TabWidth.Equals(other.TabWidth) &&
         ReferenceEquals(Justifier, other.Justifier) && Scale.Equals(other.Scale) && FirstLineIndent.Equals(other.FirstLineIndent) &&
-        SpaceBefore.Equals(other.SpaceBefore) && SpaceAfter.Equals(other.SpaceAfter);
+        SpaceBefore.Equals(other.SpaceBefore) && SpaceAfter.Equals(other.SpaceAfter) && TopEdge == other.TopEdge && BottomEdge == other.BottomEdge;
 
     public override readonly bool Equals(object? obj) => obj is LineOptions other && Equals(other);
 
@@ -1737,6 +1742,33 @@ public sealed partial class ParagraphLayout
                 below = Math.Max(below, height - item.ObjectBaseline);
                 break;
         }
+    }
+
+    /// <summary>
+    /// How much of a line lies outside the edges of its text's box, above and below: the distance from the line's top, or
+    /// its bottom, to the edge, by the letters of the text's own font, on the device pixel grid. Negative where the line is
+    /// lower than its font and the edge is the font's.
+    /// </summary>
+    internal static (float Above, float Below) Trim(ITextSystem textSystem, in LayoutLine line, FontId font, float size, in LineOptions options)
+    {
+        FontMetrics metrics = Metrics(textSystem, font, size);
+        float above = line.Baseline - line.Top;
+        float below = line.Height - above;
+        float top = options.TopEdge switch
+        {
+            TextTopEdge.Text => metrics.Ascent,
+            TextTopEdge.CapHeight => metrics.LetterHeight(size, capitals: true),
+            TextTopEdge.XHeight => metrics.LetterHeight(size, capitals: false),
+            _ => above,
+        };
+        float bottom = options.BottomEdge switch
+        {
+            TextBottomEdge.Text => metrics.Descent,
+            TextBottomEdge.Baseline => 0,
+            _ => below,
+        };
+        var grid = new PixelGrid(options.Scale);
+        return options.Scale > 0 ? (above - grid.Round(top), below - grid.Round(bottom)) : (above - top, below - bottom);
     }
 
     /// <summary>

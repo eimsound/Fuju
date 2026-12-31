@@ -12,7 +12,7 @@ namespace Fuju.Styling;
 internal struct TextInheritance
 {
     private const int HasFamily = 1, HasSize = 2, HasWeight = 4, HasItalic = 8, HasLineHeight = 16, HasLetterSpacing = 32, HasOpticalSizing = 64,
-        HasSpacingTrim = 128, All = 255;
+        HasSpacingTrim = 128, HasEdges = 256, All = 511;
 
     public FontFamily? Family;
     public float Size;
@@ -24,6 +24,8 @@ internal struct TextInheritance
     public float LetterSpacing;
     public OpticalSizing OpticalSizing;
     public TextSpacingTrim SpacingTrim;
+    public TextTopEdge TopEdge;
+    public TextBottomEdge BottomEdge;
 
     /// <summary>The feature settings of every level, the nearest winning per feature; null for none.</summary>
     public FontFeatures? Features;
@@ -99,6 +101,15 @@ internal struct TextInheritance
         _has |= HasSpacingTrim;
     }
 
+    public void TakeEdges(TextTopEdge top, TextBottomEdge bottom)
+    {
+        if ((_has & HasEdges) != 0)
+            return;
+        TopEdge = top;
+        BottomEdge = bottom;
+        _has |= HasEdges;
+    }
+
     /// <summary>Adds a farther level's feature settings: those already taken win.</summary>
     public void AddFeatures(FontFeatures? features)
     {
@@ -165,6 +176,8 @@ internal struct TextInheritance
             TakeOpticalSizing((OpticalSizing)local.OpticalSizingValue);
         if ((set & StyleProperties.TextSpacingTrim) != 0)
             TakeSpacingTrim((TextSpacingTrim)local.TextSpacingTrimValue);
+        if ((set & StyleProperties.TextEdges) != 0)
+            TakeEdges((TextTopEdge)local.TextTopEdgeValue, (TextBottomEdge)local.TextBottomEdgeValue);
         if ((set & StyleProperties.FontFeatures) != 0)
             AddFeatures(local.FontFeaturesValue);
         if ((set & StyleProperties.FontVariations) != 0)

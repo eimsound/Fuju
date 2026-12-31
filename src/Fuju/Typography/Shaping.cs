@@ -55,12 +55,11 @@ public readonly struct FontMetrics : IEquatable<FontMetrics>
     /// a line of mixed-case text looks centred. Estimated from the size when the font gives neither height.
     /// </summary>
     /// <param name="size">The font size the metrics are for.</param>
-    internal float LetterMiddle(float size)
-    {
-        float cap = CapHeight > 0 ? CapHeight : size * 0.7f;
-        float x = XHeight > 0 ? XHeight : size * 0.5f;
-        return (cap + x) / 4;
-    }
+    internal float LetterMiddle(float size) => (LetterHeight(size, capitals: true) + LetterHeight(size, capitals: false)) / 4;
+
+    /// <summary>The height of the capital letters, or of the lowercase ones without ascenders, estimated from the size when the font gives none.</summary>
+    internal float LetterHeight(float size, bool capitals) =>
+        capitals ? (CapHeight > 0 ? CapHeight : size * 0.7f) : (XHeight > 0 ? XHeight : size * 0.5f);
 
     /// <inheritdoc/>
     public bool Equals(FontMetrics other) =>
