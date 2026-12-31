@@ -1208,6 +1208,8 @@ internal sealed unsafe partial class WebGpuRenderer : IRenderer
             ViewportWidth = target.Width,
             ViewportHeight = target.Height,
             ClipCount = (uint)scene.Clips.Length,
+            TextContrast = scene.GlyphCorrection.Contrast,
+            TextGamma = scene.GlyphCorrection.GammaRatios,
             OriginX = rect.X,
             OriginY = rect.Y,
         };

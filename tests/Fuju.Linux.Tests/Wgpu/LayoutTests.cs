@@ -97,8 +97,9 @@ public sealed unsafe partial class LayoutTests
 
         WgpuRenderer.Uniforms uniforms = default;
         AssertLayout(source, "Uniforms", sizeof(WgpuRenderer.Uniforms),
-            ("viewport", At(&uniforms, &uniforms.ViewportWidth)), ("clip_count", At(&uniforms, &uniforms.ClipCount)), ("reserved", At(&uniforms, &uniforms.Reserved)),
-            ("origin", At(&uniforms, &uniforms.OriginX)), ("reserved1", At(&uniforms, &uniforms.Reserved1)));
+            ("viewport", At(&uniforms, &uniforms.ViewportWidth)), ("clip_count", At(&uniforms, &uniforms.ClipCount)), ("text_contrast", At(&uniforms, &uniforms.TextContrast)),
+            ("origin", At(&uniforms, &uniforms.OriginX)), ("reserved1", At(&uniforms, &uniforms.Reserved1)),
+            ("text_gamma", At(&uniforms, &uniforms.TextGamma)));
 
         Assert.AreEqual(WgpuRenderer.QuadStride, sizeof(Quad));
         Assert.AreEqual(WgpuRenderer.MonoSpriteStride, sizeof(MonoSprite));

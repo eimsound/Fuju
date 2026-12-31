@@ -48,7 +48,7 @@ them. Metal, Direct3D 11, wgpu and the web's renderers implement all of them.
 | `Underline` | 64 | 0 `order`, 4 `clip`, 8 `wavy` u32, 12 layer, 16 `bounds` f4, 32 `color` f4, 48 `thickness`, 52 `amplitude`, 56 `wavelength`, 60 reserved |
 | `PolySprite` | 96 | 0 `order`, 4 `clip`, 8 `texture` u32, 12 layer, 16 `bounds` f4, 32 `source` f4 (texels), 48 `corner_radii` f4, 64 `tint` f4, 80 `nearest` u32, 84..95 reserved |
 | `LayerComposite` | 80 | 0 `order`, 4 `clip`, 8 layer, 12 `source` u32 (layer index), 16 `bounds` f4, 32 `corner_radii` f4, 48 `content_bounds` f4, 64 `opacity`, 68 `backdrop_sigma`, 72 `flags` u32 (1 shape, 2 backdrop, 4 effect, 8 path mask), 76 reserved |
-| `Uniforms` | 32 | 0 `viewport` f2, 8 `clip_count` u32, 12 reserved, 16 `origin` f2, 24 reserved f2 |
+| `Uniforms` | 48 | 0 `viewport` f2, 8 `clip_count` u32, 12 `text_contrast` f32, 16 `origin` f2, 24 reserved f2, 32 `text_gamma` f4 |
 | `CompositeUniforms` | 64 | 0 `content_rect` f4, 16 `backdrop_rect` f4 (x, y, texels per pixel scale in z), 32 `backdrop_size` f2, 40 `mask_offset` f2, 48 `mask_layer` u32, 52 `flip_y` u32, 56 reserved |
 | `BlurUniforms` | 560 | 0 `source_offset` f2, 8 `source_scale` f2, 16 `inverse_source_size` f2, 24 `direction` f2, 32 `tap_count` u32, 36..47 reserved, 48 `taps` f4[32] (x offset, y weight) |
 
@@ -80,6 +80,9 @@ reserved members explicitly. WGSL uniform arrays need a 16-byte stride, which `t
 - Nothing on screen has to lie on whole pixels but glyph masks: where a quad, an underline or a colour sprite has an
   edge inside a pixel (`!is_aligned(bounds)`), the vertex stage grows it by a pixel on each side and the fragment stage
   covers each pixel by its share (`0.5 - rounded_rect_sdf`). On whole pixels the quad is the bounds, as they are.
+- `mono_sprite_fragment` corrects the coverage it reads for the sprite's colour before anything multiplies it
+  (`correct_coverage`), with `Scene.GlyphCorrection` in the pass's `Uniforms`: `text_contrast` is its `Contrast` and
+  `text_gamma` its `GammaRatios`. Zeros leave the coverage as it is.
 - `poly_sprite_fragment` clamps the sample position to the source's edge texel centres; keep that, or
   atlas neighbours bleed in.
 - `composite_fragment` loads the layer texture with integer coordinates (`Texture2D.Load` /

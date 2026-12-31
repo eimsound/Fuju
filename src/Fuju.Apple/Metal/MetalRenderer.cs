@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 using Fuju.Apple.Interop;
 using Fuju.Graphics;
@@ -281,11 +282,12 @@ public sealed unsafe partial class MetalRenderer : IRenderer
         public float ViewportWidth;
         public float ViewportHeight;
         public uint ClipCount;
-        public uint Reserved;
+        public float TextContrast;
         public float OriginX;
         public float OriginY;
         public float Reserved1;
         public float Reserved2;
+        public Vector4 TextGamma;
     }
 
     /// <summary>Matches <c>CompositeUniforms</c> in the shaders.</summary>
@@ -1297,6 +1299,8 @@ public sealed unsafe partial class MetalRenderer : IRenderer
             ViewportWidth = surface.Width,
             ViewportHeight = surface.Height,
             ClipCount = layout.ClipCount,
+            TextContrast = scene.GlyphCorrection.Contrast,
+            TextGamma = scene.GlyphCorrection.GammaRatios,
         };
         SetPassState(encoder, &uniforms, ref slot, layout);
         float* fill = stackalloc float[4] { (float)clear.Red, (float)clear.Green, (float)clear.Blue, (float)clear.Alpha };
@@ -1338,6 +1342,8 @@ public sealed unsafe partial class MetalRenderer : IRenderer
             ViewportWidth = width,
             ViewportHeight = height,
             ClipCount = layout.ClipCount,
+            TextContrast = scene.GlyphCorrection.Contrast,
+            TextGamma = scene.GlyphCorrection.GammaRatios,
             OriginX = rect.X,
             OriginY = rect.Y,
         };

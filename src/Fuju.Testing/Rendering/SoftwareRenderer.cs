@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Fuju.Graphics;
+using Fuju.Typography;
 
 namespace Fuju.Testing;
 
@@ -496,7 +497,7 @@ public sealed partial class SoftwareRenderer : IRenderer
             scissor = new PxRect(0, 0, width, height);
         }
 
-        var pass = new Pass(target, rect.X, rect.Y, width, height, rect, scissor);
+        var pass = new Pass(target, rect.X, rect.Y, width, height, rect, scissor, scene.GlyphCorrection);
         ReadOnlySpan<Batch> batches = scene.Batches;
         for (int i = batchStart; i < batchStart + batchCount; i++)
         {
@@ -561,7 +562,7 @@ public sealed partial class SoftwareRenderer : IRenderer
     /// The target of a pass, where it lies in the window, and the texels it may write (its scissor rectangle, in the
     /// target's texels): all of them, or one rectangle of a frame's damage.
     /// </summary>
-    private readonly struct Pass(Target target, float originX, float originY, int width, int height, PxRect rect, PxRect scissor)
+    private readonly struct Pass(Target target, float originX, float originY, int width, int height, PxRect rect, PxRect scissor, GlyphCorrection correction)
     {
         public readonly Target Target = target;
         public readonly float OriginX = originX;
@@ -570,6 +571,7 @@ public sealed partial class SoftwareRenderer : IRenderer
         public readonly int Height = height;
         public readonly PxRect Rect = rect;
         public readonly PxRect Scissor = scissor;
+        public readonly GlyphCorrection Correction = correction;
     }
 
     /// <summary>The pixels of a pass whose centre lies inside [lo, hi) after clamping to a clip's bounds.</summary>
@@ -727,7 +729,7 @@ public sealed partial class SoftwareRenderer : IRenderer
                 float tx = sprite.Source.X + (px - b.X) * scaleX;
                 int texelX = (int)Math.Clamp(MathF.Floor(tx), firstX, lastX);
                 float coverage = filtered ? texture.Sample1(Math.Clamp(tx, loX, hiX), Math.Clamp(ty, loY, hiY)) : texture.Read1(texelX, texelY);
-                float alpha = sprite.Color.A * coverage;
+                float alpha = sprite.Color.A * pass.Correction.Apply(coverage, sprite.Color);
                 if (rounded)
                     alpha *= Shading.ClipChainCoverage(px, py, clips, clipIndex);
                 pass.Target.Blend(x, y, new Rgba(sprite.Color.R * alpha, sprite.Color.G * alpha, sprite.Color.B * alpha, alpha));

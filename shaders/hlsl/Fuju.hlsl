@@ -173,9 +173,10 @@ cbuffer Uniforms : register(b0)
 {
     float2 viewport;      // target size in device pixels
     uint clip_count;      // entries in the clip table
-    uint reserved;
+    float text_contrast;  // Scene.GlyphCorrection: the enhanced contrast
     float2 origin;        // window position of the target's top-left pixel
     float2 reserved1;
+    float4 text_gamma;    // Scene.GlyphCorrection: the coefficients of the alpha correction
 };
 
 // Per-composite values, mirrored by D3D11Renderer.CompositeUniforms.
@@ -782,6 +783,18 @@ float sample_mask(float2 texel, float4 source)
     return lerp(top, bottom, t.y);
 }
 
+// The coverage to blend for a mask's coverage in a colour: DirectWrite's grayscale enhanced contrast, less the lighter the
+// colour, and its alpha correction (dwrite_helpers.hlsl in Windows Terminal; Fuju.Typography.GlyphCorrection is the C# side).
+// Zeros in the uniforms leave the coverage as it is.
+float correct_coverage(float coverage, float3 color)
+{
+    float contrast = text_contrast * saturate(3.0 - 4.0 * dot(color, float3(0.30, 0.59, 0.11)));
+    float intensity = dot(color, float3(0.25, 0.5, 0.25));
+    float a = coverage * (contrast + 1.0) / (coverage * contrast + 1.0);
+    float4 g = text_gamma;
+    return a + a * (1.0 - a) * ((g.x * intensity + g.y) * a + (g.z * intensity + g.w));
+}
+
 // The mask is fetched without filtering: glyph sprites arrive pixel-aligned with a source the size
 // of their bounds, so each pixel centre falls on exactly one texel. A direct fetch is exact there,
 // cannot bleed in neighbouring atlas entries, and needs no sampler state. The fetch is clamped to
@@ -802,7 +815,7 @@ float4 mono_sprite_fragment(SpriteVaryings input) : SV_Target
         coverage = mask.Load(int3(int2(clamp(floor(input.texel), first, last)), 0));
     }
 
-    float alpha = sprite.color.a * coverage;
+    float alpha = sprite.color.a * correct_coverage(coverage, sprite.color.rgb);
     float2 p = window_point(input.position);
     if (input.general != 0u)
     {

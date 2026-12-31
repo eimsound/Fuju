@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 using Fuju.Graphics;
 
@@ -45,11 +46,12 @@ internal static partial class Shaders
         public float ViewportWidth;
         public float ViewportHeight;
         public uint ClipCount;
-        public uint Reserved;
+        public float TextContrast;
         public float OriginX;
         public float OriginY;
         public float Reserved1;
         public float Reserved2;
+        public Vector4 TextGamma;
     }
 
     /// <summary>Matches <c>struct CompositeUniforms</c> in <c>fuju_common.wgsl</c>.</summary>

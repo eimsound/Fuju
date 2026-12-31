@@ -76,7 +76,9 @@ public sealed unsafe class LayoutTests
         {
             ["viewport"] = Offset(ref u, ref u.ViewportWidth),
             ["clip_count"] = Offset(ref u, ref u.ClipCount),
+            ["text_contrast"] = Offset(ref u, ref u.TextContrast),
             ["origin"] = Offset(ref u, ref u.OriginX),
+            ["text_gamma"] = Offset(ref u, ref u.TextGamma.X),
         };
     }
 

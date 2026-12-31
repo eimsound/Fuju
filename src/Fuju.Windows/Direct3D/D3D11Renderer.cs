@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 using Fuju.Graphics;
 using Fuju.Windows.Interop;
@@ -291,11 +292,12 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
         public float ViewportWidth;
         public float ViewportHeight;
         public uint ClipCount;
-        public uint Reserved;
+        public float TextContrast;
         public float OriginX;
         public float OriginY;
         public float Reserved1;
         public float Reserved2;
+        public Vector4 TextGamma;
     }
 
     /// <summary>Matches <c>cbuffer CompositeUniforms</c> in the shaders.</summary>
@@ -1453,7 +1455,7 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
     /// <paramref name="width"/> by <paramref name="height"/> texels: binds it, clears it when
     /// <paramref name="clear"/> is given, and sets the state every instanced draw shares.
     /// </summary>
-    private void BeginPass(void* view, PxRect rect, int width, int height, float* clear, uint clipCount, PxRect scissor = default)
+    private void BeginPass(void* view, PxRect rect, int width, int height, float* clear, Scene scene, PxRect scissor = default)
     {
         ID3D11DeviceContext* context = _context.Context;
 
@@ -1473,7 +1475,9 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
         {
             ViewportWidth = width,
             ViewportHeight = height,
-            ClipCount = clipCount,
+            ClipCount = (uint)scene.Clips.Length,
+            TextContrast = scene.GlyphCorrection.Contrast,
+            TextGamma = scene.GlyphCorrection.GammaRatios,
             OriginX = rect.X,
             OriginY = rect.Y,
         };
@@ -1510,8 +1514,7 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
         float* clear, Scene scene, PxRect scissor = default)
     {
         ID3D11DeviceContext* context = _context.Context;
-        uint clipCount = (uint)scene.Clips.Length;
-        BeginPass(view, rect, width, height, clear, clipCount, scissor);
+        BeginPass(view, rect, width, height, clear, scene, scissor);
 
         ReadOnlySpan<Batch> batches = scene.Batches;
         PrimitiveKind? kind = null;
@@ -1599,7 +1602,7 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
                 case PrimitiveKind.Layer:
                     CheckRange(batch, scene.LayerComposites.Length);
                     for (int c = 0; c < batch.Count; c++)
-                        DrawComposite(view, shaderView, rect, width, height, clipCount, batch.Start + c, scene, scissor);
+                        DrawComposite(view, shaderView, rect, width, height, batch.Start + c, scene, scissor);
                     kind = null; // The composite rebinds shaders and textures, and may have restarted the pass.
                     boundMask = boundImage = boundCoverage = null;
                     continue;
@@ -1626,7 +1629,7 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
     /// Draws one layer composite into the pass's target. A backdrop blur ends the pass, blurs the region of
     /// the target it reads into a pooled texture, and starts the pass again over what was drawn.
     /// </summary>
-    private void DrawComposite(void* view, void* shaderView, PxRect rect, int width, int height, uint clipCount, int index, Scene scene,
+    private void DrawComposite(void* view, void* shaderView, PxRect rect, int width, int height, int index, Scene scene,
         PxRect scissor)
     {
         ID3D11DeviceContext* context = _context.Context;
@@ -1664,7 +1667,7 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
             if (passes[i].Kind == SceneEffectPass.ShaderKind &&
                 (passes[i].Shader is not { } shader || !_context.TryPrepareEffect(shader)))
             {
-                DrawCompositeFallback(view, shaderView, rect, width, height, clipCount, index, composite, clip.Bounds, layerTarget, content, scene, scissor);
+                DrawCompositeFallback(view, shaderView, rect, width, height, index, composite, clip.Bounds, layerTarget, content, scene, scissor);
                 return;
             }
         }
@@ -1783,7 +1786,7 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
                 out int frontTarget, out int backTarget, out CompositeUniforms values);
 
             if (needsOffscreen)
-                BeginPass(view, rect, width, height, null, clipCount, scissor);
+                BeginPass(view, rect, width, height, null, scene, scissor);
 
             if (frontTarget < 0 && backTarget < 0)
                 return;
@@ -1798,7 +1801,7 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
             if (!_context.TryGetEffectShaders(finalPass.Shader!, out void* vs, out void* ps))
             {
                 if (needsOffscreen)
-                    BeginPass(view, rect, width, height, null, clipCount, scissor);
+                    BeginPass(view, rect, width, height, null, scene, scissor);
                 return;
             }
 
@@ -1811,7 +1814,7 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
                 out void* tex0, out void* tex1);
 
             if (needsOffscreen)
-                BeginPass(view, rect, width, height, null, clipCount, scissor);
+                BeginPass(view, rect, width, height, null, scene, scissor);
 
             DrawShaderFinal(vs, ps, ref uniforms, tex0, tex1, finalPass.ReplacesBackdrop);
             return;
@@ -1831,7 +1834,7 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
             BackdropHeight = blurIdx >= 0 ? _targets[blurIdx].Height : 1,
         };
         if (needsOffscreen)
-            BeginPass(view, rect, width, height, null, clipCount, scissor);
+            BeginPass(view, rect, width, height, null, scene, scissor);
         if (blurIdx >= 0 || layerTarget >= 0)
         {
             EmitComposite(index, layerTarget >= 0 ? _targets[layerTarget].ShaderView : null,
@@ -1866,7 +1869,7 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
         context->DrawInstanced(4, 1, 0, (uint)index);
     }
 
-    private void DrawCompositeFallback(void* view, void* shaderView, PxRect rect, int width, int height, uint clipCount,
+    private void DrawCompositeFallback(void* view, void* shaderView, PxRect rect, int width, int height,
         int index, in LayerComposite composite, Rect clipBounds, int layerTarget, PxRect content, Scene scene, PxRect scissor)
     {
         CompositeUniforms values = new()
@@ -1887,7 +1890,7 @@ public sealed unsafe partial class D3D11Renderer : IRenderer
             int blur = DrawBackdrop(shaderView, rect, width, height, composite, clipBounds, sigma, ref values);
             if (blur >= 0)
                 blurred = _targets[blur].ShaderView;
-            BeginPass(view, rect, width, height, null, clipCount, scissor);
+            BeginPass(view, rect, width, height, null, scene, scissor);
             if (blurred == null && content.IsEmpty)
                 return;
         }

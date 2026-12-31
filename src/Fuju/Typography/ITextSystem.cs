@@ -1,4 +1,5 @@
 using System.Numerics;
+using Fuju.Graphics;
 namespace Fuju.Typography;
 
 /// <summary>Identifies a font face known to a text system.</summary>
@@ -401,8 +402,30 @@ public interface ITextSystem
     /// </param>
     void ShapeRun(ReadOnlySpan<char> text, in ShapingRun run, GlyphBuffer output);
 
+    /// <summary>
+    /// What the renderer does to a mask's coverage for the colour the glyph is drawn in; by default nothing. It does not change
+    /// while the text system lives, and is part of every scene the core paints (<see cref="Scene.GlyphCorrection"/>).
+    /// </summary>
+    GlyphCorrection GlyphCorrection => default;
+
+    /// <summary>
+    /// Which of its masks of a glyph the platform draws in a colour: 0 for every colour by default. A text system whose
+    /// platform changes a glyph's shape with the colour, as Core Graphics' font smoothing does, numbers those shapes; the
+    /// core asks for the tone of each colour it draws text in, and <see cref="RasterizeGlyph"/> for the masks of the tones used.
+    /// </summary>
+    /// <remarks>
+    /// Tones are few (they multiply the masks an application caches, colours do not) and from 0 to 15. The answer
+    /// depends on the colour alone, not on its alpha.
+    /// </remarks>
+    /// <param name="foreground">The colour a glyph is drawn in.</param>
+    int GetGlyphTone(Color foreground) => 0;
+
     /// <summary>Rasterises one glyph to a coverage mask.</summary>
     /// <remarks>
+    /// <para>
+    /// The mask holds the coverage to blend once <see cref="GlyphCorrection"/> is applied to it for the glyph's colour: linear in
+    /// area for a text system that gives a correction, the platform's own for one that does not.
+    /// </para>
     /// <para>
     /// Placement convention: for a glyph whose origin falls at the device position <c>(X, Y)</c>, y down, pass
     /// <c>subpixelX = X - floor(X)</c> and <c>subpixelY = Y - floor(Y)</c>, and put the mask's left edge at

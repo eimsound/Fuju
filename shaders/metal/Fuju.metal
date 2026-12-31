@@ -233,12 +233,15 @@ struct Uniforms
 {
     float2 viewport;      // target size in device pixels
     uint clip_count;      // entries in the clip table
-    uint reserved;
+    float text_contrast;  // Scene.GlyphCorrection: the enhanced contrast
     float2 origin;        // window position of the target's top-left pixel
     float2 reserved1;
+    float4 text_gamma;    // Scene.GlyphCorrection: the coefficients of the alpha correction
 };
 
-static_assert(sizeof(Uniforms) == 32, "Uniforms must be 32 bytes");
+static_assert(sizeof(Uniforms) == 48, "Uniforms must be 48 bytes");
+static_assert(__builtin_offsetof(Uniforms, text_contrast) == 12, "Uniforms.text_contrast");
+static_assert(__builtin_offsetof(Uniforms, text_gamma) == 32, "Uniforms.text_gamma");
 static_assert(__builtin_offsetof(Uniforms, origin) == 16, "Uniforms.origin");
 
 // Per-composite values, mirrored by MetalRenderer.CompositeUniforms.
@@ -841,6 +844,18 @@ static float sample_mask(texture2d<float, access::read> mask, float2 texel, floa
     return mix(top, bottom, t.y);
 }
 
+// The coverage to blend for a mask's coverage in a colour: DirectWrite's grayscale enhanced contrast, less the lighter the
+// colour, and its alpha correction (dwrite_helpers.hlsl in Windows Terminal; Fuju.Typography.GlyphCorrection is the C# side).
+// Zeros in the uniforms leave the coverage as it is.
+static float correct_coverage(float coverage, float3 color, constant Uniforms &uniforms)
+{
+    float contrast = uniforms.text_contrast * saturate(3.0 - 4.0 * dot(color, float3(0.30, 0.59, 0.11)));
+    float intensity = dot(color, float3(0.25, 0.5, 0.25));
+    float a = coverage * (contrast + 1.0) / (coverage * contrast + 1.0);
+    float4 g = uniforms.text_gamma;
+    return a + a * (1.0 - a) * ((g.x * intensity + g.y) * a + (g.z * intensity + g.w));
+}
+
 // The mask is fetched without filtering: glyph sprites arrive pixel-aligned with a source the size
 // of their bounds, so each pixel centre falls on exactly one texel. A direct fetch is exact there,
 // cannot bleed in neighbouring atlas entries, and needs no sampler state. The fetch is clamped to
@@ -865,7 +880,7 @@ fragment float4 mono_sprite_fragment(
         coverage = mask.read(uint2(clamp(floor(in.texel), first, last))).r;
     }
 
-    float alpha = sprite.color.a * coverage;
+    float alpha = sprite.color.a * correct_coverage(coverage, sprite.color.rgb, uniforms);
     float2 point = window_point(in.position, uniforms);
     if (in.general != 0u)
     {

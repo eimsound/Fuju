@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Fuju.Typography;
 
 namespace Fuju.Graphics;
 
@@ -366,6 +367,12 @@ public sealed partial class Scene
 
     /// <summary>The monochrome sprites, sorted by draw order once <see cref="Finish"/> has run.</summary>
     public ReadOnlySpan<MonoSprite> MonoSprites => (_spritesPermuted ? _spritesSorted : _sprites).AsSpan(0, _spriteCount);
+
+    /// <summary>
+    /// What a renderer does to the coverage each of <see cref="MonoSprites"/> samples before it blends it, for the sprite's
+    /// colour: the text system's (<see cref="ITextSystem.GlyphCorrection"/>). <c>default</c>, a new scene's, does nothing.
+    /// </summary>
+    public GlyphCorrection GlyphCorrection { get; set; }
 
     /// <summary>The shadows, sorted by draw order once <see cref="Finish"/> has run.</summary>
     public ReadOnlySpan<ShadowPrimitive> Shadows => (_shadowsPermuted ? _shadowsSorted : _shadows).AsSpan(0, _shadowCount);

@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 using Fuju.Graphics;
 using Fuju.Wgpu.Interop;
@@ -259,11 +260,12 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
         public float ViewportWidth;
         public float ViewportHeight;
         public uint ClipCount;
-        public uint Reserved;
+        public float TextContrast;
         public float OriginX;
         public float OriginY;
         public float Reserved1;
         public float Reserved2;
+        public Vector4 TextGamma;
     }
 
     /// <summary>Matches <c>struct CompositeUniforms</c> in the shaders.</summary>
@@ -1111,6 +1113,8 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
             ViewportWidth = surface.Width,
             ViewportHeight = surface.Height,
             ClipCount = (uint)scene.Clips.Length,
+            TextContrast = scene.GlyphCorrection.Contrast,
+            TextGamma = scene.GlyphCorrection.GammaRatios,
         };
         uint uniformOffset = PushUniforms(&uniforms, (uint)sizeof(Uniforms));
         BlurUniforms fill = default;
@@ -1153,6 +1157,8 @@ public sealed unsafe partial class WgpuRenderer : IRenderer
             ViewportWidth = width,
             ViewportHeight = height,
             ClipCount = (uint)scene.Clips.Length,
+            TextContrast = scene.GlyphCorrection.Contrast,
+            TextGamma = scene.GlyphCorrection.GammaRatios,
             OriginX = rect.X,
             OriginY = rect.Y,
         };

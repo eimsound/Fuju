@@ -159,9 +159,10 @@ struct PathFill {
 struct Uniforms {
     viewport: vec2<f32>,      // target size in device pixels
     clip_count: u32,          // entries in the clip table
-    reserved: u32,
+    text_contrast: f32,       // Scene.GlyphCorrection: the enhanced contrast
     origin: vec2<f32>,        // window position of the target's top-left pixel
     reserved1: vec2<f32>,
+    text_gamma: vec4<f32>,    // Scene.GlyphCorrection: the coefficients of the alpha correction
 }
 
 // Per-composite values, mirrored by WgpuRenderer.CompositeUniforms.
@@ -716,6 +717,17 @@ fn sample_mask(mask: texture_2d<f32>, texel: vec2<f32>, source: vec4<f32>) -> f3
     return mix(top, bottom, t.y);
 }
 
+// The coverage to blend for a mask's coverage in a colour: DirectWrite's grayscale enhanced contrast, less the lighter the
+// colour, and its alpha correction (dwrite_helpers.hlsl in Windows Terminal; Fuju.Typography.GlyphCorrection is the C# side).
+// Zeros in the uniforms leave the coverage as it is.
+fn correct_coverage(coverage: f32, color: vec3<f32>) -> f32 {
+    let contrast = uniforms.text_contrast * saturate(3.0 - 4.0 * dot(color, vec3<f32>(0.30, 0.59, 0.11)));
+    let intensity = dot(color, vec3<f32>(0.25, 0.5, 0.25));
+    let a = coverage * (contrast + 1.0) / (coverage * contrast + 1.0);
+    let g = uniforms.text_gamma;
+    return a + a * (1.0 - a) * ((g.x * intensity + g.y) * a + (g.z * intensity + g.w));
+}
+
 // The mask is fetched without filtering: glyph sprites arrive pixel-aligned with a source the size of their bounds,
 // so each pixel centre falls on exactly one texel. A direct fetch is exact there, cannot bleed in neighbouring atlas
 // entries, and needs no sampler. The fetch is clamped to the source rectangle for the same reason. For an Rgba8
@@ -732,7 +744,7 @@ fn mono_sprite_fragment(input: SpriteVaryings) -> @location(0) vec4<f32> {
         coverage = textureLoad(bound_texture, vec2<i32>(clamp(floor(input.texel), first, last)), 0).r;
     }
 
-    var alpha = sprite.color.a * coverage;
+    var alpha = sprite.color.a * correct_coverage(coverage, sprite.color.rgb);
     let point = window_point(input.position);
     if (input.general != 0u) {
         let clip = load_clip(input.general);

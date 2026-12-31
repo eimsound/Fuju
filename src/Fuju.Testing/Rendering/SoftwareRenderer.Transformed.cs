@@ -99,7 +99,7 @@ public sealed partial class SoftwareRenderer
                     continue;
                 float tx = sprite.Source.X + (lx - b.X) * scaleX, ty = sprite.Source.Y + (ly - b.Y) * scaleY;
                 float coverage = texture.Sample1(Math.Clamp(tx, texLoX, texHiX), Math.Clamp(ty, texLoY, texHiY));
-                float alpha = sprite.Color.A * coverage * EdgeCoverage(lx, ly, b, default, frame);
+                float alpha = sprite.Color.A * pass.Correction.Apply(coverage, sprite.Color) * EdgeCoverage(lx, ly, b, default, frame);
                 if (clipped)
                     alpha *= Shading.ClipChainCoverage(px, py, clips, clipIndex);
                 pass.Target.Blend(x, y, new Rgba(sprite.Color.R * alpha, sprite.Color.G * alpha, sprite.Color.B * alpha, alpha));
