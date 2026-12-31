@@ -132,22 +132,67 @@ internal sealed unsafe partial class MacApplication
             RequestStop();
     }
 
+    /// <summary>
+    /// How long the application stays out of the Dock before it is put back, in seconds. An application that comes back
+    /// while the Dock still takes its icon away gets the new icon a moment later, even if it has left again or ended by
+    /// then: the Dock keeps that icon, shown as running, until it is clicked. Ours: the Dock takes about half a second;
+    /// twice that leaves room on a busy system.
+    /// </summary>
+    internal const double DockReturnSeconds = 1;
+
     private bool _outOfDock;
+    private bool _dockReturnPending;
+    private double _leftDockAt = double.NegativeInfinity;
 
     /// <summary>
     /// Whether the application is shown in the Dock: the regular activation policy, or the accessory one (no Dock icon,
     /// no menu bar, not in Cmd+Tab); see <see cref="IPlatform.SetShowsInDock"/>. Set before the application object
-    /// exists, it is applied when it is created. Read from AppKit once it exists.
+    /// exists, it is applied when it is created. Leaving the Dock takes effect at once, coming back no sooner than
+    /// <see cref="DockReturnSeconds"/> after leaving. Read from AppKit once the application object exists, except that a
+    /// return still to come reads <see langword="true"/>.
     /// </summary>
     internal bool ShowsInDock
     {
-        get => _app == 0 ? !_outOfDock : Msg.Int(_app, DockSel.ActivationPolicy) == AppKit.ActivationPolicyRegular;
+        get => _app == 0 || _dockReturnPending ? !_outOfDock : ActivationPolicy == AppKit.ActivationPolicyRegular;
         set
         {
             _outOfDock = !value;
             if (_app != 0)
-                Msg.Bool(_app, AppKit.Sel.SetActivationPolicy, value ? AppKit.ActivationPolicyRegular : AppKit.ActivationPolicyAccessory);
+                ApplyDock();
         }
+    }
+
+    private long ActivationPolicy => Msg.Int(_app, DockSel.ActivationPolicy);
+
+    private void ApplyDock()
+    {
+        long policy = ActivationPolicy;
+        if (_outOfDock)
+        {
+            if (policy == AppKit.ActivationPolicyRegular)
+                _leftDockAt = QuartzCore.CACurrentMediaTime();
+            Msg.Bool(_app, AppKit.Sel.SetActivationPolicy, AppKit.ActivationPolicyAccessory);
+            return;
+        }
+
+        if (policy == AppKit.ActivationPolicyRegular || _dockReturnPending)
+            return;
+        double wait = _leftDockAt + DockReturnSeconds - QuartzCore.CACurrentMediaTime();
+        if (wait <= 0)
+        {
+            Msg.Bool(_app, AppKit.Sel.SetActivationPolicy, AppKit.ActivationPolicyRegular);
+            return;
+        }
+
+        _dockReturnPending = true;
+        Msg.Void(_delegate, AppKit.Sel.PerformSelectorWithObjectAfterDelay, MacClasses.Sel.FujuReturnToDock, 0, wait);
+    }
+
+    /// <summary>The wait of a return to the Dock is over; the application may have left again meanwhile.</summary>
+    internal void OnReturnToDock()
+    {
+        _dockReturnPending = false;
+        ApplyDock();
     }
 
     private static class DockSel

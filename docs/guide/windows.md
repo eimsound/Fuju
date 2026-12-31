@@ -423,7 +423,9 @@ accessory policy, which an application that lives in the menu bar uses. Out of t
 icon, is not in the application switcher (Cmd+Tab) and shows no menu bar of its own; its windows still show, and
 `AppWindow.Activate()` still brings one to the front when the user asks through a tray icon or a notification. The
 Dock's click cannot come then: the tray icon and notifications are the ways back. Put back in the Dock, the
-application gets its icon again and its menu bar the next time it is in front. On Windows, Linux and the web an
+application gets its icon again and its menu bar the next time it is in front. Leaving takes effect at once; an
+application put back within a second of leaving comes back when the second is over, since the Dock would otherwise
+keep its icon after it quits. `ShowsInDock` reads what was asked for meanwhile. On Windows, Linux and the web an
 application is shown by its windows, so setting it does nothing and it reads `true`.
 
 The three ways to go on without a window on the screen have one role each:

@@ -28,6 +28,7 @@ internal static unsafe class MacClasses
         internal static readonly nint ApplicationShouldTerminate = ObjC.Sel("applicationShouldTerminate:"u8);
         internal static readonly nint ApplicationShouldHandleReopen = ObjC.Sel("applicationShouldHandleReopen:hasVisibleWindows:"u8);
         internal static readonly nint FujuReady = ObjC.Sel("fujuReady:"u8);
+        internal static readonly nint FujuReturnToDock = ObjC.Sel("fujuReturnToDock:"u8);
 
         internal static readonly nint WindowShouldClose = ObjC.Sel("windowShouldClose:"u8);
         internal static readonly nint WindowWillClose = ObjC.Sel("windowWillClose:"u8);
@@ -188,6 +189,7 @@ internal static unsafe class MacClasses
         app.AddMethod(Sel.ApplicationShouldTerminate, (delegate* unmanaged<nint, nint, nint, nuint>)&ApplicationShouldTerminate, "Q@:@"u8);
         app.AddMethod(Sel.ApplicationShouldHandleReopen, (delegate* unmanaged<nint, nint, nint, byte, byte>)&ApplicationShouldHandleReopen, "B@:@B"u8);
         app.AddMethod(Sel.FujuReady, (delegate* unmanaged<nint, nint, nint, void>)&FujuReady, "v@:@"u8);
+        app.AddMethod(Sel.FujuReturnToDock, (delegate* unmanaged<nint, nint, nint, void>)&FujuReturnToDock, "v@:@"u8);
         app.AddMethod(Sel.ApplicationDidBecomeActive, (delegate* unmanaged<nint, nint, nint, void>)&ApplicationActiveChanged, "v@:@"u8);
         app.AddMethod(Sel.ApplicationDidResignActive, (delegate* unmanaged<nint, nint, nint, void>)&ApplicationActiveChanged, "v@:@"u8);
         // Only in an application that declares document types: AppKit otherwise answers a request to open files with its
@@ -300,6 +302,19 @@ internal static unsafe class MacClasses
         try
         {
             ApplicationOf(self)?.OnLaunched();
+        }
+        catch (Exception e)
+        {
+            CallbackErrors.Report(e);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void FujuReturnToDock(nint self, nint cmd, nint argument)
+    {
+        try
+        {
+            ApplicationOf(self)?.OnReturnToDock();
         }
         catch (Exception e)
         {
