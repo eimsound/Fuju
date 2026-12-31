@@ -153,6 +153,8 @@ gives the separators, the groups of digits, the minus and percent signs with the
 
 `FormatCompact` abbreviates a large number with the interface language's units. A language without a unit for a number
 writes it whole: 12,900 is “12.9K” in English and “12.900” in German. Pass `decimals` for more or fewer than one.
+`FormatCompactAs(value, reference)` uses the unit of another number, for numbers read side by side: with the largest
+value of an axis as the reference, its labels are 0.5M, 1M and 1.5M rather than 500K, 1M and 1.5M.
 
 `UiLocale.Current.Numbers` is the read-only `NumberFormatInfo` behind them, for `ToString` and `TryParse`. It writes ASCII
 digits, and always separates groups: `FormatNumber` also writes 2500 without a separator where the region does (Spain,

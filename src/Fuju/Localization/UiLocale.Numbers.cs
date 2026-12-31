@@ -96,7 +96,18 @@ public sealed partial class UiLocale
     /// <param name="value">The number.</param>
     /// <param name="decimals">The most decimals written, from 0 to 15; zeros at the end are left out.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="decimals"/> is outside its range.</exception>
-    public string FormatCompact(double value, int decimals = 1)
+    public string FormatCompact(double value, int decimals = 1) => FormatCompactAs(value, value, decimals);
+
+    /// <summary>
+    /// Writes a number with the unit <see cref="FormatCompact"/> gives another, so that numbers read side by side share
+    /// one: beside 2M, 500,000 is 0.5M and not 500K. For the labels of an axis or the values of a list, the reference is
+    /// the largest of them.
+    /// </summary>
+    /// <param name="value">The number.</param>
+    /// <param name="reference">The number whose unit is used.</param>
+    /// <param name="decimals">The most decimals written, from 0 to 15; zeros at the end are left out.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="decimals"/> is outside its range.</exception>
+    public string FormatCompactAs(double value, double reference, int decimals = 1)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(decimals);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(decimals, 15);
@@ -106,22 +117,28 @@ public sealed partial class UiLocale
 
         // Where the application chose the parent language (en), keep the regional form (en-IN) of its units.
         string language = Language == LocaleData.Primary(Region) ? Region : Language;
-        string[] units = UiDateFormats.Get(language, LocaleData.Compact).Split('|');
         (int From, int Size, string Text) unit = (0, 0, "0");
-        double number = Math.Round(value, decimals, MidpointRounding.AwayFromZero);
-        foreach (string next in units)
+        if (double.IsFinite(reference))
         {
-            (int From, int Size, string Text) larger = Unit(next);
-            // The number as it is written so far reaches the unit: 999,960 is 1M, not 1,000K.
-            if (Math.Abs(number) * Math.Pow(10, unit.Size) < Math.Pow(10, larger.From))
-                break;
-            unit = larger;
-            number = Math.Round(value / Math.Pow(10, unit.Size), unit.Size == 0 ? 0 : decimals, MidpointRounding.AwayFromZero);
+            double written = Math.Round(reference, decimals, MidpointRounding.AwayFromZero);
+            foreach (string next in UiDateFormats.Get(language, LocaleData.Compact).Split('|'))
+            {
+                (int From, int Size, string Text) larger = Unit(next);
+                // The number as it is written so far reaches the unit: 999,960 is 1M, not 1,000K.
+                if (Math.Abs(written) * Math.Pow(10, unit.Size) < Math.Pow(10, larger.From))
+                    break;
+                unit = larger;
+                written = InUnit(reference);
+            }
         }
+
+        double number = unit.From == 0 ? Math.Round(value, decimals, MidpointRounding.AwayFromZero) : InUnit(value);
 
         // Four digits before a unit are not separated (1290万), as CLDR's compact forms ask.
         string format = unit.Size > 0 && Math.Abs(number) < 10_000 ? places : "#," + places;
         return FormOf(unit.Text, number, language).Replace("0", FormatNumber(number, format), StringComparison.Ordinal);
+
+        double InUnit(double n) => Math.Round(n / Math.Pow(10, unit.Size), unit.Size == 0 ? 0 : decimals, MidpointRounding.AwayFromZero);
     }
 
     // "10/9: mil M" starts at the tenth power of ten and counts the ninth.

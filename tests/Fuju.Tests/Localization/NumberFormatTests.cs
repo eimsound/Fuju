@@ -65,6 +65,14 @@ public sealed class NumberFormatTests
         Assert.AreEqual(expected, new UiLocale(locale).FormatCompact(value));
 
     [TestMethod]
+    [DataRow("en-US", 500_000d, 2_000_000d, "0.5M")]
+    [DataRow("en-US", -12_900_000d, 950d, "-12,900,000")]
+    [DataRow("zh-CN", 5_000d, 120_000d, "0.5万")]
+    [DataRow("de-DE", 500_000d, -2_000_000d, "0,5\u00a0Mio.")]
+    public void NumbersSideBySideShareTheUnitOfOneOfThem(string locale, double value, double reference, string expected) =>
+        Assert.AreEqual(expected, new UiLocale(locale).FormatCompactAs(value, reference));
+
+    [TestMethod]
     [DataRow("hi-IN", "12,34,567.5", 1234567.5)]
     [DataRow("hi-IN", "1,234,567", 1234567.0)]
     [DataRow("hi-IN", "1,23,4567", null)]
