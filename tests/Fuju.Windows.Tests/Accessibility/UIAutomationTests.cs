@@ -82,6 +82,7 @@ public sealed unsafe class UIAutomationTests
                 {
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
+                    CreateNoWindow = true, // No console window where the tests have no console to share.
                 };
                 using Process client = Process.Start(start)!;
                 Task<string> output = client.StandardOutput.ReadToEndAsync();

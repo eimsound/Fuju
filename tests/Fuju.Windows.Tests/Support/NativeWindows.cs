@@ -238,6 +238,7 @@ internal static class Loop
     /// <summary>Runs <paramref name="platform"/>'s loop; a watchdog quits it if it has not ended after ten seconds.</summary>
     public static void Run(WindowsPlatform platform, Action onReady)
     {
+        Assert.IsTrue(Unseen.IsInstalled || !OperatingSystem.IsWindows(), "Run a platform's loop inside UiThread.Run or StaThread.Run, which keep its windows out of sight.");
         bool timedOut = false;
         using (new Timer(_ => platform.Post(() =>
         {

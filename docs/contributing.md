@@ -209,6 +209,9 @@ dotnet test --solution Fuju.Windows.slnx
 dotnet publish samples/Gallery/Gallery -c Release -r win-x64
 ```
 
+`tests/Fuju.Windows.Tests` needs the logged-on user's desktop session, where its windows are real and fully
+transparent (`Support/Unseen.cs`): a test opens them inside `UiThread.Run` or `StaThread.Run`.
+
 ### On Linux
 
 The solution is `Fuju.Linux.slnx`. The native library must have been built for the target first (see "The native

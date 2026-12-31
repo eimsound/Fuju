@@ -15,6 +15,7 @@ internal static class StaThread
         {
             try
             {
+                Unseen.Install();
                 body();
             }
             catch (Exception e)

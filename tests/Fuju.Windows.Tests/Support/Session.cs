@@ -60,7 +60,7 @@ internal static unsafe partial class InteractiveSession
     }
 }
 
-/// <summary>Runs test code on a thread of its own, which becomes the UI thread of the platforms created there.</summary>
+/// <summary>Runs test code on a thread of its own, which becomes the UI thread of the platforms created there. Nothing opened there is seen (<see cref="Unseen"/>).</summary>
 internal static class UiThread
 {
     /// <summary>Runs <paramref name="body"/> on a new thread, waits for it and rethrows what it throws.</summary>
@@ -71,6 +71,7 @@ internal static class UiThread
         {
             try
             {
+                Unseen.Install();
                 body();
             }
             catch (Exception e)
