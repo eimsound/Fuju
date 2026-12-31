@@ -106,6 +106,39 @@ internal static class ItemDrag
         return keys.Count > 1 ? keys.Contains : null;
     }
 
+    /// <summary>
+    /// Fills in a move by one place among the items, of the item the keyboard is on and those selected with it: before the
+    /// item in front of the first of them, or after the one behind the last.
+    /// </summary>
+    /// <returns>Whether the item can go and there is a place that way.</returns>
+    public static bool Step<T, TKey>(ListViewReorderEventArgs<T> args, ItemSelection<TKey>? selection, int index, bool back, int count, Func<int, TKey> keyAt,
+        Func<int, T> itemAt, Func<int, bool> takes)
+        where TKey : notnull
+    {
+        if (!takes(index))
+            return false;
+        // Source: ListViewBase_Partial_Reorder.cpp, OnKeyboardReorder: the items dragged go together to one place before the first or after the last.
+        List<int> indices = [];
+        Together(selection, itemAt(index), keyAt(index), count, keyAt, itemAt, takes, indices);
+        int target = back ? (indices.Count > 0 ? indices[0] : index) - 1 : (indices.Count > 0 ? indices[^1] : index) + 1;
+        if (target < 0 || target >= count)
+            return false;
+        args.Set(itemAt(index), index, itemAt(target), back ? ListViewDropPosition.Before : ListViewDropPosition.After, target);
+        SetItems(args, selection, keyAt(index), count, keyAt, itemAt, takes);
+        return true;
+    }
+
+    /// <summary>
+    /// Called when the keyboard has moved an item to another place, with the item's 1-based position there and the number of
+    /// items it is one of: the one place to tell assistive technologies so. Nothing is announced.
+    /// </summary>
+    /// <param name="control">The node that has the keys of the items.</param>
+    /// <param name="position">The item's position.</param>
+    /// <param name="count">The number of items.</param>
+    public static void MovedByKeyboard(Node control, int position, int count)
+    {
+    }
+
     /// <summary>Fills in every item a reorder moves, and where they go once they are all taken out.</summary>
     public static void SetItems<T, TKey>(ListViewReorderEventArgs<T> args, ItemSelection<TKey>? selection, TKey key, int count, Func<int, TKey> keyAt,
         Func<int, T> itemAt, Func<int, bool> takes)

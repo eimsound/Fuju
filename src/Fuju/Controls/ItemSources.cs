@@ -94,6 +94,15 @@ internal sealed class ListItemSource<T, TKey>(ListNode<T, TKey> list) : Template
             : MoveAlong(index, move, ItemMove.Left, ItemMove.Right, PageOf(list));
     }
 
+    internal override bool CanReorder => list.Reorder is not null;
+
+    internal override bool Reorder(int index, ItemMove move)
+    {
+        // Source: ListViewBase_Partial_Reorder.cpp, OnKeyboardReorder: right-to-left layout turns the arrows of a horizontal panel only.
+        bool back = move is ItemMove.Up or ItemMove.Left;
+        return list.Reorder!.Step(index, back != (list.FlowOrientation == Orientation.Horizontal && list.IsRightToLeft));
+    }
+
     public override (int Position, int Size) PositionInSet(int index) => SkipsHeaders
         ? (index + 1 - list.HeadersBefore(index), list.Count - list.HeadersBefore(list.Count))
         : (index + 1, list.Count);
@@ -123,6 +132,10 @@ internal sealed class HierarchyItemSource<T, TKey>(HierarchyListNode<T, TKey> li
     public override void Reveal(int index) => RevealIn(list, index, NextEnabled(0, 1) == index);
 
     public override int Move(int index, ItemMove move) => MoveAlong(index, move, ItemMove.Up, ItemMove.Down, PageOf(list));
+
+    internal override bool CanReorder => list.Reorder is not null;
+
+    internal override bool Reorder(int index, ItemMove move) => list.Reorder!.Step(index, back: move is ItemMove.Up or ItemMove.Left);
 
     /// <summary>Its place among its siblings.</summary>
     public override (int Position, int Size) PositionInSet(int index)

@@ -1096,6 +1096,10 @@ public sealed partial class GridViewNode<T, TKey> : Layout
             return true;
         }
 
+        internal override bool CanReorder => grid._reorder is not null && grid._grouping is null;
+
+        internal override bool Reorder(int index, ItemMove move) => grid._reorder!.Step(index, back: (move is ItemMove.Up or ItemMove.Left) != grid.IsRightToLeft);
+
         /// <summary>Scrolls to the item, whose tile takes the focus if the grid has it.</summary>
         public override void Reveal(int index)
         {

@@ -576,4 +576,38 @@ public sealed class GridViewOptionTests
             Assert.IsEmpty(grid.SelectedKeys);
         }
     }
+
+    [TestMethod]
+    public void AltShiftAndAnArrowMovesATileAndItsFocus()
+    {
+        const KeyModifiers AltShift = KeyModifiers.Alt | KeyModifiers.Shift;
+        var direction = new Signal<LayoutDirection>(LayoutDirection.LeftToRight);
+        var photos = new StateList<Photo>(Photos(5));
+        var (ui, grid) = Open(() => photos, g => g.Direction(() => direction.Value).OnReorder(e =>
+        {
+            photos.RemoveAt(e.SourceIndex);
+            photos.Insert(e.TargetIndex, e.Item);
+        }, canDrop: e => e.Target.Id != 4));
+        using (ui)
+        {
+            string Order() => string.Join(' ', photos.Select(p => p.Id));
+            ui.Window.Press(NamedKey.Tab);
+            ui.Window.Press(NamedKey.ArrowRight, AltShift);
+            ui.Window.Press(NamedKey.ArrowDown, AltShift);
+            ui.Window.Press(NamedKey.ArrowRight, AltShift);
+            Finish(ui);
+            Assert.AreEqual("1 2 3 0 4", Order());
+            ui.Window.Press(NamedKey.ArrowRight, AltShift);
+            Finish(ui);
+            Assert.AreEqual("1 2 3 0 4", Order(), "refused");
+            Assert.AreEqual(0, grid.CurrentItem.Key);
+            Assert.IsTrue(Tile(ui, "P0").IsFocused);
+
+            direction.Value = LayoutDirection.RightToLeft;
+            Finish(ui);
+            ui.Window.Press(NamedKey.ArrowRight, AltShift);
+            Finish(ui);
+            Assert.AreEqual("1 2 0 3 4", Order(), "right is back in right-to-left layout");
+        }
+    }
 }

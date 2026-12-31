@@ -240,7 +240,8 @@ public static partial class Modifiers
     /// <summary>
     /// Lets the user drag tiles to other places. The grid shows where the tile would go and scrolls near its edges; the
     /// application moves the item in its state, and with it the other selected ones when it is one of several
-    /// (<see cref="ListViewReorderEventArgs{T}.Items"/>). A grouped grid does not reorder.
+    /// (<see cref="ListViewReorderEventArgs{T}.Items"/>). <c>Alt</c>+<c>Shift</c> and an arrow moves
+    /// the current tile, and those selected with it, by one place. A grouped grid does not reorder.
     /// </summary>
     /// <param name="grid">The grid view.</param>
     /// <param name="reorder">Called when a tile is dropped at another place.</param>

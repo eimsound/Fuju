@@ -89,7 +89,8 @@ public static partial class Modifiers
     /// <summary>
     /// Enables drag-and-drop reordering of items in the tree. Holding the drag near an end scrolls the tree, and over a
     /// collapsed item for a second expands it; a dragged item that is selected takes the other selected ones with it
-    /// (<see cref="TreeViewReorderEventArgs{T}.Items"/>).
+    /// (<see cref="TreeViewReorderEventArgs{T}.Items"/>). <c>Alt</c>+<c>Shift</c> and an arrow collapses the current item and
+    /// moves it by one place among its siblings.
     /// </summary>
     /// <param name="tree">The tree.</param>
     /// <param name="reorder">Called when a dragged item is dropped onto a valid location.</param>

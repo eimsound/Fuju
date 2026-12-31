@@ -211,7 +211,8 @@ public sealed partial class Album(StateList<Photo> photos) : Component
   `GridViewPresenter`. A design does so for every grid through `Design.Grids`.
 - **Header and footer.** `.Header(...)` and `.Footer(...)` show content above and below the tiles that scrolls with them.
 - **Order.** `.OnReorder(e => ...)` lets the user drag tiles to other places, as in a list view: move the item, or all of
-  `e.Items` when several are selected, in your state. A grouped grid does not reorder. `.DragItems(...)` lets tiles be
+  `e.Items` when several are selected, in your state. `Alt`+`Shift` and an arrow does the same from the keyboard, one
+  place at a time, without a change to the handler. A grouped grid does not reorder. `.DragItems(...)` lets tiles be
   [dragged out](#dragging-items-out-and-dropping-between-them).
 - **Position.** `grid.ScrollToItem(key)` brings an item into view, `grid.MoveCurrent(key)` also puts the keyboard on it,
   and `grid.CurrentItem` says which one it is on. `grid.Scroll` is the scroll view, for saving and restoring its offset.
@@ -500,6 +501,7 @@ right-to-left layout.
 | `Enter` | invokes the row; on a header, sorts | invokes the item | invokes the item |
 | `Space` | selects; on a header, sorts | selects | selects |
 | `*` | | | expands every sibling of the current item |
+| `Alt`+`Shift` and an arrow | | with `.OnReorder(...)`, moves the item, and the others selected with it, one place back or on | with `.OnReorder(...)`, collapses the item and moves it one place back or on among its siblings |
 | letters | | the next item whose text starts with what was typed within a second | the next item whose text starts with what was typed within a second |
 
 The tree's `Left` and `Right` are WinUI's; `*` and type-ahead come from the WAI-ARIA tree pattern, since WinUI's tree

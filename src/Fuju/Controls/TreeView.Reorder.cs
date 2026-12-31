@@ -399,6 +399,34 @@ internal sealed class TreeReorderController<T, TKey> : IAnimator
         _reorder(dropArgs);
     }
 
+    /// <summary>Moves an item by one place among its siblings, collapsing it first.</summary>
+    /// <returns>Whether the application was asked to.</returns>
+    public bool Step(int index, bool back)
+    {
+        // Source: TreeViewItem.cpp, HandleReorder: the item alone, among its siblings, collapsed, whatever the layout direction.
+        HierarchyEntry<T> entry = _list[index];
+        if (entry.IsPlaceholder || (_canDrag is not null && !_canDrag(entry.Item)))
+            return false;
+        int sibling = index + (back ? -1 : 1);
+        while ((uint)sibling < (uint)_list.Count && _list[sibling].Depth > entry.Depth)
+            sibling += back ? -1 : 1;
+        if ((uint)sibling >= (uint)_list.Count || _list[sibling].Depth < entry.Depth || _list[sibling].IsPlaceholder)
+            return false;
+
+        int parent = _list.ParentIndexOf(index);
+        var args = new TreeViewReorderEventArgs<T>();
+        if (!TryPopulateCandidate(entry.Item, parent >= 0, parent >= 0 ? _list[parent].Item : default, parent, SiblingIndex(index, entry.Depth, parent), index,
+                entry.Depth, sibling, back ? TreeViewDropPosition.Before : TreeViewDropPosition.After, args))
+            return false;
+        args.SetItems([entry.Item], args.TargetIndex);
+        if (_canDrop is not null && !_canDrop(args))
+            return false;
+        if (Reactive.Untracked(() => _list.IsExpanded(entry.Item)))
+            _list.SetExpanded(entry.Item, false);
+        _reorder(args);
+        return true;
+    }
+
     private bool Allows(TreeViewReorderEventArgs<T> args)
     {
         if (_canDrop is null)

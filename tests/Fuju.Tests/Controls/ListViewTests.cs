@@ -736,4 +736,49 @@ public sealed class ListViewTests
             CollectionAssert.AreEqual(new[] { "Item 2" }, list.SelectedKeys.ToArray());
         }
     }
+
+    [TestMethod]
+    public void AltShiftAndAnArrowMovesTheSelectedItemsAndKeepsTheCurrentOneInView()
+    {
+        const KeyModifiers AltShift = KeyModifiers.Alt | KeyModifiers.Shift;
+        var items = new StateList<ListItem>(Numbered(20));
+        var (ui, list) = Open(() => items, l => l.Selects(SelectionMode.Multiple).OnReorder(e =>
+        {
+            foreach (ListItem item in e.Items)
+                items.Remove(item);
+            for (int i = 0; i < e.Items.Count; i++)
+                items.Insert(e.ItemsTargetIndex + i, e.Items[i]);
+        }, canDrag: x => x.Name != "Item 9"));
+        using (ui)
+        {
+            string First(int count) => string.Join(' ', items.Take(count).Select(x => x.Name[5..]));
+            ui.Window.Press(NamedKey.Tab);
+            ui.Window.Press(NamedKey.ArrowDown);
+            ui.Window.Press(NamedKey.ArrowDown, KeyModifiers.Shift);
+            Finish(ui);
+            CollectionAssert.AreEquivalent(new[] { "Item 1", "Item 2" }, list.SelectedKeys.ToArray());
+
+            ui.Window.Press(NamedKey.ArrowDown, AltShift);
+            Finish(ui);
+            Assert.AreEqual("0 3 1 2 4", First(5));
+            ui.Window.Press(NamedKey.ArrowUp, AltShift);
+            ui.Window.Press(NamedKey.ArrowUp, AltShift);
+            ui.Window.Press(NamedKey.ArrowUp, AltShift);
+            Finish(ui);
+            Assert.AreEqual("1 2 0 3 4", First(5), "nothing is before the first");
+            Assert.AreEqual("Item 2", list.CurrentItem.Key);
+
+            for (int i = 0; i < 12; i++)
+                ui.Window.Press(NamedKey.ArrowDown, AltShift);
+            Finish(ui);
+            Assert.AreEqual(13, items.ToList().FindIndex(x => x.Name == "Item 2"));
+            Assert.AreEqual(14 * 40 - 240, list.Items.CurrentOffsetUntracked.Y, 4.01f, "the moved item is followed");
+
+            list.MoveCurrent("Item 9");
+            string before = First(20);
+            ui.Window.Press(NamedKey.ArrowDown, AltShift);
+            Finish(ui);
+            Assert.AreEqual(before, First(20), "it cannot be moved");
+        }
+    }
 }

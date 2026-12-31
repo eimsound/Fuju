@@ -43,7 +43,8 @@ public static partial class Modifiers
     /// <summary>
     /// Lets the items of a hierarchy list be moved by dragging, as a tree's: a line or an outline shows where an item would
     /// go, holding the drag near an end scrolls the list, and over a collapsed item for a second expands it. With
-    /// <c>.ItemNavigation(...)</c>, a dragged item that is selected takes the other selected ones with it.
+    /// <c>.ItemNavigation(...)</c>, a dragged item that is selected takes the other selected ones with it, and
+    /// <c>Alt</c>+<c>Shift</c> and an arrow collapses the current item and moves it among its siblings.
     /// </summary>
     /// <param name="list">The list. It becomes a drop target for its own items; a row that starts a drag of its own keeps it.</param>
     /// <param name="reorder">Called when an item is dropped; it moves the items in the application's state.</param>

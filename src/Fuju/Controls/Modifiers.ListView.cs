@@ -92,6 +92,7 @@ public static partial class Modifiers
     /// <summary>
     /// Enables drag-and-drop reordering of items in the list view. Holding the drag near an end scrolls the list; a dragged
     /// item that is selected takes the other selected ones with it (<see cref="ListViewReorderEventArgs{T}.Items"/>).
+    /// <c>Alt</c>+<c>Shift</c> and an arrow moves the current item, and those selected with it, by one place.
     /// </summary>
     /// <param name="list">The list view.</param>
     /// <param name="reorder">Called when a dragged item is dropped onto a valid insertion point.</param>
@@ -112,7 +113,7 @@ public static partial class Modifiers
     /// <summary>
     /// Lets the items of a list be reordered by dragging, as a list view's: an insertion line shows where an item would go,
     /// and holding the drag near an end scrolls the list. With <c>.ItemNavigation(...)</c>, a dragged item that is
-    /// selected takes the other selected ones with it.
+    /// selected takes the other selected ones with it, and <c>Alt</c>+<c>Shift</c> and an arrow moves the current one.
     /// </summary>
     /// <param name="list">The list. It becomes a drop target for its own items; a row that starts a drag of its own keeps it.</param>
     /// <param name="reorder">Called when an item is dropped; it moves the items in the application's state.</param>

@@ -119,6 +119,18 @@ public abstract class ItemSource<TKey>
     /// <summary>Does what an assistive technology asks of an item, other than to click it.</summary>
     internal virtual bool PerformItem(int index, SemanticAction action) => false;
 
+    /// <summary>Whether the user can put the items in another order, which <c>Alt</c>+<c>Shift</c> and an arrow then does.</summary>
+    internal virtual bool CanReorder => false;
+
+    /// <summary>
+    /// Asks the application to move an item one place among the others: the arrow's way along the items, up and left being
+    /// back.
+    /// </summary>
+    /// <param name="index">The item's index.</param>
+    /// <param name="move">The arrow.</param>
+    /// <returns>Whether the application was asked: not at an end, nor for a move it does not allow.</returns>
+    internal virtual bool Reorder(int index, ItemMove move) => false;
+
     /// <summary>Handles a key the arrangement has a use of its own for, before the navigator does, as a tree expands an item.</summary>
     /// <param name="index">The index of the current item.</param>
     /// <param name="e">The key.</param>
@@ -194,7 +206,8 @@ public abstract class ItemSource<TKey>
 /// <c>Control</c> (<c>Command</c> on macOS) and <c>Shift</c>. <c>Home</c>, <c>End</c>, <c>Page Up</c> and <c>Page Down</c>
 /// move further, <c>Enter</c> invokes, <c>Control</c>+<c>A</c> selects everything, and typing moves to the next item that
 /// starts with what was typed (<see cref="TypeAhead"/>); <c>Space</c> adds to a text being typed, unless it would toggle an
-/// item.
+/// item. In a list whose items can be put in order (<c>.OnReorder(...)</c>), <c>Alt</c>+<c>Shift</c> and an arrow moves the
+/// current item, and those selected with it, by one place.
 /// </para>
 /// <para>
 /// A template reads <see cref="IsSelected"/> and <see cref="ShowsFocus"/> in a function to follow them:
@@ -546,7 +559,11 @@ public sealed class ItemNavigator<TKey>
             return;
         KeyModifiers modifiers = e.Modifiers;
         if ((modifiers & KeyModifiers.Alt) != 0)
+        {
+            Reorder(e);
             return;
+        }
+
         int index = _hasCurrent ? source.IndexOf(_current) : -1;
         if (index < 0)
             index = StartIndex();
@@ -602,6 +619,46 @@ public sealed class ItemNavigator<TKey>
         if (to != index || move >= ItemMove.PageUp)
             MoveTo(to, shift, control);
         e.Handled = true;
+    }
+
+    /// <summary><c>Alt</c>+<c>Shift</c> and an arrow: moves the current item, and the others selected with it, among the items.</summary>
+    private void Reorder(KeyEventArgs e)
+    {
+        // Source: ListViewBaseItem_Partial.cpp, OnKeyDown: Alt+Shift without Control; the key is used whether anything moved or not.
+        if (e.Modifiers != (KeyModifiers.Alt | KeyModifiers.Shift) || _source is not { CanReorder: true } source || !_hasCurrent ||
+            source.IndexOf(_current) is not (>= 0 and int index) || !source.IsEnabled(index))
+            return;
+        ItemMove move;
+        switch (e.Key.Named)
+        {
+            case NamedKey.ArrowUp:
+                move = ItemMove.Up;
+                break;
+            case NamedKey.ArrowDown:
+                move = ItemMove.Down;
+                break;
+            case NamedKey.ArrowLeft:
+                move = ItemMove.Left;
+                break;
+            case NamedKey.ArrowRight:
+                move = ItemMove.Right;
+                break;
+            default:
+                return;
+        }
+
+        e.Handled = true;
+        TKey key = _current;
+        if (!source.Reorder(index, move))
+            return;
+        Reactive.Flush(); // The items as the application has put them, to scroll to the one moved.
+        if (source.IndexOf(key) is not (>= 0 and int at))
+            return;
+        source.Reveal(at);
+        if (at == index)
+            return;
+        (int position, int count) = source.PositionInSet(at);
+        ItemDrag.MovedByKeyboard(_owner!, position, count);
     }
 
     private bool OnCharacter(int index, Key key, KeyModifiers modifiers, bool shift, bool control)

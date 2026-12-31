@@ -479,4 +479,30 @@ public sealed class TreeViewReorderTests
         Drag("tree-a", "tree-b", 0.5f);
         Assert.AreEqual((TreeViewDropPosition.Into, "b"), (nested!.Position, nested.TargetParent!.Name));
     }
+
+    [TestMethod]
+    public void AltShiftAndAnArrowMovesAnItemAmongItsSiblingsAndCollapsesIt()
+    {
+        const KeyModifiers AltShift = KeyModifiers.Alt | KeyModifiers.Shift;
+        var (ui, tree, roots) = OpenMutable();
+        using (ui)
+        {
+            tree.Rows.SetExpanded(roots[0], true);
+            tree.Rows.SetExpanded(roots[1], true);
+            Finish(ui);
+            ui.Window.Press(NamedKey.Tab);
+            ui.Window.Press(NamedKey.ArrowDown, AltShift);
+            Finish(ui);
+            Assert.AreEqual("Music .Albums .Mixes Documents Pictures", Rows(tree));
+
+            tree.MoveCurrent("Mixes");
+            ui.Window.Press(NamedKey.ArrowDown, AltShift);
+            Finish(ui);
+            Assert.AreEqual("Music .Albums .Mixes Documents Pictures", Rows(tree), "it is the last of its siblings");
+            ui.Window.Press(NamedKey.ArrowUp, AltShift);
+            Finish(ui);
+            Assert.AreEqual("Music .Mixes .Albums Documents Pictures", Rows(tree));
+            Assert.AreEqual("Mixes", tree.CurrentItem.Key);
+        }
+    }
 }

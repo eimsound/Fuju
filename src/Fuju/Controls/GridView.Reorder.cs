@@ -98,6 +98,19 @@ public sealed partial class GridViewNode<T, TKey>
             Reorder(dropped);
         }
 
+        /// <summary>Moves an item, and those selected with it, by one place.</summary>
+        /// <returns>Whether the application was asked to.</returns>
+        public bool Step(int index, bool back)
+        {
+            var args = new ListViewReorderEventArgs<T>();
+            if (!ItemDrag.Step(args, _grid._navigator.Selection, index, back, _grid._items.Count, i => _grid._keys[i], i => _grid._items[i],
+                    i => CanDrag is null || CanDrag(_grid._items[i])) ||
+                (CanDrop is { } can && !can(args)))
+                return false;
+            Reorder(args);
+            return true;
+        }
+
         private void SetItems(ListViewReorderEventArgs<T> args) => ItemDrag.SetItems(args, _grid._navigator.Selection, _grid._key(args.Item), _grid._items.Count,
             i => _grid._keys[i], i => _grid._items[i], i => CanDrag is null || CanDrag(_grid._items[i]));
 

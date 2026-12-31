@@ -399,6 +399,19 @@ internal sealed class ListReorderController<T, TKey>
         _reorder(dropArgs);
     }
 
+    /// <summary>Moves an item, and those selected with it, by one place.</summary>
+    /// <returns>Whether the application was asked to.</returns>
+    public bool Step(int index, bool back)
+    {
+        var args = new ListViewReorderEventArgs<T>();
+        if (!ItemDrag.Step(args, _list.ItemSelection, index, back, _list.Count, _list.KeyAt, i => _list[i], i => !Headers(i) && (_canDrag is null || _canDrag(_list[i]))) ||
+            (back && args.Position == ListViewDropPosition.Before && _list.IndexOf(_list.KeyOf(args.Target)) == 0 && Headers(0)) || // Nothing goes above the first group.
+            (_canDrop is not null && !_canDrop(args)))
+            return false;
+        _reorder(args);
+        return true;
+    }
+
     /// <summary>Fills in every item the drag moves: the selection, if the dragged item is in it.</summary>
     private void SetItems(ListViewReorderEventArgs<T> args) => ItemDrag.SetItems(args, _list.ItemSelection, _list.KeyOf(args.Item), _list.Count,
         _list.KeyAt, i => _list[i], i => !Headers(i) && (_canDrag is null || _canDrag(_list[i])));

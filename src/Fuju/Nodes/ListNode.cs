@@ -83,6 +83,7 @@ public abstract partial class ListNode : Scroller
     private float _anchorOffset;
     private float _pendingDelta;
     private int _revealIndex = -1;
+    private bool _placesStale; // The source changed since the last layout: the items' starts are where they were before it.
     private ScrollAlignment _revealAlignment;
     private float _revealStart;
     private float _revealLength = float.NaN;
@@ -577,6 +578,7 @@ public abstract partial class ListNode : Scroller
             }
         }
 
+        _placesStale = true;
         if (_revealIndex >= 0)
             _revealIndex = _revealIndex < oldCount ? _newOf[_revealIndex] : -1;
 
@@ -669,7 +671,7 @@ public abstract partial class ListNode : Scroller
                 float extent = float.IsNaN(length) ? MainOf(item.Node.Size) : length;
                 if (!float.IsNaN(position))
                     start = position * item.Extent;
-                float top = item.Start + start - _pendingDelta;
+                float top = (_placesStale ? EstimatedStart(index) : item.Start) + start - _pendingDelta;
                 float minTop = RevealMinStart(index);
                 if (top >= minTop && top + extent <= _viewport)
                 {
@@ -1020,6 +1022,7 @@ public abstract partial class ListNode : Scroller
         }
 
         uint stamp = ++_pass;
+        _placesStale = false;
         bool rtl = pass.RightToLeft;
         int count = Count;
         int created = 0;
