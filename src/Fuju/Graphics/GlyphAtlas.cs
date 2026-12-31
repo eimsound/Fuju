@@ -15,6 +15,11 @@ namespace Fuju.Graphics;
 /// keys: a colour adds masks only when it is the first of its tone, and a text system without tones has one set.
 /// </para>
 /// <para>
+/// A text that moves by a fraction of a pixel finds every mask again, so finding one is what such a frame costs: the masks of
+/// one font, size, scale and tone are a <see cref="Face"/>, found once for the glyphs of a run, in which a glyph and its step
+/// are array indices. A face is forgotten with the last of its masks.
+/// </para>
+/// <para>
 /// Pages are square, <see cref="PreferredPageSize"/> texels on a side or the renderer's maximum if that
 /// is smaller, and packed by <see cref="AtlasPage"/>. One texel of empty space separates neighbouring
 /// masks so that filtering never reads a neighbour. A mask too large for a page gets a texture of its own.
@@ -48,10 +53,9 @@ internal sealed class GlyphAtlas : IDisposable, IAtlasClient
     public const int SubpixelBits = 2;
 
     private readonly ITextSystem _textSystem;
-    private readonly Dictionary<GlyphKey, GlyphEntry> _entries = [];
-    private Dictionary<GlyphKey, GlyphEntry>?[] _tonedEntries = []; // Those of the tones above 0, from tone 1.
-    private GlyphKey[] _keyOfSlot = new GlyphKey[64];
-    private byte[] _toneOfSlot = new byte[64];
+    private readonly Dictionary<GlyphKey, Face> _faces = []; // By font, size, scale and, as the colour, tone.
+    private Face? _face; // The one found last.
+    private Place[] _placeOfSlot = new Place[64];
     private Dictionary<GlyphKey, GlyphEntry>? _colorGlyphs;
 
     public GlyphAtlas(IRenderer renderer, ITextSystem textSystem)
@@ -96,9 +100,9 @@ internal sealed class GlyphAtlas : IDisposable, IAtlasClient
     {
         get
         {
-            int count = _entries.Count + (_colorGlyphs?.Count ?? 0);
-            foreach (Dictionary<GlyphKey, GlyphEntry>? toned in _tonedEntries)
-                count += toned?.Count ?? 0;
+            int count = _colorGlyphs?.Count ?? 0;
+            foreach (Face face in _faces.Values)
+                count += face.Count;
             return count;
         }
     }
@@ -150,28 +154,46 @@ internal sealed class GlyphAtlas : IDisposable, IAtlasClient
     /// <returns>The entry; one with zero width for glyphs without ink or too large for any texture.</returns>
     public GlyphEntry Get(FontId font, ushort glyph, float size, float scale, byte subpixel, int tone)
     {
-        Dictionary<GlyphKey, GlyphEntry> entries = tone == 0 ? _entries : EntriesOf(tone);
-        var key = new GlyphKey(font, glyph, size, scale, subpixel);
-        ref GlyphEntry entry = ref CollectionsMarshal.GetValueRefOrNullRef(entries, key);
-        if (!System.Runtime.CompilerServices.Unsafe.IsNullRef(ref entry))
+        if (Find(font, size, scale, tone) is { } face)
         {
-            if (entry.Slot >= 0)
-                Allocator.Touch(entry.Slot);
-            return entry;
+            ref readonly GlyphEntry entry = ref face.Find(glyph, subpixel);
+            if (!System.Runtime.CompilerServices.Unsafe.IsNullRef(in entry))
+            {
+                if (entry.Slot >= 0)
+                    Allocator.Touch(entry.Slot);
+                return entry;
+            }
         }
 
         // A colour glyph is known as such per face, glyph and size, whatever the scale and subpixel position, so that
         // a scale animation neither asks the text system again every frame nor grows the cache.
         // Without colour glyphs (FujuColorGlyphs=false) the branches go: a colour glyph is then an entry like a blank one.
-        var colorKey = new GlyphKey(font, glyph, size, 0, 0);
+        var colorKey = new GlyphKey(font, glyph, size, 0);
         if (ColorGlyphSupport.IsSupported && _colorGlyphs is { } colors && colors.ContainsKey(colorKey))
             return GlyphEntry.Color;
 
-        GlyphEntry added = Add(key, tone);
+        GlyphEntry added = Rasterize(font, glyph, size, scale, subpixel, tone);
         if (ColorGlyphSupport.IsSupported && added.IsColor)
+        {
             (_colorGlyphs ??= []).Add(colorKey, added);
-        else
-            entries.Add(key, added);
+            return added;
+        }
+
+        // Found only now: making room for the mask may have evicted the last of the face's.
+        if (Find(font, size, scale, tone) is not { } into)
+        {
+            into = new Face(new GlyphKey(font, 0, size, scale, (uint)tone));
+            _faces.Add(into.Key, into);
+        }
+
+        int at = into.Add(glyph, subpixel, added);
+        if (added.Slot >= 0)
+        {
+            if (added.Slot >= _placeOfSlot.Length)
+                Array.Resize(ref _placeOfSlot, Math.Max(added.Slot + 1, _placeOfSlot.Length * 2));
+            _placeOfSlot[added.Slot] = new Place(into, at);
+        }
+
         return added;
     }
 
@@ -195,26 +217,36 @@ internal sealed class GlyphAtlas : IDisposable, IAtlasClient
         Allocator.Dispose();
         if (ColorGlyphSupport.IsSupported)
             Colors?.Dispose();
-        _entries.Clear();
-        _tonedEntries = [];
+        _faces.Clear();
+        _face = null;
     }
 
-    void IAtlasClient.Evicted(int slot) => EntriesOf(_toneOfSlot[slot]).Remove(_keyOfSlot[slot]);
-
-    private Dictionary<GlyphKey, GlyphEntry> EntriesOf(int tone)
+    void IAtlasClient.Evicted(int slot)
     {
-        if (tone == 0)
-            return _entries;
-        if (tone > _tonedEntries.Length)
-            Array.Resize(ref _tonedEntries, tone);
-        return _tonedEntries[tone - 1] ??= [];
+        Place place = _placeOfSlot[slot];
+        _placeOfSlot[slot] = default;
+        if (place.Face.Remove(place.At) > 0)
+            return;
+        _faces.Remove(place.Face.Key);
+        if (_face == place.Face)
+            _face = null;
     }
 
-    private GlyphEntry Add(in GlyphKey key, int tone)
+    private Face? Find(FontId font, float size, float scale, int tone)
+    {
+        // The glyphs of a run, and most runs of a window, are of the face found last.
+        if (_face is { } last && last.Key.Font == font && last.Key.Size == size && last.Key.Scale == scale && last.Key.Color == (uint)tone)
+            return last;
+        if (_faces.TryGetValue(new GlyphKey(font, 0, size, scale, (uint)tone), out Face? face))
+            _face = face;
+        return face;
+    }
+
+    private GlyphEntry Rasterize(FontId font, ushort glyph, float size, float scale, byte subpixel, int tone)
     {
         GlyphBitmap bitmap = _textSystem.RasterizeGlyph(
-            key.Font, key.Glyph, key.Size, key.Scale,
-            (key.Subpixel & (SubpixelSteps - 1)) / (float)SubpixelSteps, (key.Subpixel >> SubpixelBits) / (float)SubpixelSteps, tone);
+            font, glyph, size, scale,
+            (subpixel & (SubpixelSteps - 1)) / (float)SubpixelSteps, (subpixel >> SubpixelBits) / (float)SubpixelSteps, tone);
 
         if (ColorGlyphSupport.IsSupported && bitmap.IsColor)
             return GlyphEntry.Color; // without colour glyphs, a blank entry (the bitmap has no mask)
@@ -224,26 +256,109 @@ internal sealed class GlyphAtlas : IDisposable, IAtlasClient
         if (slot < 0)
             return new GlyphEntry(default, default, bitmap.Left, bitmap.Top, 0, 0, -1);
 
-        if (slot >= _keyOfSlot.Length)
-        {
-            Array.Resize(ref _keyOfSlot, Math.Max(slot + 1, _keyOfSlot.Length * 2));
-            Array.Resize(ref _toneOfSlot, _keyOfSlot.Length);
-        }
-
-        _keyOfSlot[slot] = key;
-        _toneOfSlot[slot] = (byte)tone;
         TextureId texture = Allocator.TextureOf(slot);
         Rect source = Allocator.SourceOf(slot);
         Renderer.UpdateTexture(texture, (int)source.X, (int)source.Y, width, height, bitmap.Coverage.AsSpan(0, width * height));
         return new GlyphEntry(texture, source, bitmap.Left, bitmap.Top, width, height, slot);
     }
+
+    /// <summary>Where the entry of a slot is: its face, and there what <see cref="Face.Add"/> returned.</summary>
+    private readonly struct Place(Face face, int at)
+    {
+        public Face Face { get; } = face;
+
+        public int At { get; } = at;
+    }
+
+    /// <summary>The cached glyphs of one font, size, scale and tone.</summary>
+    /// <remarks>
+    /// A glyph has a block of one number for each step inside a pixel, which is one more than the index of its entry, or zero.
+    /// The blocks are found by glyph through pages of 256, so that a face takes room for the glyphs it has and those near them.
+    /// </remarks>
+    private sealed class Face(GlyphKey key)
+    {
+        private const int Steps = SubpixelSteps * SubpixelSteps;
+
+        private int[]?[] _pages = []; // By the glyph's high byte, then its low one: one more than the glyph's block, or zero.
+        private int[] _steps = new int[8 * Steps];
+        private int _blocks;
+        private GlyphEntry[] _entries = new GlyphEntry[16];
+        private int[] _nextFree = new int[16]; // For an entry that was removed, one more than the one removed before it, or zero.
+        private int _firstFree;
+        private int _entryCount;
+        private int _masks;
+
+        /// <summary>The font, size and scale, and the tone as the colour.</summary>
+        public GlyphKey Key { get; } = key;
+
+        /// <summary>The number of entries, glyphs without ink included.</summary>
+        public int Count { get; private set; }
+
+        /// <summary>The entry of a glyph at a step, or a null reference.</summary>
+        public ref readonly GlyphEntry Find(ushort glyph, byte subpixel)
+        {
+            if (glyph >> 8 < _pages.Length && _pages[glyph >> 8] is { } page && page[glyph & 0xFF] is > 0 and int block &&
+                _steps[(block - 1) * Steps + subpixel] is > 0 and int entry)
+                return ref _entries[entry - 1];
+            return ref System.Runtime.CompilerServices.Unsafe.NullRef<GlyphEntry>();
+        }
+
+        /// <summary>Adds the entry of a glyph at a step that has none, and returns what <see cref="Remove"/> takes it out by.</summary>
+        public int Add(ushort glyph, byte subpixel, in GlyphEntry entry)
+        {
+            int high = glyph >> 8;
+            if (high >= _pages.Length)
+                Array.Resize(ref _pages, high + 1);
+            ref int block = ref (_pages[high] ??= new int[256])[glyph & 0xFF];
+            if (block == 0)
+            {
+                if (_blocks * Steps == _steps.Length)
+                    Array.Resize(ref _steps, _steps.Length * 2);
+                block = ++_blocks;
+            }
+
+            int index = _firstFree - 1;
+            if (index >= 0)
+            {
+                _firstFree = _nextFree[index];
+            }
+            else
+            {
+                index = _entryCount++;
+                if (index == _entries.Length)
+                {
+                    Array.Resize(ref _entries, index * 2);
+                    Array.Resize(ref _nextFree, index * 2);
+                }
+            }
+
+            _entries[index] = entry;
+            Count++;
+            if (entry.Slot >= 0)
+                _masks++;
+            int at = (block - 1) * Steps + subpixel;
+            _steps[at] = index + 1;
+            return at;
+        }
+
+        /// <summary>Takes out an entry with a mask and returns how many with one are left.</summary>
+        public int Remove(int at)
+        {
+            int index = _steps[at] - 1;
+            _steps[at] = 0;
+            _nextFree[index] = _firstFree;
+            _firstFree = index + 1;
+            Count--;
+            return --_masks;
+        }
+    }
 }
 
 /// <summary>
-/// The key of a cached glyph: face, glyph index, font size, scale, step inside the pixel and, for a colour glyph that uses the
-/// text colour, that colour. One type for masks and colour glyphs, so that both caches share one dictionary instantiation.
+/// The key of a cached colour glyph: font, glyph index, font size, scale and, for one that uses the text colour, that colour.
+/// Also that of the masks of one font, size, scale and tone, with the tone as the colour and no glyph.
 /// </summary>
-internal readonly struct GlyphKey(FontId font, ushort glyph, float size, float scale, byte subpixel, uint color = 0) : IEquatable<GlyphKey>
+internal readonly struct GlyphKey(FontId font, ushort glyph, float size, float scale, uint color = 0) : IEquatable<GlyphKey>
 {
     public FontId Font { get; } = font;
 
@@ -253,23 +368,21 @@ internal readonly struct GlyphKey(FontId font, ushort glyph, float size, float s
 
     public float Scale { get; } = scale;
 
-    public byte Subpixel { get; } = subpixel;
-
-    /// <summary>Zero, or the packed text colour of a colour glyph that uses it.</summary>
+    /// <summary>Zero, or the packed text colour of a colour glyph that uses it; for masks, the tone.</summary>
     public uint Color { get; } = color;
 
     public bool Equals(GlyphKey other) =>
-        Font == other.Font && Glyph == other.Glyph && Size.Equals(other.Size) && Scale.Equals(other.Scale) && Subpixel == other.Subpixel && Color == other.Color;
+        Font == other.Font && Glyph == other.Glyph && Size.Equals(other.Size) && Scale.Equals(other.Scale) && Color == other.Color;
 
     public override bool Equals(object? obj) => obj is GlyphKey other && Equals(other);
 
     /// <remarks>
-    /// Looked up for every glyph painted, so three multiplications instead of HashCode.Combine's rounds over six values.
+    /// Looked up for every colour glyph painted, so three multiplications instead of HashCode.Combine's rounds over six values.
     /// The floats are hashed as <see cref="float.Equals(float)"/> compares them: both zeros alike, every NaN alike.
     /// </remarks>
     public override int GetHashCode()
     {
-        ulong a = ((ulong)(uint)Font.Value << 32) | ((uint)Glyph << 8) | Subpixel;
+        ulong a = ((ulong)(uint)Font.Value << 32) | Glyph;
         ulong b = ((ulong)Bits(Size) << 32) | Bits(Scale);
         ulong h = (a * 0x9E3779B97F4A7C15UL) ^ (b * 0xC2B2AE3D27D4EB4FUL) ^ (Color * 0x165667B19E3779F9UL);
         return (int)(h ^ (h >> 29));

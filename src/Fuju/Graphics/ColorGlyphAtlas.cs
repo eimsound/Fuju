@@ -165,7 +165,7 @@ internal sealed class ColorGlyphAtlas : IDisposable, IAtlasClient
     {
         stretch = 1;
         missing = false;
-        var key = new GlyphKey(font, glyph, size, scale, 0);
+        var key = new GlyphKey(font, glyph, size, scale);
         ref GlyphEntry entry = ref CollectionsMarshal.GetValueRefOrNullRef(_entries, key);
         if (System.Runtime.CompilerServices.Unsafe.IsNullRef(ref entry))
         {
@@ -180,7 +180,7 @@ internal sealed class ColorGlyphAtlas : IDisposable, IAtlasClient
 
             // The glyph uses the text colour: the colourless key only says so, and each colour has its own entry.
             _entries[key] = GlyphEntry.Color;
-            var first = new GlyphKey(font, glyph, size, scale, 0, Pack(drawnIn));
+            var first = new GlyphKey(font, glyph, size, scale, Pack(drawnIn));
             GlyphEntry added = _entries[first] = Add(first, bitmap);
             if (first.Color == Pack(foreground))
                 return added;
@@ -189,7 +189,7 @@ internal sealed class ColorGlyphAtlas : IDisposable, IAtlasClient
 
         if (entry.IsColor)
         {
-            var coloured = new GlyphKey(font, glyph, size, scale, 0, Pack(foreground));
+            var coloured = new GlyphKey(font, glyph, size, scale, Pack(foreground));
             entry = ref CollectionsMarshal.GetValueRefOrNullRef(_entries, coloured);
             if (System.Runtime.CompilerServices.Unsafe.IsNullRef(ref entry))
             {
