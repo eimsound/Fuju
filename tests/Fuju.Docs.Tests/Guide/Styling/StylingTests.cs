@@ -41,6 +41,9 @@ public sealed class StylingTests
                 ui.RunAnimations();
             }
 
+            using (var ui = UITest.Mount(() => Basics.DropZone(), new Size(200, 100)))
+                ui.RunAnimations();
+
             using (var ui = UITest.Mount(() => Basics.Swatches(), new Size(200, 100)))
             {
                 ui.SetThemeMode(ThemeMode.Dark);

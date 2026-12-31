@@ -103,6 +103,32 @@ public static partial class Modifiers
     public static T Border<T>(this T node, Insets widths, StrokeToken stroke)
         where T : Node => SetBorder(node, widths, new StrokeValue { StrokeToken = stroke.Id });
 
+    /// <summary>
+    /// Draws the node's border whole, dashed or dotted, as CSS's <c>border-style</c> does, on every side it has a width on:
+    /// <c>.Border(1, color).BorderStyle(BorderStyle.Dashed)</c>, or by a pattern in logical pixels,
+    /// <c>.BorderStyle(new BorderStyle(new DashPattern([6, 3])))</c>.
+    /// </summary>
+    [Modifier]
+    public static T BorderStyle<T>(this T node, BorderStyle style)
+        where T : Node
+    {
+        NodeStyle data = node.StyleData;
+        data.Local.BorderStyle(style);
+        data.Touch();
+        return node;
+    }
+
+    /// <summary>Draws the node's border in a style the theme gives.</summary>
+    [Modifier]
+    public static T BorderStyle<T>(this T node, ThemeToken<BorderStyle> style)
+        where T : Node
+    {
+        NodeStyle data = node.StyleData;
+        data.Local.BorderStyle(style);
+        data.Touch();
+        return node;
+    }
+
     /// <summary>Rounds every corner by the same radius.</summary>
     [Modifier]
     public static T CornerRadius<T>(this T node, float radius)

@@ -266,8 +266,8 @@ suppress it.
 
 #### FUJU0107: a transition of a property that cannot animate
 
-[FUJU0107](../diagnostics.md#fuju0107). A `.Transition(...)` names `StyleProperties.BackgroundSizing` or a text
-property (`FontFamily`, `FontSize`, `FontWeight`, `Italic`, `LineHeight`, `TextStyle`, `Text`). Such a property
+[FUJU0107](../diagnostics.md#fuju0107). A `.Transition(...)` names `StyleProperties.BackgroundSizing`,
+`StyleProperties.BorderStyle` or a text property (`FontFamily`, `FontSize`, `FontWeight`, `Italic`, `LineHeight`, `TextStyle`, `Text`). Such a property
 changes at once whatever the transition says. Remove it from the transition.
 
 ## Errors at run time

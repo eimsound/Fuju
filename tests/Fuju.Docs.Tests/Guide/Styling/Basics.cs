@@ -19,6 +19,17 @@ public static class Basics
             .TestId("card");
     // endsnippet: card
 
+    // snippet: border-style
+    public static Node DropZone() =>
+        Stack(Text("Drop files here"))
+            .Padding(24)
+            .Border(1, FluentColors.ControlStrongStrokeColorDefault)
+            .BorderStyle(BorderStyle.Dashed)
+            .CornerRadius(FluentMetrics.ControlCornerRadius)
+            .DragOver(s => s.BorderStyle(BorderStyle.Solid))
+            .TestId("drop-zone");
+    // endsnippet: border-style
+
     // snippet: fixed
     public static Node Swatches() =>
         Row(

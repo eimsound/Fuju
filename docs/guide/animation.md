@@ -29,8 +29,8 @@ focus visual) and `Shadow` (both of an elevation's shadows), and the groups `Col
 (a `ThemeToken<Spring>`, below), or a `TimeSpan` for a linear change. A later transition for the same property
 replaces an earlier one.
 
-Transitions animate paint properties only: the frames repaint the node and lay nothing out. `BackgroundSizing` is a
-switch and the text properties change layout, so they change at once; naming one in a transition is reported
+Transitions animate paint properties only: the frames repaint the node and lay nothing out. `BackgroundSizing` and
+`BorderStyle` are switches and the text properties change layout, so they change at once; naming one in a transition is reported
 (FUJU0107). A transition declared inside a state style (hover, pressed, focused, focus-visible, drag-over or disabled:
 `.Hover(s => s.Background(...).Transition(...))`) times only the changes into that state, as a XAML visual state's
 storyboard does, and wins over the node's own transition there.

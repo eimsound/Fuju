@@ -277,7 +277,7 @@ Remaining false positives, both rare: a constructor of the application's own tha
 
 ### FUJU0107
 
-A `.Transition(...)` names a property that no transition can animate: `BackgroundSizing` (which switches between two ways of drawing the background) or a text property (`FontFamily`, `FontSize`, `FontWeight`, `Italic`, `LineHeight`, `TextStyle`, `Text`, which changes layout). Such a property changes at once whatever the transition says, so naming it is a mistake that would otherwise pass silently. `StyleProperties.Paint`, "every paint property", is not reported for the background sizing it includes (`src/Fuju.Generators/Analyzers/TransitionAnalyzer.cs`; `ATransitionOfAPropertyThatCannotAnimateIsReported` in `AnalyzerTests.cs`).
+A `.Transition(...)` names a property that no transition can animate: `BackgroundSizing` (which switches between two ways of drawing the background), `BorderStyle` (one between a whole, a dashed and a dotted border) or a text property (`FontFamily`, `FontSize`, `FontWeight`, `Italic`, `LineHeight`, `TextStyle`, `Text`, which changes layout). Such a property changes at once whatever the transition says, so naming it is a mistake that would otherwise pass silently. `StyleProperties.Paint`, "every paint property", is not reported for the switches it includes (`src/Fuju.Generators/Analyzers/TransitionAnalyzer.cs`; `ATransitionOfAPropertyThatCannotAnimateIsReported` in `AnalyzerTests.cs`).
 
 ## Native AOT size (framework assemblies only)
 

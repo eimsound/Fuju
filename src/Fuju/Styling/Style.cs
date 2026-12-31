@@ -43,6 +43,7 @@ public sealed class Style
     internal RingValue RingValue;
     internal ShadowValue ShadowValue;
     internal bool InsideBorder;
+    internal BorderStyleValue BorderStyleValue;
 
     internal FontFamily? FontFamilyValue;
     internal float FontSizeValue;
@@ -120,6 +121,27 @@ public sealed class Style
 
     /// <summary>Sets a border of one width and a theme stroke.</summary>
     public Style Border(float width, StrokeToken token) => BorderWidth(width).BorderColor(token);
+
+    /// <summary>
+    /// Draws the border whole, dashed or dotted (CSS <c>border-style</c>), on every side that has a width, round the corners
+    /// and in whatever colour it has.
+    /// </summary>
+    public Style BorderStyle(BorderStyle style)
+    {
+        ArgumentNullException.ThrowIfNull(style);
+        Change(StyleProperties.BorderStyle);
+        BorderStyleValue = new BorderStyleValue { Style = style };
+        return this;
+    }
+
+    /// <summary>Draws the border in a style the theme gives.</summary>
+    public Style BorderStyle(ThemeToken<BorderStyle> token)
+    {
+        ArgumentNullException.ThrowIfNull(token);
+        Change(StyleProperties.BorderStyle);
+        BorderStyleValue = new BorderStyleValue { Token = token };
+        return this;
+    }
 
     /// <summary>Rounds every corner by the same radius.</summary>
     public Style CornerRadius(float radius) => CornerRadius(new CornerRadii(radius));
@@ -511,8 +533,8 @@ public sealed class Style
     /// changes into that state (as a XAML visual state's storyboard does) and takes precedence there over the style's own
     /// transitions, even where the style declares none; of the states a node is in, the layer that takes precedence and
     /// times the property decides. Every paint property animates (the shadow too, both of an elevation's shadows) but
-    /// <see cref="StyleProperties.BackgroundSizing"/>, a switch, which changes at once; the text properties change layout
-    /// and change at once. Naming either is reported (FUJU0107).
+    /// <see cref="StyleProperties.BackgroundSizing"/> and <see cref="StyleProperties.BorderStyle"/>, switches, which change at once; the text properties change layout
+    /// and change at once. Naming one is reported (FUJU0107).
     /// </remarks>
     public Style Transition(StyleProperties properties, Motion motion) =>
         AddTransition(new TransitionSpec { Properties = properties, Motion = motion });
@@ -601,6 +623,8 @@ public sealed class Style
             ShadowValue = other.ShadowValue;
         if ((set & StyleProperties.BackgroundSizing) != 0)
             InsideBorder = other.InsideBorder;
+        if ((set & StyleProperties.BorderStyle) != 0)
+            BorderStyleValue = other.BorderStyleValue;
         if ((set & StyleProperties.FontFamily) != 0)
             FontFamilyValue = other.FontFamilyValue;
         if ((set & StyleProperties.FontSize) != 0)

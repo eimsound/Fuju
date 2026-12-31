@@ -79,7 +79,8 @@ and "Designs" sections.
 
 ## Styles
 
-`new Style()` with `.Background`, `.Foreground`, `.Border`, `.CornerRadius`, `.Padding`, `.TextStyle`, `.FontSize`,
+`new Style()` with `.Background`, `.Foreground`, `.Border`, `.BorderStyle` (whole, dashed, dotted or a
+`DashPattern`), `.CornerRadius`, `.Padding`, `.TextStyle`, `.FontSize`,
 `.FontFeatures`, `.LetterSpacing`,
 `.Cursor`, `.Elevation`, `.BackgroundInsideBorder()`, `.FocusVisual()`; state layers `.Hover`, `.Pressed`,
 `.Disabled`, `.FocusVisible`, `.Focused`, `.DragOver` (paint properties only); `.Transition(StyleProperties.X,

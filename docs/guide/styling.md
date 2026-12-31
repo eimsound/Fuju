@@ -31,6 +31,27 @@ property (colours, border, radii, opacity, shadow, translation, scale) only repa
 property (font, size, weight, line height) lays out the text that uses it. Borders are drawn inside the node and
 take no layout space ([Layout](layout.md#borders-take-no-layout-space)).
 
+`.BorderStyle(...)` draws the border in dashes or dots, as CSS's `border-style` does, on every side that has a width
+and round the corners:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/Styling/Basics.cs#border-style -->
+```csharp
+public static Node DropZone() =>
+    Stack(Text("Drop files here"))
+        .Padding(24)
+        .Border(1, FluentColors.ControlStrongStrokeColorDefault)
+        .BorderStyle(BorderStyle.Dashed)
+        .CornerRadius(FluentMetrics.ControlCornerRadius)
+        .DragOver(s => s.BorderStyle(BorderStyle.Solid))
+        .TestId("drop-zone");
+```
+<!-- endsnippet -->
+
+`BorderStyle.Dashed` and `BorderStyle.Dotted` take their lengths from the border's width and fit them to each side, so
+that the corners match. For lengths of your own, make a style from a `DashPattern` in logical pixels and a cap:
+`new BorderStyle(new DashPattern([6, 3]), StrokeCap.Round)`. The style can also be a `ThemeToken<BorderStyle>`. The gaps
+show the node's background; with `.BackgroundInsideBorder()` they show what is behind the node.
+
 The tokens are in `Fuju.Theming` and the `Style` type in `Fuju.Styling`; add `using Fuju.Theming;` and
 `using Fuju.Styling;` where you use them.
 

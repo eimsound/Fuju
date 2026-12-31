@@ -29,6 +29,7 @@ internal struct ResolvedStyle
     public bool HasRing;
     public Elevation Shadow;
     public bool InsideBorder;
+    public BorderStyle? BorderStyle; // Null for a whole border.
 
     public static ResolvedStyle Initial => new() { Opacity = 1, ScaleX = 1, ScaleY = 1, Matrix = AffineTransform.Identity, Origin = new Point(0.5f, 0.5f) };
 
@@ -541,6 +542,8 @@ internal sealed class NodeStyle : ISlottedAnimator
             r.Shadow = style.ShadowValue.Resolve(theme);
         if ((set & StyleProperties.BackgroundSizing) != 0)
             r.InsideBorder = style.InsideBorder;
+        if ((set & StyleProperties.BorderStyle) != 0)
+            r.BorderStyle = style.BorderStyleValue.Resolve(theme);
     }
 
     // ---- Transitions ----

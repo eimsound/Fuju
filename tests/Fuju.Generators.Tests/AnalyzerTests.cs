@@ -209,6 +209,7 @@ public sealed class AnalyzerTests
                 {
                     node.Transition(StyleProperties.FontSize, Motion.Milliseconds(100));
                     node.Transition(StyleProperties.Background | StyleProperties.BackgroundSizing, Motion.Milliseconds(100));
+                    node.Transition(StyleProperties.BorderStyle, Motion.Milliseconds(100));
                     new Style().Transition(StyleProperties.Text, Motion.Milliseconds(100));
                     node.Transition(StyleProperties.Paint, Motion.Milliseconds(100));
                     node.Transition(StyleProperties.Shadow | StyleProperties.Colors, Motion.Milliseconds(100));
@@ -217,7 +218,7 @@ public sealed class AnalyzerTests
                 }
             }
             """);
-        Assert.AreEqual(3, ids.Count(static id => id == "FUJU0107"), string.Join(",", ids));
+        Assert.AreEqual(4, ids.Count(static id => id == "FUJU0107"), string.Join(",", ids));
     }
 
     // ---- FUJU0400 ----

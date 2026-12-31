@@ -162,13 +162,18 @@ internal static class StylePainter
         if (r.InsideBorder)
         {
             // When fill and uniform border match, one quad avoids both double-blending and curved-corner AA seams.
-            if (!r.Border.HasEdge && r.Border.Main == r.Background &&
+            if (r.BorderStyle is null && !r.Border.HasEdge && r.Border.Main == r.Background &&
                 widths.Left > 0 && widths.Top > 0 && widths.Right > 0 && widths.Bottom > 0)
             {
                 context.FillQuad(new Rect(0, 0, size.Width, size.Height), r.Background, default, default, radii);
                 return;
             }
 
+            PaintBackground(context, size, in r, widths, radii);
+            PaintBorder(context, size, in r, widths, radii);
+        }
+        else if (r.BorderStyle is not null)
+        {
             PaintBackground(context, size, in r, widths, radii);
             PaintBorder(context, size, in r, widths, radii);
         }
@@ -204,9 +209,10 @@ internal static class StylePainter
         var bounds = new Rect(0, 0, size.Width, size.Height);
         Stroke border = r.Border;
         SplitStroke(size, widths, radii, border, out Edges mainWidths, out Edges edgeWidths);
-        context.FillQuad(bounds, default, border.Main, mainWidths, radii);
+        BorderStyle style = r.BorderStyle ?? BorderStyle.Solid;
+        context.DrawBorder(bounds, border.Main, mainWidths, radii, style);
         if (edgeWidths != default)
-            context.FillQuad(bounds, default, border.EdgeColor, edgeWidths, radii);
+            context.DrawBorder(bounds, border.EdgeColor, edgeWidths, radii, style);
     }
 
     private static bool IsCircularShape(Size size, CornerRadii radii) =>

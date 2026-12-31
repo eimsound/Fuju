@@ -58,6 +58,9 @@ public enum StyleProperties : uint
     /// <summary>The point the node scales and turns about, as a fraction of its box.</summary>
     TransformOrigin = 1 << 13,
 
+    /// <summary>Whether the border is whole, dashed or dotted.</summary>
+    BorderStyle = 1 << 14,
+
     /// <summary>The font family, inherited. Changes layout.</summary>
     FontFamily = 1 << 16,
 
@@ -137,6 +140,16 @@ internal struct StrokeValue
 
     public readonly Stroke Resolve(Theme theme) =>
         StrokeToken != 0 ? theme.Get(new StrokeToken(StrokeToken)) : new Stroke(Color.Resolve(theme));
+}
+
+/// <summary>A border style given as a value or as a theme token.</summary>
+internal struct BorderStyleValue
+{
+    public BorderStyle? Style;
+    public ThemeToken<BorderStyle>? Token;
+
+    /// <summary>The style in a theme, or <see langword="null"/> for a whole border.</summary>
+    public readonly BorderStyle? Resolve(Theme theme) => (Token is { } token ? theme.Get(token) : Style) is { IsSolid: false } style ? style : null;
 }
 
 /// <summary>

@@ -89,6 +89,12 @@ sources" below, and FUJU0400, which enforces it for durations, easings and colou
 - **The focus ring.** `Style.FocusVisual()` draws Fluent's two-band focus visual outside the bounds, following the
   corner radii, with the theme's widths and margin; `FocusVisual(horizontal, vertical)` takes a control's own
   `FocusVisualMargin` per axis (`RingValue`, `StylePainter.PaintRing`). `Style.Ring` draws a one-colour ring.
+- **Border styles.** `BorderStyle` (whole, `Dashed`, `Dotted`, or a `DashPattern` with a cap) is a paint property with a
+  value or a `ThemeToken<BorderStyle>`, and changes at once. A border that is not whole is drawn by
+  `PaintContext.DrawBorder`: `BorderDasher` cuts the quad's border shape (snapped widths, corner radii, corners that
+  narrow towards a side without a width) into one contour per dash, drawn as one path, so every renderer and paint sink
+  draws it as it draws any path. The keywords fit a whole number of dashes between the middles of a side's corners; a
+  pattern runs on round them in its own lengths.
 - **Background inside the border.** `Style.BackgroundInsideBorder()` is WinUI's `BackgroundSizing = InnerBorderEdge`:
   the fill stops at the border, which then shows what is behind the node (`StylePainter.PaintDecoration`). A
   `StrokeToken` can give one edge (top or bottom) its own colour, as Fluent's elevation borders do.
