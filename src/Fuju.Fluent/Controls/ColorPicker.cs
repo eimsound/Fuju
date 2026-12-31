@@ -627,7 +627,7 @@ public sealed partial class ColorPickerNode : Layout
         c.DrawImage(_previewCheckerboard.For(c, width, height), bounds, radii, opacity);
         c.PushClip(bounds, radii);
         Color? previous = _previousColor.Value?.Invoke();
-        float split = previous is null ? h : MathF.Round(h / 2);
+        float split = previous is null ? h : h / 2;
         c.FillRoundedRect(new Rect(0, 0, w, split), default, color.WithAlpha(color.A * opacity));
         if (previous is { } old)
             c.FillRoundedRect(new Rect(0, split, w, h - split), default, old.WithAlpha(old.A * opacity));

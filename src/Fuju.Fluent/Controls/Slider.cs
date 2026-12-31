@@ -316,7 +316,7 @@ public sealed class SliderNode : Layout
         float cross = _vertical ? own.Width : own.Height;
         float thickness = WindowHost?.Theme.Variant == ThemeVariant.HighContrast ? 2 : 4;
         _travel = MathF.Max(0, length - ThumbLayout);
-        float along = MathF.Round(Fraction * _travel);
+        float along = Fraction * _travel;
         float trackAt = (cross - thickness) / 2;
 
         // Laid out left to right (horizontally) or from the top; the layout mirrors it in right-to-left layout.
