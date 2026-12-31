@@ -769,13 +769,7 @@ public sealed class PaintContext
             return;
         }
 
-        if (_target.TryPushCombinedLayer(new PaintLayer(hasBounds: true, bounds, cornerRadii, opacity, default, default, mode)))
-            return;
-        if (mode == BlendMode.PlusLighter)
-            PushLayer(bounds, cornerRadii, LayerOperator.Plus, opacity);
-        else if (SceneRendering.IsSupported && _target.Supports(BlendModes.Shader)) // A sink takes the layer whole: without scenes, the shader is not linked.
-            PushLayer(bounds, cornerRadii, BlendModes.Passes, BlendModes.Parameters.AsSpan((int)mode, 1), opacity);
-        else
+        if (!_target.TryPushBlendLayer(new PaintLayer(hasBounds: true, bounds, cornerRadii, opacity, default, default, mode)))
             PushLayer(bounds, cornerRadii, opacity);
     }
 
@@ -811,12 +805,7 @@ public sealed class PaintContext
     {
         if (!LayerOperators.IsDefined(op))
             throw new ArgumentOutOfRangeException(nameof(op), (int)op, "The layer operator is not defined.");
-
-        if (_target.TryPushCombinedLayer(new PaintLayer(hasBounds: true, bounds, cornerRadii, opacity, default, default, BlendMode.Normal, op)))
-            return;
-        if (SceneRendering.IsSupported && _target.Supports(LayerOperators.Shader)) // As for a blend mode.
-            PushLayer(bounds, cornerRadii, LayerOperators.Passes, LayerOperators.Parameters.AsSpan((int)op, 1), opacity);
-        else
+        if (!_target.TryPushOperatorLayer(new PaintLayer(hasBounds: true, bounds, cornerRadii, opacity, default, default, BlendMode.Normal, op)))
             PushLayer(bounds, cornerRadii, opacity);
     }
 

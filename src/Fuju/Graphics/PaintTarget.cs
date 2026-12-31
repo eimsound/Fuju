@@ -323,15 +323,21 @@ internal abstract class PaintTarget
 
     /// <summary>
     /// Starts a layer: a plain one, or one that runs the passes it carries, which form a valid chain. A layer combined with
-    /// what is behind it comes to <see cref="TryPushCombinedLayer"/>.
+    /// what is behind it comes to <see cref="TryPushBlendLayer"/> or <see cref="TryPushOperatorLayer"/>.
     /// </summary>
     internal abstract void PushLayer(in PaintLayer layer);
 
     /// <summary>
-    /// Starts a layer combined with what is behind it by a blend mode (<see cref="PaintLayer.BlendMode"/>) or an operator
-    /// (<see cref="PaintLayer.Operator"/>). Not taken, it is a layer with the passes that combine it, or a plain one.
+    /// Starts a layer combined with what is behind it by its <see cref="PaintLayer.BlendMode"/>. Not taken, because the
+    /// target cannot combine it, it is a plain layer.
     /// </summary>
-    internal virtual bool TryPushCombinedLayer(in PaintLayer layer) => false;
+    internal virtual bool TryPushBlendLayer(in PaintLayer layer) => false;
+
+    /// <summary>
+    /// Starts a layer combined with what is behind it by its <see cref="PaintLayer.Operator"/>. Not taken, it is a plain
+    /// layer. It is a command of its own so that an application that uses only one of the two links only that one's shader.
+    /// </summary>
+    internal virtual bool TryPushOperatorLayer(in PaintLayer layer) => false;
 
     /// <summary>Ends the innermost layer.</summary>
     internal abstract void PopLayer();

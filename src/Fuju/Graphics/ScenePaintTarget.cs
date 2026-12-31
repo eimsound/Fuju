@@ -783,12 +783,37 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         return kept;
     }
 
-    internal override void PushLayer(in PaintLayer layer)
+    internal override void PushLayer(in PaintLayer layer) => PushLayer(in layer, layer.Passes, layer.Parameters);
+
+    /// <summary>A blend is an effect pass that reads what is behind the layer; <see cref="BlendMode.PlusLighter"/> is an operator's.</summary>
+    internal override bool TryPushBlendLayer(in PaintLayer layer)
+    {
+        if (layer.BlendMode == BlendMode.PlusLighter)
+            return TryPushOperatorLayer(in layer, LayerOperator.Plus);
+        if (!Supports(BlendModes.Shader))
+            return false;
+        PushLayer(in layer, BlendModes.Passes, BlendModes.Parameters.AsSpan((int)layer.BlendMode, 1));
+        return true;
+    }
+
+    /// <summary>An operator is an effect pass that replaces what is behind the layer.</summary>
+    internal override bool TryPushOperatorLayer(in PaintLayer layer) => TryPushOperatorLayer(in layer, layer.Operator!.Value);
+
+    private bool TryPushOperatorLayer(in PaintLayer layer, LayerOperator op)
+    {
+        if (!Supports(LayerOperators.Shader))
+            return false;
+        PushLayer(in layer, LayerOperators.Passes, LayerOperators.Parameters.AsSpan((int)op, 1));
+        return true;
+    }
+
+    /// <summary>Starts a layer that runs effect passes: its own, or those that combine it with what is behind it.</summary>
+    private void PushLayer(in PaintLayer layer, ReadOnlySpan<EffectPass> passes, ReadOnlySpan<Vector4> parameters)
     {
         float scale = Scale * _k;
         var options = new LayerOptions { Clip = _clip.Index, Opacity = layer.Opacity };
-        if (!layer.Passes.IsEmpty)
-            options.Effect = _scene.AddLayerEffect(layer.Passes, layer.Parameters, scale);
+        if (!passes.IsEmpty)
+            options.Effect = _scene.AddLayerEffect(passes, parameters, scale);
         if (layer.HasBounds)
         {
             Rect snapped = SnapRect(layer.Bounds);

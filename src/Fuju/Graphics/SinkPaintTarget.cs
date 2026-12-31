@@ -308,7 +308,13 @@ internal sealed partial class SinkPaintTarget : PaintTarget
         _layerDepth++;
     }
 
-    internal override bool TryPushCombinedLayer(in PaintLayer layer)
+    internal override bool TryPushBlendLayer(in PaintLayer layer)
+    {
+        PushLayer(in layer);
+        return true;
+    }
+
+    internal override bool TryPushOperatorLayer(in PaintLayer layer)
     {
         PushLayer(in layer);
         return true;
