@@ -998,7 +998,7 @@ public readonly ref struct PaintLayer
     public bool HasBounds { get; }
 
     /// <summary>When <see cref="HasBounds"/> is <see langword="true"/>, the layer bounds relative to the enclosing node in logical pixels.</summary>
-    public Rect Bounds { get; }
+    public Rect Bounds { get; internal init; }
 
     /// <summary>When <see cref="HasBounds"/> is <see langword="true"/>, the corner radii confining the layer.</summary>
     public CornerRadii CornerRadii { get; }

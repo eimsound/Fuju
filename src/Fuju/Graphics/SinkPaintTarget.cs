@@ -469,44 +469,17 @@ internal sealed partial class SinkPaintTarget : PaintTarget
         _sink.PopClip();
     }
 
-    internal override void PushLayer(float opacity)
+    internal override void PushLayer(in PaintLayer layer)
     {
-        var layer = new PaintLayer(hasBounds: false, default, default, opacity, default, default);
-        _sink.PushLayer(in layer);
+        PaintLayer placed = layer.HasBounds ? layer with { Bounds = layer.Bounds.Offset(_ix, _iy) } : layer;
+        _sink.PushLayer(in placed);
         _layerDepth++;
     }
 
-    internal override void PushLayer(Rect bounds, CornerRadii cornerRadii, float opacity)
+    internal override bool TryPushCombinedLayer(in PaintLayer layer)
     {
-        var layer = new PaintLayer(hasBounds: true, bounds.Offset(_ix, _iy), cornerRadii, opacity, default, default);
-        _sink.PushLayer(in layer);
-        _layerDepth++;
-    }
-
-    internal override void PushBlendLayer(Rect bounds, CornerRadii cornerRadii, BlendMode mode, float opacity)
-    {
-        var layer = new PaintLayer(hasBounds: true, bounds.Offset(_ix, _iy), cornerRadii, opacity, default, default, mode);
-        _sink.PushLayer(in layer);
-        _layerDepth++;
-    }
-
-    internal override void PushOperatorLayer(Rect bounds, CornerRadii cornerRadii, LayerOperator op, float opacity)
-    {
-        var layer = new PaintLayer(hasBounds: true, bounds.Offset(_ix, _iy), cornerRadii, opacity, default, default,
-            BlendMode.Normal, op);
-        _sink.PushLayer(in layer);
-        _layerDepth++;
-    }
-
-    internal override void PushEffectLayer(Rect bounds, CornerRadii cornerRadii, ReadOnlySpan<EffectPass> passes,
-        ReadOnlySpan<Vector4> parameters, float opacity)
-    {
-        if (passes.IsEmpty || passes.Length > EffectPass.MaxPasses)
-            throw new ArgumentException("Effect chains require between 1 and EffectPass.MaxPasses passes.", nameof(passes));
-        EffectPass.ValidateChain(passes, parameters);
-        var layer = new PaintLayer(hasBounds: true, bounds.Offset(_ix, _iy), cornerRadii, opacity, passes, parameters);
-        _sink.PushLayer(in layer);
-        _layerDepth++;
+        PushLayer(in layer);
+        return true;
     }
 
     internal override void PopLayer()

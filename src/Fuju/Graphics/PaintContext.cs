@@ -695,7 +695,7 @@ public sealed class PaintContext
     /// <param name="opacity">The opacity of the whole group, from 0 to 1.</param>
     public void PushLayer(float opacity = 1)
     {
-        _target.PushLayer(opacity);
+        _target.PushLayer(new PaintLayer(hasBounds: false, default, default, opacity, default, default));
     }
 
     /// <summary>
@@ -706,7 +706,7 @@ public sealed class PaintContext
     /// <param name="opacity">The opacity of the whole group, from 0 to 1.</param>
     public void PushLayer(Rect bounds, CornerRadii cornerRadii, float opacity = 1)
     {
-        _target.PushLayer(bounds, cornerRadii, opacity);
+        _target.PushLayer(new PaintLayer(hasBounds: true, bounds, cornerRadii, opacity, default, default));
     }
 
     /// <summary>
@@ -746,7 +746,14 @@ public sealed class PaintContext
             return;
         }
 
-        _target.PushBlendLayer(bounds, cornerRadii, mode, opacity);
+        if (_target.TryPushCombinedLayer(new PaintLayer(hasBounds: true, bounds, cornerRadii, opacity, default, default, mode)))
+            return;
+        if (mode == BlendMode.PlusLighter)
+            PushLayer(bounds, cornerRadii, LayerOperator.Plus, opacity);
+        else if (SceneRendering.IsSupported && _target.Supports(BlendModes.Shader)) // A sink takes the layer whole: without scenes, the shader is not linked.
+            PushLayer(bounds, cornerRadii, BlendModes.Passes, BlendModes.Parameters.AsSpan((int)mode, 1), opacity);
+        else
+            PushLayer(bounds, cornerRadii, opacity);
     }
 
     /// <summary>
@@ -782,7 +789,12 @@ public sealed class PaintContext
         if (!LayerOperators.IsDefined(op))
             throw new ArgumentOutOfRangeException(nameof(op), (int)op, "The layer operator is not defined.");
 
-        _target.PushOperatorLayer(bounds, cornerRadii, op, opacity);
+        if (_target.TryPushCombinedLayer(new PaintLayer(hasBounds: true, bounds, cornerRadii, opacity, default, default, BlendMode.Normal, op)))
+            return;
+        if (SceneRendering.IsSupported && _target.Supports(LayerOperators.Shader)) // As for a blend mode.
+            PushLayer(bounds, cornerRadii, LayerOperators.Passes, LayerOperators.Parameters.AsSpan((int)op, 1), opacity);
+        else
+            PushLayer(bounds, cornerRadii, opacity);
     }
 
     /// <summary>Starts a layer with a single 2D effect pass confined to a rounded rectangle.</summary>
@@ -804,7 +816,10 @@ public sealed class PaintContext
     public void PushLayer(Rect bounds, CornerRadii cornerRadii, ReadOnlySpan<EffectPass> passes,
         ReadOnlySpan<Vector4> parameters = default, float opacity = 1)
     {
-        _target.PushEffectLayer(bounds, cornerRadii, passes, parameters, opacity);
+        if (passes.IsEmpty || passes.Length > EffectPass.MaxPasses)
+            throw new ArgumentException("Effect chains require between 1 and EffectPass.MaxPasses passes.", nameof(passes));
+        EffectPass.ValidateChain(passes, parameters);
+        _target.PushLayer(new PaintLayer(hasBounds: true, bounds, cornerRadii, opacity, passes, parameters));
     }
 
     /// <summary>

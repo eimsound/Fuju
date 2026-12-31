@@ -816,71 +816,20 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         return kept;
     }
 
-    internal override void PushLayer(float opacity)
-    {
-        _scene.PushLayer(new LayerOptions { Clip = _clip.Index, Opacity = opacity });
-        _layerDepth++;
-        StateChanged();
-    }
-
-    internal override void PushLayer(Rect bounds, CornerRadii cornerRadii, float opacity)
-    {
-        Rect snapped = SnapRect(bounds);
-        _scene.PushLayer(new LayerOptions
-        {
-            Clip = _clip.Index,
-            Opacity = opacity,
-            HasShape = true,
-            Shape = new ClipRect { Bounds = snapped, CornerRadii = cornerRadii.Scale(Scale * _k).Clamp(snapped.Width, snapped.Height) },
-        });
-        _layerDepth++;
-        StateChanged();
-    }
-
-    internal override void PushBlendLayer(Rect bounds, CornerRadii cornerRadii, BlendMode mode, float opacity)
-    {
-        if (mode == BlendMode.PlusLighter)
-        {
-            Context.PushLayer(bounds, cornerRadii, LayerOperator.Plus, opacity);
-            return;
-        }
-
-        if (!Supports(BlendModes.Shader))
-        {
-            PushLayer(bounds, cornerRadii, opacity);
-            return;
-        }
-
-        PushEffectLayer(bounds, cornerRadii, BlendModes.Passes,
-            BlendModes.Parameters.AsSpan((int)mode, 1), opacity);
-    }
-
-    internal override void PushOperatorLayer(Rect bounds, CornerRadii cornerRadii, LayerOperator op, float opacity)
-    {
-        if (!Supports(LayerOperators.Shader))
-        {
-            PushLayer(bounds, cornerRadii, opacity);
-            return;
-        }
-
-        PushEffectLayer(bounds, cornerRadii, LayerOperators.Passes,
-            LayerOperators.Parameters.AsSpan((int)op, 1), opacity);
-    }
-
-    internal override void PushEffectLayer(Rect bounds, CornerRadii cornerRadii, ReadOnlySpan<EffectPass> passes,
-        ReadOnlySpan<Vector4> parameters, float opacity)
+    internal override void PushLayer(in PaintLayer layer)
     {
         float scale = Scale * _k;
-        uint effect = _scene.AddLayerEffect(passes, parameters, scale);
-        Rect snapped = SnapRect(bounds);
-        _scene.PushLayer(new LayerOptions
+        var options = new LayerOptions { Clip = _clip.Index, Opacity = layer.Opacity };
+        if (!layer.Passes.IsEmpty)
+            options.Effect = _scene.AddLayerEffect(layer.Passes, layer.Parameters, scale);
+        if (layer.HasBounds)
         {
-            Clip = _clip.Index,
-            Opacity = opacity,
-            Effect = effect,
-            HasShape = true,
-            Shape = new ClipRect { Bounds = snapped, CornerRadii = cornerRadii.Scale(scale).Clamp(snapped.Width, snapped.Height) },
-        });
+            Rect snapped = SnapRect(layer.Bounds);
+            options.HasShape = true;
+            options.Shape = new ClipRect { Bounds = snapped, CornerRadii = layer.CornerRadii.Scale(scale).Clamp(snapped.Width, snapped.Height) };
+        }
+
+        _scene.PushLayer(options);
         _layerDepth++;
         StateChanged();
     }

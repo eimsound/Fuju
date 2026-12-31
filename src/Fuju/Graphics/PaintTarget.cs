@@ -294,21 +294,17 @@ internal abstract class PaintTarget
     /// <summary>Ends the innermost clip.</summary>
     internal abstract void PopClip();
 
-    /// <summary>Starts a layer composited at an opacity.</summary>
-    internal abstract void PushLayer(float opacity);
+    /// <summary>
+    /// Starts a layer: a plain one, or one that runs the passes it carries, which form a valid chain. A layer combined with
+    /// what is behind it comes to <see cref="TryPushCombinedLayer"/>.
+    /// </summary>
+    internal abstract void PushLayer(in PaintLayer layer);
 
-    /// <summary>Starts a layer confined to a rounded rectangle and composited at an opacity.</summary>
-    internal abstract void PushLayer(Rect bounds, CornerRadii cornerRadii, float opacity);
-
-    /// <summary>Starts a layer blended with what is behind it by a mode other than <see cref="BlendMode.Normal"/>.</summary>
-    internal abstract void PushBlendLayer(Rect bounds, CornerRadii cornerRadii, BlendMode mode, float opacity);
-
-    /// <summary>Starts a layer composited with what is behind it by an operator.</summary>
-    internal abstract void PushOperatorLayer(Rect bounds, CornerRadii cornerRadii, LayerOperator op, float opacity);
-
-    /// <summary>Starts a layer that runs a chain of effect passes.</summary>
-    internal abstract void PushEffectLayer(Rect bounds, CornerRadii cornerRadii, ReadOnlySpan<EffectPass> passes,
-        ReadOnlySpan<Vector4> parameters, float opacity);
+    /// <summary>
+    /// Starts a layer combined with what is behind it by a blend mode (<see cref="PaintLayer.BlendMode"/>) or an operator
+    /// (<see cref="PaintLayer.Operator"/>). Not taken, it is a layer with the passes that combine it, or a plain one.
+    /// </summary>
+    internal virtual bool TryPushCombinedLayer(in PaintLayer layer) => false;
 
     /// <summary>Ends the innermost layer.</summary>
     internal abstract void PopLayer();
