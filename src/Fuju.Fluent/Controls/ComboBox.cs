@@ -80,6 +80,18 @@ public static class ComboBoxStyles
         .Transition(StyleProperties.Scale, FluentMotion.ControlFast) // Source: ComboBox_themeresources.xaml, ComboBoxItemScaleAnimationDuration 167 ms, KeySpline 0,0,0,1.
         .Pressed(static s => s.Scale(1, 0.625f))); // Source: ComboBoxItemPillMinScale.
 
+    /// <summary>Source: <c>SplitOpenThemeAnimation_Partial.h</c>, <c>s_OpenDuration</c>: a list grows open over 250 ms, on 0, 0, 0, 1.</summary>
+    internal static readonly Motion Open = Motion.Milliseconds(250, Easing.FastOutSlowIn);
+
+    /// <summary>Source: <c>SplitCloseThemeAnimation_Partial.h</c>, <c>s_CloseDuration</c>: it shrinks over 167 ms, on the same curve.</summary>
+    internal static readonly Motion Close = Motion.Milliseconds(167, Easing.FastOutSlowIn);
+
+    /// <summary>Source: <c>ThemeAnimations.cpp</c>, <c>SplitOpenThemeAnimation::CreateTimelines</c>, <c>closedRatio</c>: how much of the list shows as it starts to open.</summary>
+    internal const float OpenFrom = 0.5f;
+
+    /// <summary>Source: <c>ThemeAnimations.cpp</c>, <c>SplitCloseThemeAnimation::CreateTimelines</c>, <c>closedRatio</c>: how much of the list is left as it has closed.</summary>
+    internal const float CloseTo = 0.15f;
+
     /// <summary>Source: <c>SplitCloseThemeAnimation_Partial.h</c>, <c>s_OpacityChangeDuration</c>: a closing list fades out over 83 ms, linear.</summary>
     internal static readonly Motion CloseFade = Motion.Milliseconds(83);
 
@@ -163,7 +175,7 @@ public sealed partial class ComboBoxNode<T, TKey> : Layout, IHeaderedControl
             Opened = OnOpened,
             Backdrop = look.FlyoutBackdrop,
         };
-        Popup = UI.ShowPopup(() => _open.Value, () => DropDown(), options); // SplitOpenThemeAnimation: opaque at once; its clip is not reproduced.
+        Popup = UI.ShowPopup(() => _open.Value, () => DropDown(), options);
         AttachFragment(Popup);
         SemanticBehaviour = this;
     }
@@ -317,7 +329,15 @@ public sealed partial class ComboBoxNode<T, TKey> : Layout, IHeaderedControl
         _overlap = null;
         _list = new DropDownListNode<T, TKey>(_items, () => _items.Load(_source()), IsSelected, Choose, OnDropDownKey, _maxDropDownHeight);
         _list.Reveal(IndexOfSelected());
+        _list.SplitFrom(FrameMiddleInList, _open);
         return _list.Exit(static s => s.Opacity(0)).ExitTiming(StyleProperties.Opacity, ComboBoxStyles.CloseFade, ComboBoxStyles.CloseFadeDelay);
+    }
+
+    /// <summary>The middle of the box's frame, from the top of the open list.</summary>
+    private float FrameMiddleInList()
+    {
+        Rect frame = FrameBounds;
+        return PointToWindow(new Point(0, frame.Y + (frame.Height / 2))).Y - Popup.Placement.Y;
     }
 
     private void OnOpened(WindowHost popup)
@@ -460,9 +480,9 @@ public static partial class FluentUI
     /// padding 11, 5, 11, 7, radius 3) and a 3 x 16 accent pill on the selected one. It opens over the box with the
     /// selected item on it, as WinUI does, kept on screen; a list of more than about 14 items, taller than 504 px
     /// (<see cref="ComboBoxNode{T, TKey}.MaxDropDownHeight"/>), opens below and scrolls, and only the items in or near view
-    /// have nodes. It appears at once and opaque, as WinUI's <c>SplitOpenThemeAnimation</c> makes it (250 ms, its timing in
-    /// <c>SplitOpenThemeAnimation_Partial.h</c>), whose growing clip is not reproduced;
-    /// it closes with that of <c>SplitCloseThemeAnimation</c>, a fade over the last 83 of 167 ms.
+    /// have nodes. It is opaque at once and grows from the box to its height over 250 ms, as WinUI's
+    /// <c>SplitOpenThemeAnimation</c> makes it, and closes with <c>SplitCloseThemeAnimation</c>: it shrinks towards the box
+    /// over 167 ms and fades out over the last 83.
     /// </para>
     /// <para>
     /// Closed, the up and down arrows, <c>Home</c> and <c>End</c> change the selection without opening; open, they move

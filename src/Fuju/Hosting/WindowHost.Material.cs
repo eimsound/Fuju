@@ -147,7 +147,7 @@ public sealed partial class WindowHost
     internal static HostMaterial CreatePopupMaterial(WindowHost host, Backdrop backdrop) => new PopupMaterial(host, backdrop);
 
     /// <summary>
-    /// The material behind a popup's content: the content's root, at its painted position (its translation while it
+    /// The material behind a popup's content: the frame of the content's root, at its painted position (its translation while it
     /// slides in), inside its border when the background stops at the border, with its corner radii and its opacity.
     /// </summary>
     private sealed class PopupMaterial(WindowHost host, Backdrop backdrop) : HostMaterial
@@ -227,7 +227,8 @@ public sealed partial class WindowHost
 
         private MaterialRequest Shape(Node root)
         {
-            Rect bounds = new(root.Position.X, root.Position.Y, root.Size.Width, root.Size.Height);
+            Rect frame = root.FrameBounds; // Where the root paints the background that the material replaces.
+            Rect bounds = new(root.Position.X + frame.X, root.Position.Y + frame.Y, frame.Width, frame.Height);
             CornerRadii radii = default;
             float opacity = 1;
             Color fallback = default;

@@ -45,6 +45,45 @@ public sealed class ComboBoxTests
     }
 
     [TestMethod]
+    public void TheListGrowsFromTheBoxWithItsMaterialAndShrinksBackWhileItsRowsCanBePressedAtOnce()
+    {
+        var selected = new Signal<string?>("Cherry");
+        ComboBoxNode<string, string> box = null!;
+        using Harness ui = Harness.Open(() => Column(Spacer().Height(200), box = ComboBox(() => selected.Value, v => selected.Value = v, Fruit).Width(200)),
+            400, 500, configure: p => p.MaterialSupport = MaterialSupport.Full);
+        ui.Window.Click(box);
+        ui.Platform.DrainPosted();
+        ui.Window.Frame();
+        TestPopup popup = ui.Window.Popups[^1];
+        popup.Frame();
+        Rect first = popup.Material.Bounds;
+        Assert.AreEqual(1f, popup.Material.Opacity, "opaque at once");
+        float whole = popup.Placement.Bounds.Height, middle = 200 + (box.Size.Height / 2) - popup.Placement.Bounds.Y + popup.Request.Margin;
+        Assert.AreEqual(middle, first.Y + (first.Height / 2), 1f, "around the box");
+        Assert.AreEqual(whole / 2, first.Height, whole / 5, "from about half of its height");
+        popup.Frame();
+        popup.Frame();
+        Assert.IsGreaterThan(first.Height, popup.Material.Bounds.Height, "it grows");
+        Node last = box.ItemRows[4];
+        popup.Click(UITest.CenterOf(last));
+        Assert.AreEqual("Elderberry", selected.Value, "a row that is not painted yet is in place");
+
+        ui.Pump();
+        box.Open();
+        ui.Pump();
+        popup = ui.Window.Popups[^1];
+        Assert.AreEqual(popup.Placement.Bounds.Height - 2, popup.Material.Bounds.Height, 0.01f, "then it is whole, inside its border");
+        box.Close();
+        ui.Platform.DrainPosted();
+        ui.Window.Frame();
+        for (int i = 0; i < 4; i++)
+            popup.Frame();
+        Assert.IsLessThan(popup.Placement.Bounds.Height - 2, popup.Material.Bounds.Height, "closing, it shrinks");
+        ui.Pump();
+        Assert.IsEmpty(ui.Host.OpenPopupHosts);
+    }
+
+    [TestMethod]
     public void TheKeyboardChangesTheSelectionClosedAndMovesFocusOpen()
     {
         var selected = new Signal<string?>("Banana");

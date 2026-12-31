@@ -1,6 +1,8 @@
 using System.Runtime.InteropServices;
 using Fuju.Accessibility;
+using Fuju.Animation;
 using Fuju.Controls;
+using Fuju.Graphics;
 using Fuju.Input;
 using Fuju.Styling;
 using Fuju.Theming;
@@ -176,6 +178,9 @@ internal sealed class DropDownListNode<T, TKey> : Layout
     private float _asked;
     private float _widest; // Of the rows built so far: scrolling never narrows the popup.
     private float _granted = float.PositiveInfinity;
+    private Animated<float>? _split; // Of the way from the part that shows first (0) to the whole list (1).
+    private Func<float>? _splitMiddle;
+    private float _splitRatio = ComboBoxStyles.OpenFrom;
     private int _laidOut = -1; // The version of the items the rows were last laid out for.
 
     /// <param name="items">The items.</param>
@@ -230,6 +235,59 @@ internal sealed class DropDownListNode<T, TKey> : Layout
 
     /// <summary>Whether every item fits without scrolling, as of the last layout.</summary>
     public bool FitsWhole => Reactive.Untracked(() => _list.ContentSize.Height) + (2 * ComboBoxStyles.ListMargin) <= _maxHeight + 0.5f;
+
+    /// <summary>
+    /// Opens the list by growing its frame from a line out to both ends, and shrinks it back to there once
+    /// <paramref name="open"/> is false, as WinUI's <c>SplitOpenThemeAnimation</c> and <c>SplitCloseThemeAnimation</c> do.
+    /// Only what is painted grows: the rows are in place, and can be pressed, at once.
+    /// </summary>
+    /// <param name="middle">The line, from the list's top; outside the list for one that opens beside its box.</param>
+    /// <param name="open">Whether the list is open.</param>
+    public void SplitFrom(Func<float> middle, Signal<bool> open)
+    {
+        _splitMiddle = middle;
+        Animated<float> split = _split = Animated.Create(0);
+        Binding<float>.Start(this, () => split.Value, static (node, _) => ((DropDownListNode<T, TKey>)node).InvalidatePaint());
+        _ = split.AnimateTo(1, ComboBoxStyles.Open);
+        Effect.Start(() =>
+        {
+            if (open.Value)
+                return;
+            _splitRatio = ComboBoxStyles.CloseTo;
+            _ = split.AnimateTo(0, ComboBoxStyles.Close);
+        });
+    }
+
+    /// <inheritdoc/>
+    protected override Rect FrameBounds
+    {
+        get
+        {
+            float width = Bounds.Width, height = Bounds.Height;
+            if (_split is not { } split || Reactive.Untracked(() => split.Value) is not (< 1 and var progress))
+                return new Rect(0, 0, width, height);
+            float middle = Reactive.Untracked(_splitMiddle!);
+            float aside = MathF.Abs(middle - (height / 2));
+            float shown = _splitRatio * height;
+            // Source: ThemeAnimations.cpp, SplitOpenThemeAnimation: a line away from the list's middle starts with more, so that as much of the list shows.
+            float from = aside > (height - shown) / 2 ? aside - (height / 2) + shown : shown / 2;
+            float half = float.Lerp(from, (height / 2) + aside, progress);
+            float top = Math.Clamp(middle - half, 0, height), bottom = Math.Clamp(middle + half, 0, height);
+            return new Rect(0, top, width, bottom - top);
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override void PaintChildren(PaintContext context)
+    {
+        Rect frame = FrameBounds;
+        bool whole = frame.Height >= Bounds.Height;
+        if (!whole && !context.PushClip(frame, default))
+            return;
+        base.PaintChildren(context);
+        if (!whole)
+            context.PopClip();
+    }
 
     /// <summary>The row of an item, if it is built.</summary>
     public Node? RowAt(int index) => index >= 0 && _list.MaterializedNode(index) is { } slot ? slot.Children[0] : null;
