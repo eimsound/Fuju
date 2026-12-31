@@ -57,6 +57,7 @@ public sealed class DataTests
         {
             ui.RightClick("Ada");
             ui.Click(ui.FindByText("Remove"));
+            ui.RunAnimations(); // The row fades out.
             Assert.IsEmpty(ui.FindAllContainingText("Ada"));
         }
 
