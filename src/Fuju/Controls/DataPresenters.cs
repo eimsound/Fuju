@@ -148,15 +148,8 @@ public class TableViewPresenter
     /// <param name="context">Where to paint.</param>
     /// <param name="theme">The table's theme.</param>
     /// <param name="size">The cell's size.</param>
-    public virtual void PaintCurrentCell(PaintContext context, Theme theme, Size size)
-    {
-        // The system focus visual at the cell's bounds (TableViewFocusVisualMargin 0): 2 px of the outer colour around
-        // 1 px of the inner one, rounded 4 px.
-        Color outer = theme.Get(ThemeColors.FocusOuter);
-        Color inner = theme.Get(ThemeColors.FocusInner);
-        context.FillQuad(new Rect(0, 0, size.Width, size.Height), default, outer, new Edges(2, 2, 2, 2), new CornerRadii(4));
-        context.FillQuad(new Rect(2, 2, MathF.Max(0, size.Width - 4), MathF.Max(0, size.Height - 4)), default, inner, new Edges(1, 1, 1, 1), new CornerRadii(2));
-    }
+    public virtual void PaintCurrentCell(PaintContext context, Theme theme, Size size) =>
+        FocusFrame.Paint(context, theme, size); // At the cell's bounds: TableViewFocusVisualMargin 0.
 
     /// <summary>Paints the line at a column's end edge while the user resizes it.</summary>
     /// <param name="context">Where to paint.</param>

@@ -307,9 +307,20 @@ internal abstract class RowBackplate : Node
     /// <summary>Fluent's focus visual inside the backplate: 2 px outer, 1 px inner.</summary>
     protected void PaintFocus(PaintContext context, Theme theme)
     {
-        if (!_focused)
-            return;
-        Size size = Size;
+        if (_focused)
+            FocusFrame.Paint(context, theme, Size);
+    }
+}
+
+/// <summary>The system focus visual painted by a list's row and a table's cell, which are not focused themselves: at the bounds.</summary>
+internal static class FocusFrame
+{
+    /// <summary>Paints it around a node: 2 px of the outer colour, rounded 4 px, around 1 px of the inner one.</summary>
+    /// <param name="context">Where to paint.</param>
+    /// <param name="theme">The theme.</param>
+    /// <param name="size">The node's size.</param>
+    public static void Paint(PaintContext context, Theme theme, Size size)
+    {
         context.FillQuad(new Rect(0, 0, size.Width, size.Height), default, theme.Get(ThemeColors.FocusOuter), new Edges(2, 2, 2, 2), new CornerRadii(4));
         context.FillQuad(new Rect(2, 2, MathF.Max(0, size.Width - 4), MathF.Max(0, size.Height - 4)), default, theme.Get(ThemeColors.FocusInner),
             new Edges(1, 1, 1, 1), new CornerRadii(2));
