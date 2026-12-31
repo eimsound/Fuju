@@ -54,10 +54,13 @@ internal sealed unsafe class GlyphRasterizer : IDisposable
             return Empty;
         }
 
+        // Core Text fits a small glyph to the pixel rows when its baseline is within about 1/1000 of a pixel of one, and
+        // only then: a baseline kept 1/256 of a pixel off is drawn from the same outline as at every other position.
+        double down = Math.Clamp((double)subpixelY, 1 / 256d, 255 / 256d);
         double x0 = (bounds.Origin.X * scale) + subpixelX;
         double x1 = ((bounds.Origin.X + bounds.Size.Width) * scale) + subpixelX;
-        double y0 = (bounds.Origin.Y * scale) - subpixelY;
-        double y1 = ((bounds.Origin.Y + bounds.Size.Height) * scale) - subpixelY;
+        double y0 = (bounds.Origin.Y * scale) - down;
+        double y1 = ((bounds.Origin.Y + bounds.Size.Height) * scale) - down;
 
         // The outline bounds do not include anti-aliasing and smoothing dilation, and are not guaranteed
         // tight for every font, so draw into a padded box and grow the padding if ink touches its edge.
@@ -82,7 +85,7 @@ internal sealed unsafe class GlyphRasterizer : IDisposable
 
                 CoreGraphics.CGContextSaveGState(context);
                 CoreGraphics.CGContextScaleCTM(context, scale, scale);
-                var origin = new CGPoint(((double)subpixelX - left) / scale, (-(double)subpixelY - bottom) / scale);
+                var origin = new CGPoint(((double)subpixelX - left) / scale, (-down - bottom) / scale);
                 CoreText.CTFontDrawGlyphs(font, &glyph, &origin, 1, context);
                 CoreGraphics.CGContextRestoreGState(context);
 

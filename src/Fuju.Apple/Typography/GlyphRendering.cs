@@ -23,7 +23,9 @@ namespace Fuju.Apple.Typography;
 /// </para>
 /// <para>
 /// <b>Subpixel positioning.</b> Glyphs are drawn at the exact fractional position requested; Core
-/// Graphics' own quantisation of positions is disabled so that the caller's subpixel bucket is the only one.
+/// Graphics' own quantisation of positions is disabled so that the caller's subpixel bucket is the only one. The
+/// exception is a baseline on a whole pixel, which <see cref="GlyphRasterizer"/> draws 1/256 of a pixel off it: there Core
+/// Text fits a small glyph to the pixel rows, and a glyph's shape does not depend on where it lands.
 /// </para>
 /// </remarks>
 internal static unsafe class GlyphRendering
