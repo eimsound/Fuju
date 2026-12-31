@@ -960,8 +960,8 @@ later, because the system fixes how the window is composed when it is created.
 | `WindowsBackdrop.MicaAlt` | Windows with tabs in the title bar: more strongly tinted. | `DWMSBT_TABBEDWINDOW` | Not offered: the solid colour. |
 | `WindowsBackdrop.Acrylic` | Transient surfaces (flyouts, menus) and windows that are not the main one: translucent and blurred. | `DWMSBT_TRANSIENTWINDOW`, the system's own tint. | WinUI's acrylic recipe, with `AcrylicTint` or Fluent's `AcrylicInAppFillColorDefaultBrush` tint for the theme. |
 
-The frame and the material follow light and dark mode. The first popup with acrylic in a process shows its material
-about 60 to 100 ms late while the system prepares the effect; reopening is immediate.
+The frame and the material follow light and dark mode. While the system prepares the acrylic effect, for about 60 to
+100 ms at the first popup in a process, the popup shows its solid colour; reopening shows the acrylic at once.
 
 ### macOS
 

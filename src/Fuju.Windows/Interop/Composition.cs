@@ -35,6 +35,10 @@ internal static unsafe class Composition
     internal static int PutVector3(void* obj, int slot, Vector3 value) =>
         ((delegate* unmanaged[Stdcall]<void*, Vector3, int>)Com.Slot(obj, slot))(obj, value);
 
+    /// <summary><c>ICompositor::CreateColorBrushWithColor</c>; <paramref name="argb"/> holds the bytes of a <c>Windows.UI.Color</c>: A, R, G, B.</summary>
+    internal static int CreateColorBrush(void* compositor, UIColor argb, void** brush) =>
+        ((delegate* unmanaged[Stdcall]<void*, UIColor, void**, int>)Com.Slot(compositor, CompositionSlots.ICompositor_CreateColorBrushWithColor))(compositor, argb, brush);
+
     internal static int CreateDesktopWindowTarget(void* interop, nint window, bool topmost, void** target) =>
         ((delegate* unmanaged[Stdcall]<void*, nint, int, void**, int>)Com.Slot(interop, CompositionSlots.ICompositorDesktopInterop_CreateDesktopWindowTarget))(interop, window, topmost ? 1 : 0, target);
 
@@ -45,6 +49,16 @@ internal static unsafe class Composition
 
     internal static int SetSourceParameter(void* brush, nint name, void* source) =>
         ((delegate* unmanaged[Stdcall]<void*, nint, void*, int>)Com.Slot(brush, CompositionSlots.ICompositionEffectBrush_SetSourceParameter))(brush, name, source);
+}
+
+/// <summary><c>Windows.UI.Color</c> (<c>windows.ui.h</c>), straight alpha.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct UIColor
+{
+    public byte A;
+    public byte R;
+    public byte G;
+    public byte B;
 }
 
 /// <summary>
@@ -349,6 +363,8 @@ internal static unsafe class GraphicsEffects
 internal static class CompositionSlots
 {
     // ICompositor
+    public const int ICompositor_CreateColorBrushWithColor = 8;
+    public const int ICompositor_CreateContainerVisual = 9;
     public const int ICompositor_CreateEffectFactory = 11;
     public const int ICompositor_CreateSpriteVisual = 22;
     // ICompositor3
@@ -365,6 +381,10 @@ internal static class CompositionSlots
     public const int IVisual_put_Offset = 21;
     public const int IVisual_put_Opacity = 23;
     public const int IVisual_put_Size = 36;
+    // IContainerVisual
+    public const int IContainerVisual_get_Children = 6;
+    // IVisualCollection
+    public const int IVisualCollection_InsertAtTop = 9;
     // ISpriteVisual
     public const int ISpriteVisual_put_Brush = 7;
     // ICompositionEffectFactory

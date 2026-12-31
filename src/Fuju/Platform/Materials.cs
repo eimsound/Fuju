@@ -71,16 +71,23 @@ public readonly struct MaterialRequest : IEquatable<MaterialRequest>
     /// </summary>
     public MaterialTint Tint { get; init; }
 
+    /// <summary>
+    /// The solid colour the content paints where there is no material: its own background. A platform whose system needs a
+    /// moment to prepare a material shows it in the same shape until the material is there. Transparent when the content
+    /// has no background.
+    /// </summary>
+    public Color Fallback { get; init; }
+
     /// <inheritdoc/>
     public bool Equals(MaterialRequest other) =>
         Backdrop == other.Backdrop && Bounds == other.Bounds && Radii == other.Radii && Opacity.Equals(other.Opacity) &&
-        IsDark == other.IsDark && Tint == other.Tint;
+        IsDark == other.IsDark && Tint == other.Tint && Fallback == other.Fallback;
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is MaterialRequest other && Equals(other);
 
     /// <inheritdoc/>
-    public override int GetHashCode() => HashCode.Combine(Backdrop, Bounds, Radii, Opacity, IsDark, Tint);
+    public override int GetHashCode() => HashCode.Combine(Backdrop, Bounds, Radii, Opacity, IsDark, Tint, Fallback);
 
     /// <summary>Whether two requests are equal.</summary>
     public static bool operator ==(MaterialRequest left, MaterialRequest right) => left.Equals(right);

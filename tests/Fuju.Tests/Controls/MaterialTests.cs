@@ -55,6 +55,7 @@ public sealed class MaterialTests
         Assert.AreEqual(1f, m.Opacity);
         Assert.IsFalse(m.IsDark);
         Assert.AreEqual(FluentAcrylic.Tint(dark: false), m.Tint, "AcrylicInAppFillColorDefaultBrush, light");
+        Assert.AreEqual(LightFallback, m.Fallback, "what the platform shows until the material is ready");
         Assert.IsFalse(Paints(popup.TestRenderer.LastScene!, LightFallback), "the material replaces the fallback fill");
     }
 

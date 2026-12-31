@@ -230,11 +230,13 @@ public sealed partial class WindowHost
             Rect bounds = new(root.Position.X, root.Position.Y, root.Size.Width, root.Size.Height);
             CornerRadii radii = default;
             float opacity = 1;
+            Color fallback = default;
             if (root.StyleDataOrNull is { } style)
             {
                 ref readonly ResolvedStyle r = ref style.Current;
                 radii = r.RadiiFor(root.IsRightToLeft); // As painted: start and end resolved in the content's direction.
                 opacity = r.Opacity;
+                fallback = r.Background;
                 if (r.InsideBorder)
                 {
                     // As the fallback fill is painted (StylePainter.PaintDecoration): inside the border, with the radii reduced by it.
@@ -272,6 +274,7 @@ public sealed partial class WindowHost
             {
                 Opacity = opacity,
                 IsDark = host._theme.IsDark,
+                Fallback = fallback,
                 Tint = backdrop.Windows.AcrylicTint ?? FluentAcrylic.Tint(host._theme.IsDark),
             };
         }
