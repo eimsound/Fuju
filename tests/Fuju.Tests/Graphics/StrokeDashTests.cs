@@ -95,6 +95,38 @@ public sealed class StrokeDashTests
     }
 
     [TestMethod]
+    public void ADashThatIsOnWhereAClosedPathStartsAndEndsRunsRoundItsStart()
+    {
+        PathBuilder rect = new PathBuilder().MoveTo(0, 0).LineTo(30, 0).LineTo(30, 20).LineTo(0, 20).Close();
+        // Round the 100 of the outline: on to 10, off to 90, on to the start again.
+        byte[] joined = Draw(50, 40, c => c.StrokePath(rect, new Point(10, 10), 1, Red, 6, dash: new DashPattern([20f, 80f], 10)));
+        Assert.IsTrue(Covered(joined, 50, 8, 8), "the two halves of the dash meet in the path's miter join, not in two butt ends");
+        Assert.IsTrue(Covered(joined, 50, 17, 10) && Covered(joined, 50, 10, 17));
+        Assert.IsFalse(Covered(joined, 50, 25, 10));
+
+        byte[] whole = Draw(50, 40, c => c.StrokePath(rect, new Point(10, 10), 1, Red, 6, dash: new DashPattern([200f, 10f])));
+        Assert.IsTrue(Covered(whole, 50, 8, 8), "a dash longer than the outline closes it");
+
+        byte[] apart = Draw(50, 40, c => c.StrokePath(rect, new Point(10, 10), 1, Red, 6, dash: new DashPattern([20f, 30f])));
+        Assert.IsFalse(Covered(apart, 50, 8, 8), "a gap before the start leaves the first dash its end");
+        Assert.IsTrue(Covered(apart, 50, 15, 10));
+    }
+
+    [TestMethod]
+    public void AZeroLengthDashWithASquareCapFacesAlongThePath()
+    {
+        PathBuilder diagonal = new PathBuilder().MoveTo(0, 0).LineTo(40, 40);
+        byte[] p = Draw(60, 60, c => c.StrokePath(diagonal, new Point(10, 10), 1, Red, 12, cap: StrokeCap.Square, dash: new DashPattern([0f, 28.284271f])));
+
+        // The square round (30, 30) stands on its corner: 8.5 along the axes, and 6 along the diagonal, where one along x
+        // would reach 6 and 8.5.
+        Assert.IsTrue(Covered(p, 60, 37, 30) && Covered(p, 60, 30, 37) && Covered(p, 60, 22, 30));
+        Assert.IsFalse(Covered(p, 60, 35, 35) || Covered(p, 60, 24, 24) || Covered(p, 60, 35, 24));
+        // The one the path starts with does too.
+        Assert.IsTrue(Covered(p, 60, 17, 10) && !Covered(p, 60, 15, 15));
+    }
+
+    [TestMethod]
     public void DashesUnderARotationLandWhereThePathUnitsPutThem()
     {
         PathBuilder line = Line(40);

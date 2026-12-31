@@ -44,6 +44,9 @@ internal sealed class PathStroker : IPathStroker
     private float[] _scratch = new float[128];
     private float[] _source = new float[256];  // x, y pairs of a subpath being cut into dashes
     private bool[] _sourceSmooth = new bool[128];
+    private float[] _head = new float[64];     // x, y pairs of the dash a closed subpath starts with, until the subpath's end is known
+    private bool[] _headSmooth = new bool[32];
+    private float _directionX = 1, _directionY; // where the path runs at the start of the subpath or dash in _line
     private float _mergeRatio;                 // the largest h · turn / length of a vertex the strips run through
 
     /// <summary>Feeds the stroke outline of a path, mapped by <paramref name="transform"/>, into <paramref name="sink"/>.</summary>
@@ -247,9 +250,15 @@ internal sealed class PathStroker : IPathStroker
         _hadSegment = false;
         if (on)
         {
+            Direct(_source[2] - _source[0], _source[3] - _source[1]);
             Add(_source[0], _source[1], false);
             _hadSegment = true;
         }
+
+        // The dash a closed subpath starts with goes on from the one it ends with, if both are on: it waits until then.
+        bool startsOn = closed && on;
+        int head = 0;
+        float headX = _directionX, headY = _directionY;
 
         for (int i = 1; i < count; i++)
         {
@@ -265,11 +274,15 @@ internal sealed class PathStroker : IPathStroker
                 if (on)
                 {
                     Add(px, py, false);
-                    FlushLine(sink, false, h, join, cap, miterLimit);
+                    if (startsOn && head == 0)
+                        head = KeepHead();
+                    else
+                        FlushLine(sink, false, h, join, cap, miterLimit);
                 }
                 else
                 {
                     _count = 0;
+                    Direct(dx, dy);
                     Add(px, py, false);
                     _hadSegment = true;
                 }
@@ -284,10 +297,51 @@ internal sealed class PathStroker : IPathStroker
                 Add(x1, y1, _sourceSmooth[i]);
         }
 
+        if (head > 0)
+        {
+            if (!on)
+            {
+                _count = 0;
+                _directionX = headX;
+                _directionY = headY;
+            }
+
+            for (int i = 0; i < head; i++)
+                Add(_head[2 * i], _head[2 * i + 1], _headSmooth[i]);
+            _hadSegment = true;
+            on = true;
+        }
+
+        // A closed subpath that one dash covers is stroked closed.
         if (on)
-            FlushLine(sink, false, h, join, cap, miterLimit);
+            FlushLine(sink, startsOn && head == 0, h, join, cap, miterLimit);
         _count = 0;
         _hadSegment = false;
+        _directionX = 1;
+        _directionY = 0;
+    }
+
+    private void Direct(float dx, float dy)
+    {
+        float length = MathF.Sqrt(dx * dx + dy * dy);
+        (_directionX, _directionY) = length > 0 ? (dx / length, dy / length) : (1, 0);
+    }
+
+    /// <summary>Moves the dash gathered so far to <see cref="_head"/> and returns how many points it has.</summary>
+    private int KeepHead()
+    {
+        int count = _count;
+        if (_headSmooth.Length < count)
+        {
+            _headSmooth = new bool[Math.Max(count, _headSmooth.Length * 2)];
+            _head = new float[2 * _headSmooth.Length];
+        }
+
+        Array.Copy(_line, _head, 2 * count);
+        Array.Copy(_smooth, _headSmooth, count);
+        _count = 0;
+        _hadSegment = false;
+        return count;
     }
 
     /// <summary>Strokes the subpath gathered so far as it is and starts the next one where it ended.</summary>
@@ -302,15 +356,18 @@ internal sealed class PathStroker : IPathStroker
 
         if (n == 1)
         {
-            // A subpath of no length ("M x y Z", or a line to its own start): SVG draws its caps, facing along x.
-            // A move alone draws nothing.
+            // A dash of no length draws its caps, facing along the path. So does a subpath of no length ("M x y Z", or a
+            // line to its own start), facing along x as SVG says. A move alone draws nothing.
             float x = pts[0], y = pts[1];
             if (closed || _hadSegment)
             {
                 if (cap == StrokeCap.Round)
                     Circle(sink, x, y, h);
                 else if (cap == StrokeCap.Square)
-                    Polygon(sink, [x, y, -h, -h, x, y, h, -h, x, y, h, h, x, y, -h, h]);
+                {
+                    float ax = _directionX * h, ay = _directionY * h, bx = -ay, by = ax;
+                    Polygon(sink, [x, y, -ax - bx, -ay - by, x, y, ax - bx, ay - by, x, y, ax + bx, ay + by, x, y, bx - ax, by - ay]);
+                }
             }
 
             _count = 0;
