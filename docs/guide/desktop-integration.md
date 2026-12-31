@@ -1155,12 +1155,70 @@ public sealed partial class ReminderPanel : Component
 ```
 <!-- endsnippet -->
 
+### A picture and buttons
+
+A `NotificationContent` describes a notification with a picture and buttons, and each system shows them in its own form:
+
+<!-- snippet: tests/Fuju.Docs.Tests/Guide/DesktopIntegration/Notifications.cs#notification-content -->
+```csharp
+public sealed partial class MessagePanel : Component
+{
+    [State] public partial bool Muted { get; set; }
+
+    protected override Node Build() => Button("Receive", () =>
+    {
+        AppWindow window = AppWindow.Current;
+        SystemNotification.Show(new NotificationContent("Ada")
+        {
+            Body = "Here is the view from the hut.",
+            Image = ImageSource.File("photos/hut.jpg"),
+            ImageDescription = "A valley under snow",
+            Activated = window.Activate,
+            Buttons =
+            [
+                new NotificationButton("Reply", window.Activate) { OpensApplication = true },
+                new NotificationButton("Mute", () => Muted = true),
+            ],
+        });
+    });
+}
+```
+<!-- endsnippet -->
+
+| | Picture | Buttons at most | Where they are seen |
+|---|---|---|---|
+| Windows | below the text | 5 | in the toast |
+| macOS | an attachment | 10 | when the notification is hovered or opened; more than one are in a menu |
+| iOS | an attachment | 10 | when the notification is held or pulled down |
+| Android | large when expanded, small beside the text when collapsed | 3 | when expanded |
+| Linux | beside the text, where the service shows pictures | 3, where the service has buttons | the desktop's choice |
+
+- `SystemNotification.SupportsImages` and `SystemNotification.MaximumButtons` say what the running system shows. What it
+  does not show is left out without an error: the first buttons are the ones shown, and the notification appears without a
+  picture that cannot be read. Put what matters in the title and the text, and let whatever a button does be reached in
+  the application too.
+- The picture is read and decoded off the UI thread, and the notification is shown once that is done.
+- A notification is answered once: a click on it or on one of its buttons removes it and runs that action, on the UI
+  thread in the scope of the code that showed it.
+- `OpensApplication` brings the application to the front for a button. macOS, iOS and Android do it by themselves; on
+  Windows and Linux the action activates the window it wants, as `Activated` does. Without it the action runs where the
+  application is.
+- Actions run only while the application that showed the notification runs. After it has ended, no action runs, in that
+  run or in a later one:
+  - on macOS and iOS a click on the notification or on a button starts the application, which starts as it always does;
+  - on Android a click on the notification, or on a button with `OpensApplication`, starts it; another button does nothing;
+  - on Windows and Linux an answer only dismisses the notification.
+
+  So an application that must act on every answer keeps what is open in its own data and shows it when it starts.
+
+### What each system needs
+
 What each system needs for a notification to appear:
 
 | | What the application must have | What is written on the user's machine | `IsSupported` |
 |---|---|---|---|
 | macOS | To run from an application bundle with a bundle identifier, as a published `.app` is (`dotnet publish -c Release -p:FujuPackage=true`, with `FujuBundleIdentifier`), and the user's permission, which the first notification asks for. A program started with `dotnet run` is no bundle and shows nothing. | Nothing by Fuju; the system keeps the user's choice in its notification settings. | `true` in a bundle, else `false` |
-| Windows | Nothing. The notification carries the application's name (the executable's file description, which the build sets to `FujuAppName`) and its icon. | When the first notification is shown, the key `HKEY_CURRENT_USER\Software\Classes\AppUserModelId\<id>` (`DisplayName`, `IconUri`, `CustomActivator`) and the icon as `%LOCALAPPDATA%\<id>\NotificationIcon.png`, where `<id>` is the application's identifier: `FujuApplicationId`, else `FujuBundleIdentifier`, else the program's name. Both are removed, with the folder if nothing else is in it, when the application ends with none of its notifications left in the notification centre. | `true`, unless setting up the application with the notification centre fails |
+| Windows | Nothing. The notification carries the application's name (the executable's file description, which the build sets to `FujuAppName`) and its icon. | When the first notification is shown, the key `HKEY_CURRENT_USER\Software\Classes\AppUserModelId\<id>` (`DisplayName`, `IconUri`, `CustomActivator`) and the icon as `%LOCALAPPDATA%\<id>\NotificationIcon.png`, where `<id>` is the application's identifier: `FujuApplicationId`, else `FujuBundleIdentifier`, else the program's name. The pictures of notifications are PNG files in `%LOCALAPPDATA%\<id>\Notifications` while the notification can be shown. All of it is removed, with the folder if nothing else is in it, when the application ends with none of its notifications left in the notification centre. | `true`, unless setting up the application with the notification centre fails |
 | Linux | A session bus with a notification service (`org.freedesktop.Notifications`); in a Flatpak sandbox, the desktop portal. The desktop entry named by the application's identifier gives the name and icon. | Nothing. | `true` with a service, else `false` |
 | iOS | The user's permission, which the first notification asks for. The notification carries the application's name and icon. | Nothing by Fuju; the system keeps the user's choice in its notification settings. | `true` |
 | Android | The user's permission (`POST_NOTIFICATIONS`, which Fuju declares in the application's manifest), which the first notification asks for. The notification carries the application's name and its icon as the status bar's small icon, which Android draws as a silhouette. | A notification channel named after the application, created with the first notification, in which the user sets how its notifications appear. | `true` |

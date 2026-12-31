@@ -299,14 +299,31 @@ public sealed partial class AndroidPlatform : IPlatform, IPlatformLocale, IPlatf
     /// <c>POST_NOTIFICATIONS</c> permission where the system has it; the first notification asks. See
     /// <c>AndroidNotifications</c>.
     /// </remarks>
-    public IPlatformNotification? ShowNotification(string title, string? body, INotificationEvents events)
+    public IPlatformNotification? ShowNotification(string title, string? body, INotificationEvents events) =>
+        ShowNotification(new NotificationRequest(title) { Body = body }, events);
+
+    /// <inheritdoc/>
+    public IPlatformNotification? ShowNotification(NotificationRequest request, INotificationEvents events)
     {
-        ArgumentNullException.ThrowIfNull(title);
+        ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(events);
         ObjectDisposedException.ThrowIf(_disposed, this);
         _notifications ??= new AndroidNotifications(CurrentContext, () => LaunchingActivity);
-        return _notifications.Show(title, body, events);
+        return _notifications.Show(request, events);
     }
+
+    /// <inheritdoc/>
+    public bool ShowsNotificationImages => true;
+
+    /// <inheritdoc/>
+    /// <remarks>Three, the most a notification shows.</remarks>
+    public int MaximumNotificationButtons => AndroidNotifications.MaximumButtons;
+
+    /// <inheritdoc/>
+    public PixelSize NotificationImagePixelSize => new(AndroidNotifications.ImagePixels, AndroidNotifications.ImagePixels);
+
+    /// <inheritdoc/>
+    public object? PrepareNotificationImage(DecodedImage image) => AndroidNotifications.CreateBitmap(image);
 
     internal void OnIntent(Intent intent) => _notifications?.OnIntent(intent);
 

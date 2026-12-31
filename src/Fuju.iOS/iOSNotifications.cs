@@ -34,6 +34,13 @@ namespace Fuju.iOS;
 /// (<c>notification.&lt;process id&gt;.&lt;n&gt;</c>), so that a notification left in the list by an earlier run is never
 /// taken for one of this run's.
 /// </para>
+/// <para>
+/// <b>Picture and buttons.</b> The picture is a <c>UNNotificationAttachment</c> made from a PNG, which the framework moves
+/// into a store of its own when the request is added. Buttons are the actions of a category, which a notification names and
+/// the centre knows: notifications with the same buttons share a category, and the centre is given all of this run's each
+/// time there is a new one, because it keeps only the last set. An action that opens the application is a foreground
+/// action; the others run in the background.
+/// </para>
 /// </remarks>
 internal static class iOSNotifications
 {
@@ -43,6 +50,15 @@ internal static class iOSNotifications
     /// <summary>The value of <c>UNNotificationDefaultActionIdentifier</c>: the user tapped the notification.</summary>
     private const string DefaultActionIdentifier = "com.apple.UNNotificationDefaultActionIdentifier";
 
+    /// <summary>The most buttons a notification has.</summary>
+    internal const int MaximumButtons = 10; // Source: UNNotificationCategory's documentation: up to ten actions.
+
+    /// <summary>The size a picture is fitted into. Ours: an opened notification is about as wide as a phone, at three times the pixels.</summary>
+    internal const int ImagePixels = 1200;
+
+    private const string ButtonPrefix = "button.";
+
+    private static readonly Dictionary<string, UNNotificationCategory> s_categories = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, Notification> s_shown = new(StringComparer.Ordinal);
     private static readonly List<Notification> s_waiting = [];
     private static CenterDelegate? s_delegate;
@@ -65,11 +81,11 @@ internal static class iOSNotifications
     }
 
     /// <summary>Shows a notification once the user has allowed them.</summary>
-    internal static IPlatformNotification Show(string title, string? body, INotificationEvents events)
+    internal static IPlatformNotification Show(NotificationRequest request, INotificationEvents events)
     {
         string identifier = "notification." + Environment.ProcessId.ToString(CultureInfo.InvariantCulture) + "."
             + (++s_next).ToString(CultureInfo.InvariantCulture);
-        var notification = new Notification(identifier, title, body, events);
+        var notification = new Notification(identifier, request, events);
         s_shown[identifier] = notification;
         s_waiting.Add(notification);
         if (!s_asking)
@@ -123,13 +139,40 @@ internal static class iOSNotifications
         }
     }
 
-    /// <summary>A tap on one of this run's notifications runs its activation, once.</summary>
+    /// <summary>The identifier of the category with these buttons, which the centre knows from here on.</summary>
+    private static string CategoryFor(NotificationButton[] buttons)
+    {
+        var key = new System.Text.StringBuilder();
+        foreach (NotificationButton button in buttons)
+            key.Append(button.OpensApplication ? '1' : '0').Append(button.Text).Append('\0');
+        string signature = key.ToString();
+        if (s_categories.TryGetValue(signature, out UNNotificationCategory? known))
+            return known.Identifier;
+
+        var actions = new UNNotificationAction[buttons.Length];
+        for (int i = 0; i < buttons.Length; i++)
+        {
+            actions[i] = UNNotificationAction.FromIdentifier(ButtonPrefix + i.ToString(CultureInfo.InvariantCulture), buttons[i].Text,
+                buttons[i].OpensApplication ? UNNotificationActionOptions.Foreground : UNNotificationActionOptions.None);
+        }
+
+        string identifier = "buttons." + s_categories.Count.ToString(CultureInfo.InvariantCulture);
+        s_categories[signature] = UNNotificationCategory.FromIdentifier(identifier, actions, [], UNNotificationCategoryOptions.None);
+        using var all = new NSSet<UNNotificationCategory>(s_categories.Values.ToArray());
+        Center.SetNotificationCategories(all);
+        return identifier;
+    }
+
+    /// <summary>A tap on one of this run's notifications or on one of its buttons runs what it stands for, once.</summary>
     private static void OnResponse(string identifier, string actionIdentifier)
     {
-        if (actionIdentifier != DefaultActionIdentifier)
+        int button = -1;
+        if (actionIdentifier != DefaultActionIdentifier
+            && !(actionIdentifier.StartsWith(ButtonPrefix, StringComparison.Ordinal)
+                && int.TryParse(actionIdentifier.AsSpan(ButtonPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out button)))
             return;
         if (s_shown.Remove(identifier, out Notification? notification))
-            notification.Activate();
+            notification.Activate(button);
     }
 
     /// <summary>The centre's delegate: shows notifications while the application is in front and reports taps.</summary>
@@ -157,7 +200,7 @@ internal static class iOSNotifications
     }
 
     /// <summary>One notification of this run.</summary>
-    private sealed class Notification(string identifier, string title, string? body, INotificationEvents events) : IPlatformNotification
+    private sealed class Notification(string identifier, NotificationRequest request, INotificationEvents events) : IPlatformNotification
     {
         private bool _added;
         private bool _done;
@@ -172,21 +215,34 @@ internal static class iOSNotifications
             _added = true;
             using var content = new UNMutableNotificationContent
             {
-                Title = title,
+                Title = request.Title,
                 Sound = UNNotificationSound.Default,
             };
-            if (body is not null)
+            if (request.Body is { } body)
                 content.Body = body;
-            using var request = UNNotificationRequest.FromIdentifier(identifier, content, null);
-            Center.AddNotificationRequest(request, null);
+            if (request.Image is NotificationImageFile image)
+            {
+                using var url = NSUrl.CreateFileUrl(image.Path, null);
+                if (UNNotificationAttachment.FromIdentifier("", url, (NSDictionary?)null, out _) is { } attachment) // Left out if the framework does not take it.
+                    content.Attachments = [attachment];
+            }
+
+            if (request.Buttons.Length > 0)
+                content.CategoryIdentifier = CategoryFor(request.Buttons);
+            using var native = UNNotificationRequest.FromIdentifier(identifier, content, null);
+            Center.AddNotificationRequest(native, null);
         }
 
-        public void Activate()
+        /// <summary>The user answered it: with a button, or with the notification itself (-1).</summary>
+        public void Activate(int button)
         {
             if (_done)
                 return;
             _done = true;
-            events.OnActivated();
+            if (button >= 0)
+                events.OnButtonInvoked(button);
+            else
+                events.OnActivated();
         }
 
         /// <summary>The system refused it: reported once, unless it was withdrawn first.</summary>
@@ -195,6 +251,7 @@ internal static class iOSNotifications
             if (_done)
                 return;
             _done = true;
+            (request.Image as NotificationImageFile)?.Dispose();
             events.OnNotShown(reason);
         }
 
@@ -206,7 +263,11 @@ internal static class iOSNotifications
             s_shown.Remove(identifier);
             s_waiting.Remove(this);
             if (!_added)
+            {
+                (request.Image as NotificationImageFile)?.Dispose();
                 return;
+            }
+
             string[] identifiers = [identifier];
             Center.RemovePendingNotificationRequests(identifiers);
             Center.RemoveDeliveredNotifications(identifiers);

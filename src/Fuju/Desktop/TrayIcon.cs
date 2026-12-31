@@ -354,10 +354,10 @@ public sealed class TrayIcon : IDisposable
     private async Task LoadAsync(ImageSource source, PixelSize box, int scale, int load)
     {
         IPlatform platform = _platform;
-        Decoded? decoded;
+        FittedImage? decoded;
         try
         {
-            decoded = await Task.Run(() => Decode(source, box, scale, platform)).ConfigureAwait(true);
+            decoded = await Task.Run(() => FittedImage.Decode(source, box, scale, platform)).ConfigureAwait(true);
         }
         catch (Exception)
         {
@@ -400,18 +400,6 @@ public sealed class TrayIcon : IDisposable
             App.OnResidentChanged();
     }
 
-    /// <summary>Reads the image and decodes it to fit <paramref name="box"/>, keeping its aspect ratio. Off the UI thread.</summary>
-    private static async Task<Decoded> Decode(ImageSource source, PixelSize box, int scale, IPlatform platform)
-    {
-        EncodedImage encoded = await source.Data.ReadAsync(Math.Max(scale, 1), CancellationToken.None).ConfigureAwait(false);
-        ReadOnlySpan<byte> data = encoded.Data.Span;
-        SourceInfo info = source.ReadInfo(data, platform);
-        float fit = Math.Min((float)Math.Max(box.Width, 1) / info.Width, (float)Math.Max(box.Height, 1) / info.Height);
-        var desired = new PixelSize(Math.Max(1, (int)MathF.Round(info.Width * fit)), Math.Max(1, (int)MathF.Round(info.Height * fit)));
-        DecodedImage image = source.Decode(data, desired, monochrome: false, platform, CancellationToken.None);
-        return new Decoded(image, new Size(info.Width / encoded.Scale, info.Height / encoded.Scale));
-    }
-
     /// <summary>Runs <see cref="Activated"/> in the scope of the code that created the icon.</summary>
     private void OnActivated()
     {
@@ -432,13 +420,6 @@ public sealed class TrayIcon : IDisposable
     {
         if (!_disposed)
             MenuBehaviour.InvokeIn(_scope, null, entry);
-    }
-
-    private sealed class Decoded(DecodedImage image, Size size)
-    {
-        public DecodedImage Image { get; } = image;
-
-        public Size Size { get; } = size;
     }
 
     /// <summary>What the platform's icon reports, passed on to the icon.</summary>

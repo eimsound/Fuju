@@ -75,7 +75,7 @@ public sealed class TrayAndNotificationActivationTests
 
         public IPlatformNotification? ShowNotification(string title, string? body, INotificationEvents events)
         {
-            MacNotifications.Notification notification = MacNotifications.Track(title, body, events);
+            MacNotifications.Notification notification = MacNotifications.Track(new NotificationRequest(title) { Body = body }, events);
             Notifications.Add(notification);
             return notification;
         }

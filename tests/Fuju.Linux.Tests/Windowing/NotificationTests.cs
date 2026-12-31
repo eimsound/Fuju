@@ -1,3 +1,4 @@
+using Fuju.Imaging;
 using Fuju.Linux.Platform;
 using Fuju.Platform;
 
@@ -15,7 +16,11 @@ public sealed class NotificationTests
     {
         public int Activations;
 
+        public int Button = -1;
+
         public void OnActivated() => Activations++;
+
+        public void OnButtonInvoked(int index) => Button = index;
 
         public void OnNotShown(string reason)
         {
@@ -126,5 +131,84 @@ public sealed class NotificationTests
         platform.Pump(() => false, 200);
         Assert.AreEqual(0, other.Activations);
         Assert.AreEqual(1, events.Activations);
+    }
+
+    private static NotificationRequest Rich(LinuxPlatform platform) => new("Title")
+    {
+        Body = "a < b & c",
+        // Half-transparent red beside opaque blue, premultiplied.
+        Image = platform.PrepareNotificationImage(new DecodedImage(2, 1, 2, 1, [new ImageFrame([128, 0, 0, 128, 0, 0, 255, 255], 0)])),
+        Buttons = [new NotificationButton("Open"), new NotificationButton("Mute")],
+    };
+
+    [TestMethod]
+    public void TheServiceGetsThePictureAndTheButtonsAndAButtonIsReportedOnce()
+    {
+        using Xvfb x = new();
+        using PrivateBus bus = new();
+        using NotificationStandIn service = new(bus.Address) { Capabilities = ["actions", "body", "body-markup", "icon-static"] };
+        using LinuxPlatform platform = Open(x, bus.Address);
+        IPlatformNotifications notifications = platform;
+        Assert.IsTrue(notifications.CanShowNotifications);
+        Assert.IsTrue(notifications.ShowsNotificationImages);
+        Assert.AreEqual(3, notifications.MaximumNotificationButtons);
+
+        var events = new Events();
+        notifications.ShowNotification(Rich(platform), events);
+        NotificationCall call = NextCall(platform, service);
+        Assert.AreEqual("a &lt; b &amp; c", call.Body, "the service reads markup");
+        CollectionAssert.AreEqual(new[] { "default", "", "0", "Open", "1", "Mute" }, call.Actions);
+        var image = call.Image!.Value;
+        Assert.AreEqual((2, 1, 8, true, 8, 4), (image.Width, image.Height, image.Stride, image.Alpha, image.Bits, image.Channels));
+        CollectionAssert.AreEqual(new byte[] { 255, 0, 0, 128, 0, 0, 255, 255 }, image.Data, "straight alpha");
+
+        Assert.IsTrue(platform.Pump(() => platform.Notifications.Tracked == 1, 5000));
+        service.InvokeAction(call.Id, "1");
+        Assert.IsTrue(platform.Pump(() => events.Button == 1, 5000));
+        service.InvokeAction(call.Id, "0");
+        service.InvokeAction(call.Id, "default");
+        platform.Pump(() => false, 200);
+        Assert.AreEqual(1, events.Button, "answered once");
+        Assert.AreEqual(0, events.Activations);
+    }
+
+    [TestMethod]
+    public void AServiceWithoutPicturesOrButtonsSaysSo()
+    {
+        using Xvfb x = new();
+        using PrivateBus bus = new();
+        using NotificationStandIn service = new(bus.Address) { Capabilities = ["body"] };
+        using LinuxPlatform platform = Open(x, bus.Address);
+        IPlatformNotifications notifications = platform;
+        Assert.IsTrue(notifications.CanShowNotifications);
+        Assert.IsFalse(notifications.ShowsNotificationImages);
+        Assert.AreEqual(0, notifications.MaximumNotificationButtons);
+        notifications.ShowNotification("Title", "a < b", new Events());
+        Assert.AreEqual("a < b", NextCall(platform, service).Body, "plain text");
+    }
+
+    [TestMethod]
+    public void ThePortalGetsThePictureAsASquareIconAndTheButtons()
+    {
+        using Xvfb x = new();
+        using PrivateBus bus = new();
+        using NotificationStandIn portal = new(bus.Address, portal: true);
+        using LinuxPlatform platform = Open(x, bus.Address, portal: true);
+        IPlatformNotifications notifications = platform;
+        Assert.IsTrue(notifications.ShowsNotificationImages);
+        Assert.AreEqual(3, notifications.MaximumNotificationButtons);
+
+        var events = new Events();
+        notifications.ShowNotification(Rich(platform), events);
+        NotificationCall call = NextCall(platform, portal);
+        Assert.AreEqual("a < b & c", call.Body);
+        CollectionAssert.AreEqual(new[] { "0", "Open", "1", "Mute" }, call.Actions);
+        Assert.AreEqual("bytes ay", call.Hints["icon"]);
+        byte[] png = call.Image!.Value.Data;
+        CollectionAssert.AreEqual(new byte[] { 0x89, (byte)'P', (byte)'N', (byte)'G' }, png[..4]);
+        CollectionAssert.AreEqual(new byte[] { 0, 0, 0, 2, 0, 0, 0, 2 }, png[16..24], "a square");
+
+        portal.InvokePortalAction(call.Key, "0");
+        Assert.IsTrue(platform.Pump(() => events.Button == 0, 5000));
     }
 }

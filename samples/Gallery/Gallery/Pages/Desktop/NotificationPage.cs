@@ -1,3 +1,4 @@
+using Fuju.Imaging;
 using static Fuju.UI;
 using static Gallery.Examples;
 
@@ -11,6 +12,8 @@ public sealed partial class NotificationPage : Component
     protected override Node Build() => Column(
             Example<NotificationExample>("notifications-shown", "A notification from the system",
                 "Show asks the system to show a notification; click it, on the screen or in the system's list, and the gallery comes forward and the activation shows below with the time. A notification the system does not show says why below. Hide the gallery and notify puts this window away and shows one whose click brings it back. Withdraw takes the last one away again."),
+            Example<NotificationContentExample>("notifications-content", "A picture and buttons",
+                "A NotificationContent adds a picture and buttons, in the system's own form: a toast's image and actions on Windows, an attachment and a category's actions on macOS and iOS, a big picture and actions on Android, and what the notification service has on Linux. Yes brings the gallery forward; Later runs its action where the gallery is. What the system does not show is left out."),
             SystemNote("macOS, Windows, Linux, iOS and Android", SystemNotification.IsSupported,
                 "On macOS notifications need the application to run from a bundle (the published Fuju Gallery.app) and the user's permission, which the first one asks for; under dotnet run nothing is shown. On Windows the toast carries the application's name and icon, and the first one registers the application with the notification centre for the current user. On Linux the desktop's notification service shows it. On iOS and Android the first one asks the user's permission. Where none of this is available, the buttons do nothing."))
         .Gap(24)
@@ -105,6 +108,46 @@ public sealed partial class NotificationPage : Component
                 Text(() => WindowEvent).Wrap().TestId("notification-window"),
                 Text(() => "Shown: " + Shown + ", withdrawn: " + Withdrawn + ".").TestId("notification-state"),
                 Text(() => "Last activation: " + LastEvent).TestId("notification-last"))
+            .Gap(12);
+    }
+
+    [Example]
+    public sealed partial class NotificationContentExample : Component
+    {
+        [State] public partial string Answer { get; set; } = "none yet";
+
+        private void Show()
+        {
+            AppWindow window = AppWindow.Current;
+            Answer = "waiting";
+            SystemNotification.Show(new NotificationContent("Walk in the hills?")
+            {
+                Body = "Dry until the evening.",
+                Image = ImageSource.FromResource(typeof(NotificationContentExample).Assembly, "Gallery.Images.landscape.png"),
+                ImageDescription = "A painted landscape",
+                Activated = () =>
+                {
+                    Answer = "the notification itself";
+                    window.Activate();
+                },
+                Buttons =
+                [
+                    new NotificationButton("Yes", () =>
+                    {
+                        Answer = "Yes";
+                        window.Activate();
+                    }) { OpensApplication = true },
+                    new NotificationButton("Later", () => Answer = "Later"),
+                ],
+                NotShown = reason => Answer = "not shown: " + reason,
+            });
+        }
+
+        protected override Node Build() => Column(
+                Button("Ask with a picture and buttons", Show).TestId("notification-content-show"),
+                Text("Pictures: " + (SystemNotification.SupportsImages ? "yes" : "no") + ". Buttons: "
+                    + (SystemNotification.MaximumButtons is > 0 and var most ? "up to " + most : "none") + ".").TestId("notification-content-support"),
+                Text(() => "Answer: " + Answer).Wrap().TestId("notification-content-answer"))
             .Gap(12);
     }
 }

@@ -1,4 +1,5 @@
 using System.Globalization;
+using Fuju.Imaging;
 using Fuju.Linux.DBus;
 using Fuju.Platform;
 
@@ -35,6 +36,16 @@ namespace Fuju.Linux.Platform;
 /// because the name is not one of the application's exported actions; <c>RemoveNotification</c> withdraws it.
 /// </para>
 /// <para>
+/// <b>Picture and buttons.</b> The service gets the picture as the <c>image-data</c> hint (straight-alpha RGBA) and a button
+/// as an action whose key is its index (<c>0</c>, <c>1</c>, …) and whose label is its text; what it can show it says in its
+/// capabilities. The portal gets the picture as the notification's <c>icon</c>, PNG bytes of a square image because it
+/// refuses any other shape, and the buttons as <c>buttons</c> with the same keys.
+/// </para>
+/// <para>
+/// <b>Text.</b> The title and the body are plain text. A service with the <c>body-markup</c> capability reads the body as
+/// markup, so the characters markup uses are escaped for it.
+/// </para>
+/// <para>
 /// <b>Refusal.</b> An error in reply to <c>Notify</c> or <c>AddNotification</c> means that nothing is shown: the
 /// notification reports <see cref="INotificationEvents.OnNotShown"/> with the error's name and message.
 /// </para>
@@ -53,6 +64,18 @@ internal sealed class DesktopNotifications
 
     /// <summary>The key of the action servers invoke when the notification itself is clicked.</summary>
     internal const string DefaultAction = "default";
+
+    /// <summary>
+    /// How many buttons a notification gets. Ours: neither the specification nor the portal has a limit, and three is what
+    /// every desktop with buttons shows (GNOME Shell leaves out the rest).
+    /// </summary>
+    internal const int MaximumButtons = 3;
+
+    /// <summary>
+    /// The size a picture is fitted into. Ours: desktops show it at 48 to 96 pixels, twice that on displays with a high
+    /// scale; the portal refuses more than 512.
+    /// </summary>
+    internal const int ImagePixels = 256;
 
     private readonly LinuxPlatform _platform;
     private readonly bool _sandboxed;
@@ -88,8 +111,17 @@ internal sealed class DesktopNotifications
         }
     }
 
+    /// <summary>Whether the service or the portal shows pictures; known once <see cref="IsAvailable"/>.</summary>
+    public bool ShowsImages { get; private set; }
+
+    /// <summary>Whether the service or the portal shows buttons; known once <see cref="IsAvailable"/>.</summary>
+    public bool HasButtons { get; private set; }
+
+    /// <summary>Whether the service reads the body as markup.</summary>
+    private bool ReadsMarkup { get; set; }
+
     /// <summary>Sends a notification; null where none can be shown.</summary>
-    public IPlatformNotification? Show(string title, string? body, INotificationEvents events)
+    public IPlatformNotification? Show(NotificationRequest request, INotificationEvents events)
     {
         if (!IsAvailable)
             return null;
@@ -97,9 +129,9 @@ internal sealed class DesktopNotifications
         try
         {
             if (_sandboxed)
-                notification.AddToPortal(title, body);
+                notification.AddToPortal(request);
             else
-                notification.Notify(title, body);
+                notification.Notify(request);
         }
         catch (IOException e)
         {
@@ -149,12 +181,53 @@ internal sealed class DesktopNotifications
             return;
         }
 
+        if (_sandboxed)
+        {
+            ShowsImages = true;
+            HasButtons = true;
+        }
+        else
+        {
+            ReadCapabilities(reply);
+        }
+
         _state = 1;
         _bus = bus;
         bus.OnSignal(OnSignal);
         bus.AddMatch(_sandboxed
             ? "type='signal',sender='" + PortalName + "',interface='" + PortalInterface + "',member='ActionInvoked'"
             : "type='signal',sender='" + ServiceName + "',interface='" + ServiceInterface + "',path='" + ServicePath + "'");
+    }
+
+    private void ReadCapabilities(DBusMessage reply)
+    {
+        if (reply.Signature != "as")
+            return;
+        DBusReader reader = reply.Reader();
+        int end = reader.BeginArray(4);
+        while (reader.Position < end)
+        {
+            switch (reader.String())
+            {
+                case "actions":
+                    HasButtons = true;
+                    break;
+                case "icon-static" or "icon-multi" or "body-images":
+                    ShowsImages = true;
+                    break;
+                case "body-markup":
+                    ReadsMarkup = true;
+                    break;
+            }
+        }
+    }
+
+    /// <summary>What the user chose, by an action's key: -1 the notification itself, a button's index, or null for neither.</summary>
+    private static int? Answer(string action)
+    {
+        if (action == DefaultAction)
+            return -1;
+        return int.TryParse(action, NumberStyles.None, CultureInfo.InvariantCulture, out int button) ? button : null;
     }
 
     private uint _tokenFor; // The notification the last ActivationToken was for.
@@ -169,8 +242,8 @@ internal sealed class DesktopNotifications
             DBusReader reader = signal.Reader();
             string key = reader.String();
             string action = reader.String();
-            if (action == DefaultAction && _byKey.Remove(key, out Notification? activated))
-                _platform.Guard(_ => activated.Activate());
+            if (Answer(action) is { } chosen && _byKey.Remove(key, out Notification? activated))
+                _platform.Guard(_ => activated.Activate(chosen));
             return;
         }
 
@@ -194,8 +267,8 @@ internal sealed class DesktopNotifications
             string action = reader.String();
             string? token = _tokenFor == id ? _token : null;
             _token = null;
-            if (action == DefaultAction && _byId.Remove(id, out Notification? activated))
-                _platform.Guard(_ => _platform.RunWithActivationToken(token, activated.Activate));
+            if (Answer(action) is { } chosen && _byId.Remove(id, out Notification? activated))
+                _platform.Guard(_ => _platform.RunWithActivationToken(token, () => activated.Activate(chosen)));
         }
         else if (signal.Member == "NotificationClosed" && signal.Signature == "uu")
         {
@@ -205,36 +278,63 @@ internal sealed class DesktopNotifications
     }
 
     /// <summary>The body of <c>Notify</c>.</summary>
-    internal static void WriteNotify(DBusWriter body, string applicationName, string title, string? text, string desktopEntry)
+    internal static void WriteNotify(DBusWriter body, string applicationName, NotificationRequest request, bool markup, string desktopEntry)
     {
         body.String(applicationName);
         body.UInt32(0); // replaces_id: a new notification.
         body.String(""); // app_icon: the desktop entry's icon.
-        body.String(title);
-        body.String(text ?? "");
+        body.String(request.Title);
+        body.String(request.Body is not { } text ? "" : markup ? Escape(text) : text);
         var actions = body.BeginArray(4);
         body.String(DefaultAction);
         body.String(""); // The default action has no button, so no label.
+        for (int i = 0; i < request.Buttons.Length; i++)
+        {
+            body.String(i.ToString(CultureInfo.InvariantCulture));
+            body.String(request.Buttons[i].Text);
+        }
+
         body.EndArray(actions);
         var hints = body.BeginArray(8);
         body.BeginStruct();
         body.String("desktop-entry");
         body.Variant("s");
         body.String(desktopEntry);
+        if (request.Image is NotificationPicture { Pixels: { } pixels } picture)
+        {
+            body.BeginStruct();
+            body.String("image-data");
+            body.Variant("(iiibiiay)");
+            body.BeginStruct();
+            body.Int32(picture.Width);
+            body.Int32(picture.Height);
+            body.Int32(picture.Width * 4); // The row stride.
+            body.Boolean(true); // Has alpha.
+            body.Int32(8); // Bits per sample.
+            body.Int32(4); // Channels.
+            var data = body.BeginArray(1);
+            body.Raw(pixels);
+            body.EndArray(data);
+        }
+
         body.EndArray(hints);
         body.Int32(-1); // expire_timeout: the server's default.
     }
 
+    /// <summary>Plain text as the markup of a notification's body.</summary>
+    internal static string Escape(string text) =>
+        text.Replace("&", "&amp;", StringComparison.Ordinal).Replace("<", "&lt;", StringComparison.Ordinal).Replace(">", "&gt;", StringComparison.Ordinal);
+
     /// <summary>The body of the portal's <c>AddNotification</c>.</summary>
-    internal static void WriteAddNotification(DBusWriter body, string key, string title, string? text)
+    internal static void WriteAddNotification(DBusWriter body, string key, NotificationRequest request)
     {
         body.String(key);
         var entries = body.BeginArray(8);
         body.BeginStruct();
         body.String("title");
         body.Variant("s");
-        body.String(title);
-        if (text is not null)
+        body.String(request.Title);
+        if (request.Body is { } text)
         {
             body.BeginStruct();
             body.String("body");
@@ -246,6 +346,42 @@ internal sealed class DesktopNotifications
         body.String("default-action");
         body.Variant("s");
         body.String(DefaultAction);
+        if (request.Image is NotificationPicture { Png: { } png })
+        {
+            body.BeginStruct();
+            body.String("icon");
+            body.Variant("(sv)");
+            body.BeginStruct();
+            body.String("bytes");
+            body.Variant("ay");
+            var data = body.BeginArray(1);
+            body.Raw(png);
+            body.EndArray(data);
+        }
+
+        if (request.Buttons.Length > 0)
+        {
+            body.BeginStruct();
+            body.String("buttons");
+            body.Variant("aa{sv}");
+            var buttons = body.BeginArray(4);
+            for (int i = 0; i < request.Buttons.Length; i++)
+            {
+                var button = body.BeginArray(8);
+                body.BeginStruct();
+                body.String("label");
+                body.Variant("s");
+                body.String(request.Buttons[i].Text);
+                body.BeginStruct();
+                body.String("action");
+                body.Variant("s");
+                body.String(i.ToString(CultureInfo.InvariantCulture));
+                body.EndArray(button);
+            }
+
+            body.EndArray(buttons);
+        }
+
         body.EndArray(entries);
     }
 
@@ -258,19 +394,19 @@ internal sealed class DesktopNotifications
         private string? _key;
         private bool _done;
 
-        public void Notify(string title, string? body)
+        public void Notify(NotificationRequest request)
         {
             DBusConnection bus = owner._bus!;
-            WriteNotify(bus.Body(), ApplicationName, title, body, DesktopApplicationId.Value);
+            WriteNotify(bus.Body(), ApplicationName, request, owner.ReadsMarkup, DesktopApplicationId.Value);
             bus.Call(ServiceName, ServicePath, ServiceInterface, "Notify", "susssasa{sv}i", OnNotified);
         }
 
-        public void AddToPortal(string title, string? body)
+        public void AddToPortal(NotificationRequest request)
         {
             DBusConnection bus = owner._bus!;
             _key = "fuju" + (++owner._next).ToString(CultureInfo.InvariantCulture);
             owner._byKey[_key] = this;
-            WriteAddNotification(bus.Body(), _key, title, body);
+            WriteAddNotification(bus.Body(), _key, request);
             bus.Call(PortalName, PortalPath, PortalInterface, "AddNotification", "sa{sv}", OnAdded);
         }
 
@@ -302,12 +438,16 @@ internal sealed class DesktopNotifications
                 owner._byId[_id] = this;
         }
 
-        public void Activate()
+        /// <summary>The user answered it: with a button, or with the notification itself (-1).</summary>
+        public void Activate(int button)
         {
             if (_done)
                 return;
             _done = true;
-            events.OnActivated();
+            if (button >= 0)
+                events.OnButtonInvoked(button);
+            else
+                events.OnActivated();
         }
 
         /// <summary>The service refused it: reported once, unless it was withdrawn first. Also for tests.</summary>
@@ -348,4 +488,40 @@ internal sealed class DesktopNotifications
             bus.Call(ServiceName, ServicePath, ServiceInterface, "CloseNotification", "u", null);
         }
     }
+}
+
+/// <summary>
+/// A notification's picture as the service or the portal takes it: straight-alpha RGBA pixels, or, as an icon, a PNG of the
+/// picture centred in a square.
+/// </summary>
+internal sealed class NotificationPicture
+{
+    public NotificationPicture(DecodedImage image, bool asIcon)
+    {
+        byte[] straight = ClipboardImage.Unpremultiply(image.Frames[0].Pixels);
+        Width = image.Width;
+        Height = image.Height;
+        if (!asIcon)
+        {
+            Pixels = straight;
+            return;
+        }
+
+        int side = Math.Max(Width, Height), left = (side - Width) / 2, top = (side - Height) / 2;
+        byte[] square = new byte[side * side * 4];
+        for (int y = 0; y < Height; y++)
+            straight.AsSpan(y * Width * 4, Width * 4).CopyTo(square.AsSpan((((top + y) * side) + left) * 4));
+        Width = Height = side;
+        Png = ClipboardImage.EncodePng(side, side, square);
+    }
+
+    public int Width { get; }
+
+    public int Height { get; }
+
+    /// <summary>The pixels, for the service; null for an icon.</summary>
+    public byte[]? Pixels { get; }
+
+    /// <summary>The PNG, for the portal; null unless an icon.</summary>
+    public byte[]? Png { get; }
 }

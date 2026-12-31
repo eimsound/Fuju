@@ -39,6 +39,14 @@ namespace Fuju.Apple.MacOS;
 /// (<c>fuju.&lt;process id&gt;.&lt;n&gt;</c>), so that a notification left in Notification Centre by an earlier run is
 /// never taken for one of this run's.
 /// </para>
+/// <para>
+/// <b>Picture and buttons.</b> The picture is a <c>UNNotificationAttachment</c> made from a PNG, which the framework moves
+/// into a store of its own when the request is added. Buttons are <c>UNNotificationAction</c>s of a
+/// <c>UNNotificationCategory</c>, which a notification names and the centre knows: notifications with the same buttons
+/// share a category, and the centre is given all of this run's each time there is a new one, because it keeps only the last
+/// set. An action's identifier is <c>fuju.button.&lt;index&gt;</c>. One that brings the application to the front has
+/// <c>UNNotificationActionOptionForeground</c>; the others run where the application is.
+/// </para>
 /// </remarks>
 internal static unsafe class MacNotifications
 {
@@ -63,6 +71,16 @@ internal static unsafe class MacNotifications
         internal static readonly nint Notification = ObjC.Sel("notification"u8);
         internal static readonly nint Request = ObjC.Sel("request"u8);
         internal static readonly nint Identifier = ObjC.Sel("identifier"u8);
+        internal static readonly nint FileUrlWithPath = ObjC.Sel("fileURLWithPath:"u8);
+        internal static readonly nint Attachment = ObjC.Sel("attachmentWithIdentifier:URL:options:error:"u8);
+        internal static readonly nint SetAttachments = ObjC.Sel("setAttachments:"u8);
+        internal static readonly nint SetCategoryIdentifier = ObjC.Sel("setCategoryIdentifier:"u8);
+        internal static readonly nint Action = ObjC.Sel("actionWithIdentifier:title:options:"u8);
+        internal static readonly nint Category = ObjC.Sel("categoryWithIdentifier:actions:intentIdentifiers:options:"u8);
+        internal static readonly nint SetCategories = ObjC.Sel("setNotificationCategories:"u8);
+        internal static readonly nint Array = ObjC.Sel("array"u8);
+        internal static readonly nint AddObject = ObjC.Sel("addObject:"u8);
+        internal static readonly nint SetWithArray = ObjC.Sel("setWithArray:"u8);
         internal static readonly nint WillPresent = ObjC.Sel("userNotificationCenter:willPresentNotification:withCompletionHandler:"u8);
         internal static readonly nint DidReceive = ObjC.Sel("userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:"u8);
     }
@@ -75,6 +93,23 @@ internal static unsafe class MacNotifications
 
     /// <summary>The value of <c>UNNotificationDefaultActionIdentifier</c>: the user clicked the notification.</summary>
     internal const string DefaultActionIdentifier = "com.apple.UNNotificationDefaultActionIdentifier";
+
+    /// <summary>The most buttons a notification has.</summary>
+    internal const int MaximumButtons = 10; // Source: UNNotificationCategory's documentation: up to ten actions.
+
+    /// <summary>The size a picture is fitted into. Ours: an opened notification shows it about 350 points wide, at twice the pixels.</summary>
+    internal const int ImagePixels = 1024;
+
+    /// <summary>What the identifier of a button's action starts with; its index follows.</summary>
+    internal const string ButtonPrefix = "fuju.button.";
+
+    /// <summary><c>UNNotificationActionOptionForeground</c>.</summary>
+    private const nint ActionOptionForeground = 1 << 2;
+
+    /// <summary>Where a picture waits until the framework takes it.</summary>
+    internal static string ImageFolder => Path.Combine(Path.GetTempPath(), "fuju-notifications");
+
+    private static readonly Dictionary<string, (string Identifier, nint Category)> s_categories = new(StringComparer.Ordinal);
 
     private static int s_canServe = -1; // -1 not decided, 0 no, 1 yes.
     private static nint s_center;
@@ -127,11 +162,15 @@ internal static unsafe class MacNotifications
     }
 
     /// <summary>Shows a notification, once the user has allowed them; null where the process cannot be served.</summary>
-    internal static IPlatformNotification? Show(string title, string? body, INotificationEvents events)
+    internal static IPlatformNotification? Show(NotificationRequest request, INotificationEvents events)
     {
         if (!IsAvailable)
+        {
+            (request.Image as NotificationImageFile)?.Dispose();
             return null;
-        var notification = Track(title, body, events);
+        }
+
+        var notification = Track(request, events);
         s_waiting.Add(notification);
         if (!s_asking)
             Ask();
@@ -139,20 +178,20 @@ internal static unsafe class MacNotifications
     }
 
     /// <summary>A notification known by its identifier, not yet given to the framework; for <see cref="Show"/> and tests.</summary>
-    internal static Notification Track(string title, string? body, INotificationEvents events)
+    internal static Notification Track(NotificationRequest request, INotificationEvents events)
     {
         string identifier = "fuju." + Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture) + "."
             + (++s_next).ToString(System.Globalization.CultureInfo.InvariantCulture);
-        var notification = new Notification(identifier, title, body, events);
+        var notification = new Notification(identifier, request, events);
         s_shown[identifier] = notification;
         return notification;
     }
 
     /// <summary>
-    /// A <c>UNMutableNotificationContent</c> with the title, the body and the default sound, with a +1 reference. Needs
-    /// no bundle and no permission.
+    /// A <c>UNMutableNotificationContent</c> with the title, the body, the picture and the default sound, with a +1
+    /// reference. Needs no bundle and no permission. A picture the framework does not take is left out.
     /// </summary>
-    internal static nint CreateContent(string title, string? body)
+    internal static nint CreateContent(string title, string? body, string? imagePath = null)
     {
         LibSystem.LoadFramework(Libraries.UserNotifications);
         nint content = Msg.Id(Msg.Id(ObjC.Class("UNMutableNotificationContent"u8), Foundation.Sel.Alloc), Foundation.Sel.Init);
@@ -160,20 +199,81 @@ internal static unsafe class MacNotifications
         if (body is not null)
             SetString(content, Sel.SetBody, body);
         Msg.Void(content, Sel.SetSound, Msg.Id(ObjC.Class("UNNotificationSound"u8), Sel.DefaultSound));
+        if (imagePath is not null)
+        {
+            nint path = Foundation.NewString(imagePath);
+            nint identifier = Foundation.NewString("");
+            nint attachment = Msg.Id(ObjC.Class("UNNotificationAttachment"u8), Sel.Attachment, identifier,
+                Msg.Id(ObjC.Class("NSURL"u8), Sel.FileUrlWithPath, path), 0, 0);
+            if (attachment != 0)
+                Msg.Void(content, Sel.SetAttachments, Msg.Id(ObjC.Class("NSArray"u8), Sel.ArrayWithObject, attachment));
+            ObjC.Release(identifier);
+            ObjC.Release(path);
+        }
+
         return content;
     }
 
     /// <summary>
-    /// The delegate's handling of a response: a click on one of this run's notifications (the default action) runs its
-    /// activation, once, on the main thread.
+    /// A <c>UNNotificationCategory</c> with a button for each description, autoreleased. Needs no bundle.
+    /// </summary>
+    internal static nint CreateCategory(string identifier, NotificationButton[] buttons)
+    {
+        LibSystem.LoadFramework(Libraries.UserNotifications);
+        nint actions = Msg.Id(ObjC.Class("NSMutableArray"u8), Sel.Array);
+        for (int i = 0; i < buttons.Length; i++)
+        {
+            nint id = Foundation.NewString(ButtonPrefix + i.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            nint text = Foundation.NewString(buttons[i].Text);
+            Msg.Void(actions, Sel.AddObject, Msg.Id(ObjC.Class("UNNotificationAction"u8), Sel.Action, id, text,
+                buttons[i].OpensApplication ? ActionOptionForeground : 0));
+            ObjC.Release(text);
+            ObjC.Release(id);
+        }
+
+        nint name = Foundation.NewString(identifier);
+        nint category = Msg.Id(ObjC.Class("UNNotificationCategory"u8), Sel.Category, name, actions,
+            Msg.Id(ObjC.Class("NSArray"u8), Sel.Array), 0);
+        ObjC.Release(name);
+        return category;
+    }
+
+    /// <summary>The identifier of the category with these buttons, which the centre knows from here on.</summary>
+    private static string CategoryFor(NotificationButton[] buttons)
+    {
+        var key = new System.Text.StringBuilder();
+        foreach (NotificationButton button in buttons)
+            key.Append(button.OpensApplication ? '1' : '0').Append(button.Text).Append('\0');
+        string signature = key.ToString();
+        if (s_categories.TryGetValue(signature, out var known))
+            return known.Identifier;
+
+        string identifier = "fuju.buttons." + s_categories.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        s_categories[signature] = (identifier, ObjC.Retain(CreateCategory(identifier, buttons)));
+        nint all = Msg.Id(ObjC.Class("NSMutableArray"u8), Sel.Array);
+        foreach (var category in s_categories.Values)
+            Msg.Void(all, Sel.AddObject, category.Category);
+        Msg.Void(Center, Sel.SetCategories, Msg.Id(ObjC.Class("NSSet"u8), Sel.SetWithArray, all));
+        return identifier;
+    }
+
+    /// <summary>
+    /// The delegate's handling of a response: a click on one of this run's notifications (the default action) or on one of
+    /// its buttons runs what it stands for, once, on the main thread.
     /// </summary>
     internal static void OnResponse(string? identifier, string? actionIdentifier)
     {
-        if (identifier is null || actionIdentifier != DefaultActionIdentifier)
+        if (identifier is null || actionIdentifier is null)
+            return;
+        int button = -1;
+        if (actionIdentifier != DefaultActionIdentifier
+            && !(actionIdentifier.StartsWith(ButtonPrefix, StringComparison.Ordinal)
+                && int.TryParse(actionIdentifier.AsSpan(ButtonPrefix.Length), System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture, out button)))
             return;
         if (!s_shown.Remove(identifier, out Notification? notification))
             return;
-        notification.Activate();
+        notification.Activate(button);
     }
 
     internal static nint Center
@@ -322,7 +422,7 @@ internal static unsafe class MacNotifications
     }
 
     /// <summary>One notification of this run.</summary>
-    internal sealed class Notification(string identifier, string title, string? body, INotificationEvents events) : IPlatformNotification
+    internal sealed class Notification(string identifier, NotificationRequest request, INotificationEvents events) : IPlatformNotification
     {
         private bool _added;
         private bool _done;
@@ -335,20 +435,26 @@ internal static unsafe class MacNotifications
             if (_done)
                 return;
             _added = true;
-            nint content = CreateContent(title, body);
+            nint content = CreateContent(request.Title, request.Body, (request.Image as NotificationImageFile)?.Path);
+            if (request.Buttons.Length > 0)
+                SetString(content, Sel.SetCategoryIdentifier, CategoryFor(request.Buttons));
             nint id = Foundation.NewString(identifier);
-            nint request = Msg.Id(ObjC.Class("UNNotificationRequest"u8), Sel.RequestWithIdentifier, id, content, (nint)0);
-            Msg.Void(Center, Sel.AddRequest, request, (nint)0);
+            nint native = Msg.Id(ObjC.Class("UNNotificationRequest"u8), Sel.RequestWithIdentifier, id, content, (nint)0);
+            Msg.Void(Center, Sel.AddRequest, native, (nint)0);
             ObjC.Release(id);
             ObjC.Release(content);
         }
 
-        public void Activate()
+        /// <summary>The user answered it: with a button, or with the notification itself (-1).</summary>
+        public void Activate(int button)
         {
             if (_done)
                 return;
             _done = true;
-            events.OnActivated();
+            if (button >= 0)
+                events.OnButtonInvoked(button);
+            else
+                events.OnActivated();
         }
 
         /// <summary>The system refused it: reported once, unless it was withdrawn first.</summary>
@@ -357,6 +463,7 @@ internal static unsafe class MacNotifications
             if (_done)
                 return;
             _done = true;
+            (request.Image as NotificationImageFile)?.Dispose();
             events.OnNotShown(reason);
         }
 
@@ -368,7 +475,11 @@ internal static unsafe class MacNotifications
             s_shown.Remove(identifier);
             s_waiting.Remove(this);
             if (!_added)
+            {
+                (request.Image as NotificationImageFile)?.Dispose();
                 return;
+            }
+
             using (ObjC.AutoreleasePool())
             {
                 nint id = Foundation.NewString(identifier);

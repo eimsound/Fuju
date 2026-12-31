@@ -52,6 +52,14 @@ namespace Fuju.Windows.Win32;
 /// is withdrawn from the notification centre (<c>ToastNotificationHistory</c>).
 /// </para>
 /// <para>
+/// <b>Picture and buttons.</b> The picture is an <c>image</c> below the text, by the address of a PNG written to
+/// <c>%LOCALAPPDATA%\&lt;id&gt;\Notifications</c>. The notification centre reads the file again whenever it shows the toast, so
+/// the file stays until the notification is answered or withdrawn; those of toasts the user dismissed, and of earlier
+/// runs, are deleted when the notification centre holds none of the application's notifications (on the first
+/// notification of a run and at its end). A button is an <c>action</c> whose arguments are the launch arguments with the
+/// button's index after them (<c>fuju:&lt;group&gt;:&lt;tag&gt;:&lt;index&gt;</c>), activated through the same class object.
+/// </para>
+/// <para>
 /// Everything used here exists on Windows 10: the Windows Runtime classes are activated by name at run time, and
 /// <c>version.dll</c> is looked up at run time rather than imported.
 /// </para>
@@ -60,6 +68,18 @@ internal sealed unsafe class Win32Notifications : IDisposable
 {
     /// <summary>Where the registrations live under <c>HKEY_CURRENT_USER</c>.</summary>
     internal const string RegistrationRoot = "Software\\Classes\\AppUserModelId";
+
+    /// <summary>The most buttons a toast has.</summary>
+    internal const int MaximumButtons = 5; // Source: the toast content schema: up to five action elements.
+
+    /// <summary>
+    /// The size a picture is fitted into. Ours: twice the 364 pixels a toast is wide at 100 %, which keeps the file well
+    /// below the size limits of toast images.
+    /// </summary>
+    internal const int ImagePixels = 728;
+
+    /// <summary>Where the pictures of the toasts in the notification centre are; null without a local application data folder.</summary>
+    internal static string? ImageFolder => ApplicationIdentity.DataFolder is { } folder ? Path.Combine(folder, "Notifications") : null;
 
     private const int RPC_E_CHANGED_MODE = unchecked((int)0x80010106);
 
@@ -96,7 +116,16 @@ internal sealed unsafe class Win32Notifications : IDisposable
     internal int ShownCount => _shown.Count;
 
     /// <summary>Shows a toast; null if the notifier could not be set up or the toast not shown.</summary>
-    internal IPlatformNotification? Show(string title, string? body, INotificationEvents events)
+    internal IPlatformNotification? Show(NotificationRequest request, INotificationEvents events)
+    {
+        var image = request.Image as NotificationImageFile;
+        IPlatformNotification? shown = Show(request, image, events);
+        if (shown is null)
+            image?.Dispose();
+        return shown;
+    }
+
+    private Toast? Show(NotificationRequest request, NotificationImageFile? image, INotificationEvents events)
     {
         if (!IsAvailable)
             return null;
@@ -123,7 +152,7 @@ internal sealed unsafe class Win32Notifications : IDisposable
         void* toast = null;
         try
         {
-            toast = CreateToast(ToastXml(title, body, Launch(_group, tag)), tag, _group, _toastFactory);
+            toast = CreateToast(ToastXml(request.Title, request.Body, Launch(_group, tag), image?.Path, request.ImageDescription, request.Buttons), tag, _group, _toastFactory);
             Com.Check(((delegate* unmanaged[Stdcall]<void*, void*, int>)Com.Slot(_notifier, NotificationSlots.IToastNotifier_Show))(_notifier, toast), "IToastNotifier.Show");
         }
         catch (COMException e)
@@ -133,7 +162,7 @@ internal sealed unsafe class Win32Notifications : IDisposable
             return null;
         }
 
-        var shown = new Toast(this, tag, toast, events);
+        var shown = new Toast(this, tag, toast, image, events);
         _shown[tag] = shown;
         return shown;
     }
@@ -187,7 +216,7 @@ internal sealed unsafe class Win32Notifications : IDisposable
     internal IPlatformNotification Track(INotificationEvents events)
     {
         string tag = (++_next).ToString(CultureInfo.InvariantCulture);
-        var shown = new Toast(this, tag, null, events);
+        var shown = new Toast(this, tag, null, null, events);
         _shown[tag] = shown;
         s_current = this;
         return shown;
@@ -195,6 +224,9 @@ internal sealed unsafe class Win32Notifications : IDisposable
 
     /// <summary>The launch arguments of a toast: which run and which notification.</summary>
     internal static string Launch(string group, string tag) => "fuju:" + group + ":" + tag;
+
+    /// <summary>The arguments of a toast's button: its launch arguments and the button's index.</summary>
+    internal static string ButtonArguments(string launch, int index) => launch + ":" + index.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>The longest a toast's activation waits for the UI thread to run it; see <c>ActivationServer.Activate</c>.</summary>
     internal const int ActivationWaitMilliseconds = 5000; // Ours: long enough for a busy UI thread, short enough not to hold COM's thread for long.
@@ -229,18 +261,32 @@ internal sealed unsafe class Win32Notifications : IDisposable
         done.Wait(ActivationWaitMilliseconds);
     }
 
-    /// <summary>An activation with the toast's launch arguments, on the UI thread: runs the notification's activation once.</summary>
+    /// <summary>
+    /// An activation with the arguments of the toast or of one of its buttons, on the UI thread: runs what the user chose,
+    /// once for a notification.
+    /// </summary>
     internal void OnActivated(string arguments)
     {
         string prefix = "fuju:" + _group + ":";
         if (_disposed || !arguments.StartsWith(prefix, StringComparison.Ordinal))
             return;
-        if (_shown.Remove(arguments[prefix.Length..], out Toast? toast))
-            toast.Activate();
+        ReadOnlySpan<char> tag = arguments.AsSpan(prefix.Length);
+        int button = -1;
+        int colon = tag.IndexOf(':');
+        if (colon >= 0)
+        {
+            if (!int.TryParse(tag[(colon + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out button))
+                return;
+            tag = tag[..colon];
+        }
+
+        if (_shown.Remove(tag.ToString(), out Toast? toast))
+            toast.Activate(button);
     }
 
-    /// <summary>The toast's XML: the generic template with the title and the body, and the launch arguments.</summary>
-    internal static string ToastXml(string title, string? body, string launch)
+    /// <summary>The toast's XML: the generic template with the title, the body and the picture, the launch arguments, and the buttons.</summary>
+    internal static string ToastXml(string title, string? body, string launch, string? imagePath = null, string? imageDescription = null,
+        NotificationButton[]? buttons = null)
     {
         StringBuilder xml = new();
         xml.Append("<toast launch=\"");
@@ -255,7 +301,36 @@ internal sealed unsafe class Win32Notifications : IDisposable
             xml.Append("</text>");
         }
 
-        xml.Append("</binding></visual></toast>");
+        if (imagePath is not null)
+        {
+            xml.Append("<image src=\"");
+            Escape(xml, new Uri(imagePath).AbsoluteUri);
+            if (!string.IsNullOrEmpty(imageDescription))
+            {
+                xml.Append("\" alt=\"");
+                Escape(xml, imageDescription);
+            }
+
+            xml.Append("\"/>");
+        }
+
+        xml.Append("</binding></visual>");
+        if (buttons is { Length: > 0 })
+        {
+            xml.Append("<actions>");
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                xml.Append("<action content=\"");
+                Escape(xml, buttons[i].Text);
+                xml.Append("\" arguments=\"");
+                Escape(xml, ButtonArguments(launch, i));
+                xml.Append("\"/>");
+            }
+
+            xml.Append("</actions>");
+        }
+
+        xml.Append("</toast>");
         return xml.ToString();
     }
 
@@ -331,6 +406,9 @@ internal sealed unsafe class Win32Notifications : IDisposable
         ToastRegistration.Write(RegistrationRoot, appId, ToastRegistration.DisplayNameFor(executable), activator, iconPath);
         _appId = appId;
         _iconPath = iconPath;
+
+        if (ImageFolder is { } images && HistoryCount(appId) == 0)
+            DeleteImages(images, earlierRunsOnly: true);
 
         s_current = this;
         if (_cookie == 0)
@@ -416,7 +494,38 @@ internal sealed unsafe class Win32Notifications : IDisposable
         Com.Release(ref _notifier);
         Com.Release(ref _toastFactory);
         if (_appId is { } appId && HistoryCount(appId) == 0)
+        {
+            if (ImageFolder is { } images)
+                DeleteImages(images, earlierRunsOnly: false);
             ToastRegistration.Remove(RegistrationRoot, appId, _iconPath);
+        }
+    }
+
+    /// <summary>
+    /// Deletes the pictures of toasts that are no longer in the notification centre, and their folder once it is empty; with
+    /// <paramref name="earlierRunsOnly"/> not this run's, one of which belongs to the toast about to be shown.
+    /// </summary>
+    internal static void DeleteImages(string folder, bool earlierRunsOnly)
+    {
+        try
+        {
+            if (!Directory.Exists(folder))
+                return;
+            foreach (string file in Directory.GetFiles(folder, "*.png"))
+            {
+                if (!earlierRunsOnly || NotificationImageFile.IsFromEarlierRun(file))
+                    NotificationImageFile.Delete(file);
+            }
+
+            ToastRegistration.DeleteIfEmpty(folder);
+        }
+        catch (IOException)
+        {
+            // In use this moment: the next run that finds no notification left deletes them.
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
     }
 
     private static void Escape(StringBuilder xml, string text)
@@ -472,7 +581,7 @@ internal sealed unsafe class Win32Notifications : IDisposable
     }
 
     /// <summary>One toast of this run.</summary>
-    private sealed class Toast(Win32Notifications owner, string tag, void* native, INotificationEvents events) : IPlatformNotification
+    private sealed class Toast(Win32Notifications owner, string tag, void* native, NotificationImageFile? image, INotificationEvents events) : IPlatformNotification
     {
         private void* _native = native;
         private bool _done;
@@ -481,13 +590,18 @@ internal sealed unsafe class Win32Notifications : IDisposable
 
         public void* Native => _native;
 
-        public void Activate()
+        /// <summary>The user answered it: with a button, or with the toast itself (-1).</summary>
+        public void Activate(int button)
         {
             if (_done)
                 return;
             _done = true;
             Release();
-            events.OnActivated();
+            image?.Dispose(); // An answered toast leaves the screen and the notification centre.
+            if (button >= 0)
+                events.OnButtonInvoked(button);
+            else
+                events.OnActivated();
         }
 
         public void Withdraw()
@@ -499,6 +613,7 @@ internal sealed unsafe class Win32Notifications : IDisposable
             if (!owner._disposed)
                 owner.Remove(this);
             Release();
+            image?.Dispose();
         }
 
         public void Release() => Com.Release(ref _native);
@@ -711,7 +826,7 @@ internal static unsafe partial class ToastRegistration
     }
 
     /// <summary>Deletes a folder that holds nothing.</summary>
-    private static void DeleteIfEmpty(string? folder)
+    internal static void DeleteIfEmpty(string? folder)
     {
         if (folder is null || !Directory.Exists(folder))
             return;

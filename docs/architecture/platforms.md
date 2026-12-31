@@ -611,6 +611,7 @@ Members with default implementations let a platform be brought up without them. 
 | `ObserveTermination` | nothing: the system ends the application without a word | Android ([the system ending the application](system-resources.md#the-system-ending-the-application)) |
 | `IPlatformPermissions` (a separate interface) | none: a permission's source answers ([permissions](system-resources.md#permissions)) | macOS, Linux |
 | `IPlatformNotifications.NotificationPermission` | null: the platform answers `SystemPermission.Notifications` by name, or it is granted | Android, Linux, the web |
+| `IPlatformNotifications.ShowsNotificationImages`, `MaximumNotificationButtons`, `PrepareNotificationImage` | false, 0, null: a notification is its title and text | the web |
 | `RunsWithoutWindows`, `HasDock`, `SetShowsInDock`, `ObserveReopenRequests` | false; nothing | all but macOS |
 | `HasWindows` | true | all six (a platform package's server sets false) |
 | `HasWindowButtons` | true | macOS, Windows, Linux, the web |

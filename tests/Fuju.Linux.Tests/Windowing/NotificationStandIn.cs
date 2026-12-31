@@ -6,7 +6,11 @@ namespace Fuju.Linux.Tests.Windowing;
 
 /// <summary>One <c>Notify</c> or <c>AddNotification</c> the stand-in received.</summary>
 internal sealed record NotificationCall(string ApplicationName, uint ReplacesId, string Icon, string Title, string Body,
-    string[] Actions, Dictionary<string, string> Hints, int Timeout, uint Id, string Key);
+    string[] Actions, Dictionary<string, string> Hints, int Timeout, uint Id, string Key)
+{
+    /// <summary>The picture: the service's <c>image-data</c> as width, height, stride, alpha, bits, channels and pixels; the portal's <c>icon</c> as bytes.</summary>
+    public (int Width, int Height, int Stride, bool Alpha, int Bits, int Channels, byte[] Data)? Image { get; init; }
+}
 
 /// <summary>
 /// A stand-in for a desktop notification service (<c>org.freedesktop.Notifications</c>) or, with
@@ -54,6 +58,9 @@ internal sealed unsafe class NotificationStandIn : IDisposable
         if (failure is not null)
             throw new InvalidOperationException("The stand-in notification service could not start: " + failure);
     }
+
+    /// <summary>What the service says it can do.</summary>
+    public string[] Capabilities { get; init; } = ["actions", "body"];
 
     /// <summary>The notifications received.</summary>
     public ConcurrentQueue<NotificationCall> Calls { get; } = new();
@@ -109,8 +116,8 @@ internal sealed unsafe class NotificationStandIn : IDisposable
             {
                 DBusWriter body = bus.Body();
                 var list = body.BeginArray(4);
-                body.String("actions");
-                body.String("body");
+                foreach (string capability in Capabilities)
+                    body.String(capability);
                 body.EndArray(list);
                 bus.Reply(call, "as");
                 return;
@@ -127,11 +134,11 @@ internal sealed unsafe class NotificationStandIn : IDisposable
                 int end = reader.BeginArray(4);
                 while (reader.Position < end)
                     actions.Add(reader.String());
-                Dictionary<string, string> hints = ReadStringEntries(ref reader);
+                Dictionary<string, string> hints = ReadEntries(ref reader, out var image, out _);
                 int timeout = reader.Int32();
 
                 uint id = ++_nextId;
-                Calls.Enqueue(new NotificationCall(application, replaces, icon, title, text, [.. actions], hints, timeout, id, ""));
+                Calls.Enqueue(new NotificationCall(application, replaces, icon, title, text, [.. actions], hints, timeout, id, "") { Image = image });
                 bus.Body().UInt32(id);
                 bus.Reply(call, "u");
                 return;
@@ -164,10 +171,10 @@ internal sealed unsafe class NotificationStandIn : IDisposable
             {
                 DBusReader reader = call.Reader();
                 string key = reader.String();
-                Dictionary<string, string> entries = ReadStringEntries(ref reader);
+                Dictionary<string, string> entries = ReadEntries(ref reader, out var image, out List<string> buttons);
 
                 Calls.Enqueue(new NotificationCall("", 0, "", entries.GetValueOrDefault("title", ""), entries.GetValueOrDefault("body", ""),
-                    [], entries, 0, 0, key));
+                    [.. buttons], entries, 0, 0, key) { Image = image });
                 bus.Body();
                 bus.Reply(call, "");
                 return;
@@ -186,10 +193,16 @@ internal sealed unsafe class NotificationStandIn : IDisposable
         }
     }
 
-    /// <summary>An <c>a{sv}</c> whose string values are kept and whose other values are skipped.</summary>
-    private static Dictionary<string, string> ReadStringEntries(ref DBusReader reader)
+    /// <summary>
+    /// An <c>a{sv}</c> whose string values are kept, with the picture (<c>image-data</c> or <c>icon</c>) and the portal's
+    /// buttons (each one's action and label in turn), and whose other values are skipped.
+    /// </summary>
+    private static Dictionary<string, string> ReadEntries(ref DBusReader reader,
+        out (int Width, int Height, int Stride, bool Alpha, int Bits, int Channels, byte[] Data)? image, out List<string> buttons)
     {
         Dictionary<string, string> entries = [];
+        image = null;
+        buttons = [];
         int end = reader.BeginArray(8);
         while (reader.Position < end)
         {
@@ -197,11 +210,45 @@ internal sealed unsafe class NotificationStandIn : IDisposable
             string key = reader.String();
             string type = reader.Signature();
             if (type == "s")
+            {
                 entries[key] = reader.String();
+            }
+            else if (key == "image-data" && type == "(iiibiiay)")
+            {
+                reader.BeginStruct();
+                image = (reader.Int32(), reader.Int32(), reader.Int32(), reader.Boolean(), reader.Int32(), reader.Int32(), ReadBytes(ref reader));
+            }
+            else if (key == "icon" && type == "(sv)")
+            {
+                reader.BeginStruct();
+                entries["icon"] = reader.String() + " " + reader.Signature();
+                image = (0, 0, 0, false, 0, 0, ReadBytes(ref reader));
+            }
+            else if (key == "buttons" && type == "aa{sv}")
+            {
+                int all = reader.BeginArray(4);
+                while (reader.Position < all)
+                {
+                    Dictionary<string, string> button = ReadEntries(ref reader, out _, out _);
+                    buttons.Add(button["action"]);
+                    buttons.Add(button["label"]);
+                }
+            }
             else
+            {
                 reader.Skip(type);
+            }
         }
         return entries;
+    }
+
+    private static byte[] ReadBytes(ref DBusReader reader)
+    {
+        int end = reader.BeginArray(1);
+        List<byte> bytes = [];
+        while (reader.Position < end)
+            bytes.Add(reader.Byte());
+        return [.. bytes];
     }
 
     public void Dispose()

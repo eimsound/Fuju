@@ -1,3 +1,4 @@
+using Fuju.Imaging;
 using Fuju.Platform;
 using Fuju.Windows.Interop;
 using Fuju.Windows.Win32;
@@ -19,7 +20,11 @@ public sealed unsafe class NotificationTests
     {
         public int Activations;
 
+        public int Button = -1;
+
         public Action? Ran;
+
+        public void OnButtonInvoked(int index) => Button = index;
 
         public void OnActivated()
         {
@@ -181,6 +186,74 @@ public sealed unsafe class NotificationTests
         Assert.AreEqual(1, seenOnReturn, "run before the call returned");
         Assert.AreEqual(uiThread, ranOn, "on the UI thread");
         Assert.AreEqual(0, notifications.ShownCount);
+    }
+
+    [TestMethod]
+    public void ThePictureAndTheButtonsAreInTheToastAndTheSystemReadsThem()
+    {
+        string launch = Win32Notifications.Launch("f1234567", "7");
+        string xml = Win32Notifications.ToastXml("Title", "Body", launch, @"C:\A folder\picture.png", "A \"view\"",
+            [new NotificationButton("Open & read"), new NotificationButton("Mute")]);
+        StringAssert.Contains(xml, "<image src=\"file:///C:/A%20folder/picture.png\" alt=\"A &quot;view&quot;\"/></binding>");
+        StringAssert.Contains(xml, "<actions><action content=\"Open &amp; read\" arguments=\"fuju:f1234567:7:0\"/><action content=\"Mute\" arguments=\"fuju:f1234567:7:1\"/></actions></toast>");
+
+        nint cookie;
+        Ole32.CoIncrementMTAUsage(&cookie);
+        void* factory = Win32Notifications.CreateToastFactory();
+        void* toast = null;
+        try
+        {
+            toast = Win32Notifications.CreateToast(xml, "7", "f1234567", factory);
+            Assert.IsTrue(toast != null, "well-formed");
+        }
+        finally
+        {
+            Com.Release(toast);
+            Com.Release(factory);
+        }
+    }
+
+    [TestMethod]
+    public void AButtonRunsItsActionOnceInPlaceOfTheActivation()
+    {
+        using var platform = new WindowsPlatform();
+        using var notifications = new Win32Notifications(platform);
+        var events = new Events();
+        _ = notifications.Track(events);
+        string launch = Win32Notifications.Launch(notifications.Group, "1");
+        notifications.OnActivated(launch + ":x");
+        Assert.AreEqual(-1, events.Button, "no button's arguments");
+        notifications.OnActivated(Win32Notifications.ButtonArguments(launch, 1));
+        Assert.AreEqual(1, events.Button);
+        notifications.OnActivated(Win32Notifications.ButtonArguments(launch, 0));
+        notifications.OnActivated(launch);
+        Assert.AreEqual(1, events.Button, "answered once");
+        Assert.AreEqual(0, events.Activations);
+    }
+
+    [TestMethod]
+    public void PicturesOfEarlierRunsAreDeletedAndTheFolderOnceItIsEmpty()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "notification-images-" + Environment.ProcessId);
+        try
+        {
+            NotificationImageFile image = NotificationImageFile.Write(folder, new DecodedImage(1, 1, 1, 1, [new ImageFrame([255, 0, 0, 255], 0)]));
+            string earlier = Path.Combine(folder, "000000000000-1.png");
+            File.WriteAllBytes(earlier, [1]);
+
+            Win32Notifications.DeleteImages(folder, earlierRunsOnly: true);
+            Assert.IsFalse(File.Exists(earlier));
+            Assert.IsTrue(File.Exists(image.Path), "this run's stays");
+
+            Win32Notifications.DeleteImages(folder, earlierRunsOnly: false);
+            Assert.IsFalse(Directory.Exists(folder));
+            image.Dispose(); // Gone already: nothing happens.
+        }
+        finally
+        {
+            if (Directory.Exists(folder))
+                Directory.Delete(folder, recursive: true);
+        }
     }
 
     /// <summary>Calls <c>INotificationActivationCallback::Activate</c> as the notification centre does.</summary>

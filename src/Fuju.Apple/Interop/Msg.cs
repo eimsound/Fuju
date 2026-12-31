@@ -70,6 +70,12 @@ internal static unsafe partial class Msg
     internal static nint Id(nint self, nint sel, nint a, nint b, nint c) =>
         ((delegate* unmanaged<nint, nint, nint, nint, nint, nint>)s_send)(self, sel, a, b, c);
 
+    /// <summary>
+    /// <c>id (id, id, id, id *)</c>, <c>id (id, id, id, NSUInteger)</c> — <c>@@:@@@^@</c>, <c>@@:@@@Q</c>.
+    /// </summary>
+    internal static nint Id(nint self, nint sel, nint a, nint b, nint c, nint d) =>
+        ((delegate* unmanaged<nint, nint, nint, nint, nint, nint, nint>)s_send)(self, sel, a, b, c, d);
+
     /// <summary><c>id (FourCharCode)</c> — <c>@@:I</c> (<c>attributeDescriptorForKeyword:</c>).</summary>
     internal static nint IdForCode(nint self, nint sel, uint a) =>
         ((delegate* unmanaged<nint, nint, uint, nint>)s_send)(self, sel, a);

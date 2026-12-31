@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using Fuju.Apple.Interop;
 using Fuju.Apple.MacOS;
 using Fuju.Apple.Tests.Support;
+using Fuju.Imaging;
 using Fuju.Platform;
 
 namespace Fuju.Apple.Tests.MacOS;
@@ -23,8 +24,11 @@ public sealed unsafe partial class NotificationTests
     private sealed class Events : INotificationEvents
     {
         public int Activations;
+        public int Button = -1;
 
         public void OnActivated() => Activations++;
+
+        public void OnButtonInvoked(int index) => Button = index;
 
         public void OnNotShown(string reason)
         {
@@ -66,8 +70,8 @@ public sealed unsafe partial class NotificationTests
             void* block = Blocks.WithInteger(completions, &Completions.Record);
             try
             {
-                MacNotifications.Notification shown = MacNotifications.Track("Title", null, events);
-                MacNotifications.Notification dismissed = MacNotifications.Track("Other", null, other);
+                MacNotifications.Notification shown = MacNotifications.Track(new NotificationRequest("Title"), events);
+                MacNotifications.Notification dismissed = MacNotifications.Track(new NotificationRequest("Other"), other);
 
                 nint response = FakeResponse.Create(dismissed.Identifier, "com.apple.UNNotificationDismissActionIdentifier");
                 didReceive(handler, MacNotifications.Sel.DidReceive, 0, response, (nint)block);
@@ -100,6 +104,55 @@ public sealed unsafe partial class NotificationTests
                 ObjC.Release(handler);
             }
         });
+    }
+
+    [TestMethod]
+    public void AButtonOfTheNotificationRunsItsActionOnceInPlaceOfTheActivation()
+    {
+        var events = new Events();
+        OnMain(() =>
+        {
+            MacNotifications.Notification shown = MacNotifications.Track(new NotificationRequest("Title"), events);
+            MacNotifications.OnResponse(shown.Identifier, "button.0");
+            MacNotifications.OnResponse(shown.Identifier, MacNotifications.ButtonPrefix + "x");
+            Assert.AreEqual(-1, events.Button, "actions that are not a button's");
+            MacNotifications.OnResponse(shown.Identifier, MacNotifications.ButtonPrefix + "1");
+            Assert.AreEqual(1, events.Button);
+            MacNotifications.OnResponse(shown.Identifier, MacNotifications.ButtonPrefix + "0");
+            MacNotifications.OnResponse(shown.Identifier, MacNotifications.DefaultActionIdentifier);
+            Assert.AreEqual(1, events.Button, "answered once");
+            Assert.AreEqual(0, events.Activations);
+        });
+    }
+
+    [TestMethod]
+    public void ThePictureIsAttachedAndTheButtonsAreTheActionsOfACategory()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "notification-test-" + Environment.ProcessId);
+        try
+        {
+            using var file = NotificationImageFile.Write(folder, new DecodedImage(2, 1, 2, 1, [new ImageFrame([255, 0, 0, 255, 0, 0, 255, 255], 0)]));
+            OnMain(() =>
+            {
+                nint content = MacNotifications.CreateContent("Title", "Body", file.Path);
+                nint attachments = Msg.Id(content, ObjC.Sel("attachments"u8));
+                Assert.AreEqual((nint)1, Msg.Id(attachments, ObjC.Sel("count"u8)), "the framework takes the PNG");
+                ObjC.Release(content);
+
+                nint category = MacNotifications.CreateCategory("test", [new NotificationButton("Open") { OpensApplication = true }, new NotificationButton("Mute")]);
+                nint actions = Msg.Id(category, ObjC.Sel("actions"u8));
+                Assert.AreEqual((nint)2, Msg.Id(actions, ObjC.Sel("count"u8)));
+                nint open = Msg.Id(actions, ObjC.Sel("objectAtIndex:"u8), 0), mute = Msg.Id(actions, ObjC.Sel("objectAtIndex:"u8), 1);
+                Assert.AreEqual("Open", Foundation.ToManaged(Msg.Id(open, ObjC.Sel("title"u8))));
+                Assert.AreEqual(MacNotifications.ButtonPrefix + "1", Foundation.ToManaged(Msg.Id(mute, MacNotifications.Sel.Identifier)));
+                Assert.AreEqual((nint)4, Msg.Id(open, ObjC.Sel("options"u8)), "brings the application to the front");
+                Assert.AreEqual((nint)0, Msg.Id(mute, ObjC.Sel("options"u8)));
+            });
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
     }
 
     /// <summary>Hands the notifications' delegate a click on a notification, as the notification centre does; for other tests.</summary>

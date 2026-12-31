@@ -41,6 +41,18 @@ public sealed partial class SignatureTests
         Check(f, "UNUserNotificationCenter", center, "getNotificationSettingsWithCompletionHandler:", "v@:@?");
         Check(f, "UNNotificationSettings", ObjC.Class("UNNotificationSettings"u8), "authorizationStatus", "q@:");
 
+        nint array = ObjC.Class("NSMutableArray"u8);
+        Check(f, "UNNotificationAttachment", ObjC.Class("UNNotificationAttachment"u8), "attachmentWithIdentifier:URL:options:error:", "@@:@@@^@", classMethod: true);
+        Check(f, "UNNotificationAction", ObjC.Class("UNNotificationAction"u8), "actionWithIdentifier:title:options:", "@@:@@Q", classMethod: true);
+        Check(f, "UNNotificationCategory", ObjC.Class("UNNotificationCategory"u8), "categoryWithIdentifier:actions:intentIdentifiers:options:", "@@:@@@Q", classMethod: true);
+        Check(f, "UNMutableNotificationContent", content, "setAttachments:", "v@:@");
+        Check(f, "UNMutableNotificationContent", content, "setCategoryIdentifier:", "v@:@");
+        Check(f, "UNUserNotificationCenter", center, "setNotificationCategories:", "v@:@");
+        Check(f, "NSURL", ObjC.Class("NSURL"u8), "fileURLWithPath:", "@@:@", classMethod: true);
+        Check(f, "NSMutableArray", array, "array", "@@:", classMethod: true);
+        Check(f, "NSMutableArray", array, "addObject:", "v@:@");
+        Check(f, "NSSet", ObjC.Class("NSSet"u8), "setWithArray:", "@@:@", classMethod: true);
+
         nint handler = MacNotifications.DelegateClass;
         CheckProtocol(f, handler, "UNUserNotificationCenterDelegate"u8, "userNotificationCenter:willPresentNotification:withCompletionHandler:");
         CheckProtocol(f, handler, "UNUserNotificationCenterDelegate"u8, "userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:");

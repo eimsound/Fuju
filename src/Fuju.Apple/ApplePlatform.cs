@@ -1,5 +1,6 @@
 using Fuju.Apple.MacOS;
 using Fuju.Apple.Typography;
+using Fuju.Imaging;
 using Fuju.Platform;
 using Fuju.Typography;
 
@@ -150,12 +151,30 @@ public sealed class ApplePlatform : IPlatform, IPlatformLocale, IPlatformScrollB
     /// application's notifications; the first one asks. It shows while the application is in front too. See
     /// <c>MacNotifications</c>.
     /// </remarks>
-    public IPlatformNotification? ShowNotification(string title, string? body, INotificationEvents events)
+    public IPlatformNotification? ShowNotification(string title, string? body, INotificationEvents events) =>
+        ShowNotification(new NotificationRequest(title) { Body = body }, events);
+
+    /// <inheritdoc/>
+    public IPlatformNotification? ShowNotification(NotificationRequest request, INotificationEvents events)
     {
-        ArgumentNullException.ThrowIfNull(title);
+        ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(events);
-        return MacNotifications.Show(title, body, events);
+        return MacNotifications.Show(request, events);
     }
+
+    /// <inheritdoc/>
+    public bool ShowsNotificationImages => true;
+
+    /// <inheritdoc/>
+    /// <remarks>Ten, the most a notification category holds.</remarks>
+    public int MaximumNotificationButtons => MacNotifications.MaximumButtons;
+
+    /// <inheritdoc/>
+    public PixelSize NotificationImagePixelSize => new(MacNotifications.ImagePixels, MacNotifications.ImagePixels);
+
+    /// <inheritdoc/>
+    /// <remarks>A PNG in the temporary directory, which the notification centre moves into its own store.</remarks>
+    public object? PrepareNotificationImage(DecodedImage image) => NotificationImageFile.Write(MacNotifications.ImageFolder, image);
 
     /// <inheritdoc/>
     public void ObserveQuitRequests(Action? requested) => MacApplication.Instance.QuitObserver = requested;

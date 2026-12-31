@@ -141,7 +141,7 @@ public sealed class SystemPermission : Observable
     /// status by name. A Linux desktop asks nothing. Named <c>"notifications"</c>.
     /// </summary>
     /// <remarks>
-    /// <see cref="SystemNotification.Show"/> asks by itself where the user has not been asked; an application asks
+    /// <c>SystemNotification.Show</c> asks by itself where the user has not been asked; an application asks
     /// here to choose the moment, and reads <see cref="Status"/> to say that notifications are off. On macOS the
     /// notification centre serves application bundles only: in a program run outside one the permission is
     /// <see cref="PermissionStatus.Denied"/>.

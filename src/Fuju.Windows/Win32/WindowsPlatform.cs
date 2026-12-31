@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
+using Fuju.Imaging;
 using Fuju.Platform;
 using Fuju.Typography;
 using Fuju.Windows.Interop;
@@ -274,12 +275,31 @@ public sealed unsafe partial class WindowsPlatform : IPlatform, IPlatformScrollB
     /// of the icon as <c>%LOCALAPPDATA%\&lt;id&gt;\NotificationIcon.png</c>; disposing the platform removes both when no
     /// notification of the application is left in the notification centre. See <see cref="Win32Notifications"/>.
     /// </remarks>
-    public IPlatformNotification? ShowNotification(string title, string? body, INotificationEvents events)
+    public IPlatformNotification? ShowNotification(string title, string? body, INotificationEvents events) =>
+        ShowNotification(new NotificationRequest(title) { Body = body }, events);
+
+    /// <inheritdoc/>
+    public IPlatformNotification? ShowNotification(NotificationRequest request, INotificationEvents events)
     {
-        ArgumentNullException.ThrowIfNull(title);
+        ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(events);
-        return RequireNotifications().Show(title, body, events);
+        return RequireNotifications().Show(request, events);
     }
+
+    /// <inheritdoc/>
+    public bool ShowsNotificationImages => true;
+
+    /// <inheritdoc/>
+    /// <remarks>Five, the most a toast takes.</remarks>
+    public int MaximumNotificationButtons => Win32Notifications.MaximumButtons;
+
+    /// <inheritdoc/>
+    public PixelSize NotificationImagePixelSize => new(Win32Notifications.ImagePixels, Win32Notifications.ImagePixels);
+
+    /// <inheritdoc/>
+    /// <remarks>A PNG in the application's folder of local application data; see <see cref="Win32Notifications"/>.</remarks>
+    public object? PrepareNotificationImage(DecodedImage image) =>
+        Win32Notifications.ImageFolder is { } folder ? NotificationImageFile.Write(folder, image) : null;
 
     /// <summary>The notifications, created on first use.</summary>
     internal Win32Notifications RequireNotifications()

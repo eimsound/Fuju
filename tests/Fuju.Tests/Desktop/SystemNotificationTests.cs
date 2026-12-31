@@ -1,6 +1,8 @@
+using Fuju.Graphics;
 using Fuju.Imaging;
 using Fuju.Platform;
 using Fuju.Testing;
+using Fuju.Tests.Fakes;
 using Fuju.Typography;
 using static Fuju.UI;
 
@@ -140,6 +142,106 @@ public sealed class SystemNotificationTests
         App.Run(later, platform);
     }
 
+    private static void WaitFor(TestPlatform p, Func<bool> condition)
+    {
+        long end = Environment.TickCount64 + 30_000;
+        while (!condition())
+        {
+            Assert.IsTrue(Environment.TickCount64 < end, "timed out");
+            p.DrainPosted();
+            Thread.Sleep(1);
+        }
+    }
+
+    [TestMethod]
+    public void APictureIsLoadedOffTheUiThreadAndAButtonRunsItsActionInTheScopeThatShowedIt()
+    {
+        using var platform = new NotifyingPlatform { Images = true, MostButtons = 2 };
+        platform.Inner.ImageDecoder = new FakeImageDecoder();
+        var m = new Model();
+        SystemNotification? withdrawn = null;
+        ImageSource picture = ImageSource.FromBytes(FakeImageDecoder.Encode(80, 40, Color.Rgb(1, 2, 3)));
+        NotificationButton[] buttons =
+        [
+            new("Open", () => m.Record("open")) { OpensApplication = true },
+            new("Archive", () => m.Record("archive")),
+            new("Mute", () => m.Record("mute")),
+        ];
+        var app = new NotifyingApp(() =>
+        {
+            Assert.IsTrue(SystemNotification.SupportsImages);
+            Assert.AreEqual(2, SystemNotification.MaximumButtons);
+            SystemNotification.Show(new NotificationContent("Title")
+            {
+                Body = "Body",
+                Image = picture,
+                ImageDescription = "A picture",
+                Buttons = buttons,
+                Activated = () => m.Record("activated"),
+            });
+            withdrawn = SystemNotification.Show(new NotificationContent("Withdrawn") { Image = picture });
+            withdrawn.Withdraw();
+            SystemNotification.Show(new NotificationContent("Broken") { Image = ImageSource.FromBytes(new byte[] { 1, 2, 3 }) });
+        });
+        platform.Inner.Script = p =>
+        {
+            var main = (WindowHost)p.Windows[0].Events;
+            Assert.IsEmpty(platform.Shown, "nothing is shown before the picture has loaded");
+            WaitFor(p, () => platform.Shown.Count == 2 && platform.Pictures.Exists(picture => picture.Disposed));
+
+            FakeNotification shown = platform.Shown.Single(n => n.Request.Title == "Title");
+            Assert.AreEqual("Body", shown.Request.Body);
+            Assert.AreEqual("A picture", shown.Request.ImageDescription);
+            var image = (FakePicture)shown.Request.Image!;
+            Assert.AreEqual(new PixelSize(20, 10), image.Size, "fitted into what the system shows");
+            Assert.IsFalse(image.Disposed);
+            Assert.IsTrue(platform.Pictures.TrueForAll(picture => picture.Thread != Environment.CurrentManagedThreadId), "off the UI thread");
+            Assert.HasCount(2, shown.Request.Buttons, "no more buttons than the system shows");
+            Assert.IsTrue(shown.Request.Buttons[0].OpensApplication);
+
+            FakeNotification broken = platform.Shown.Single(n => n.Request.Title == "Broken");
+            Assert.IsNull(broken.Request.Image, "shown without a picture that cannot be read");
+
+            shown.Events.OnButtonInvoked(1);
+            CollectionAssert.AreEqual(new[] { "archive" }, m.Ran);
+            Assert.AreSame(main, m.RanIn);
+            shown.Events.OnButtonInvoked(7);
+            Assert.HasCount(1, m.Ran, "a button there is not");
+            p.Windows[0].Events.OnCloseRequested();
+        };
+        App.Run(app, platform);
+    }
+
+    [TestMethod]
+    public void WhereTheSystemHasNoPicturesOrButtonsTheNotificationIsShownWithoutThem()
+    {
+        using var platform = new NotifyingPlatform();
+        var reasons = new List<string>();
+        var app = new NotifyingApp(() =>
+        {
+            Assert.IsFalse(SystemNotification.SupportsImages);
+            Assert.AreEqual(0, SystemNotification.MaximumButtons);
+            SystemNotification.Show(new NotificationContent("Title")
+            {
+                Image = ImageSource.FromBytes(FakeImageDecoder.Encode(8, 8, Color.Rgb(1, 2, 3))),
+                Buttons = [new NotificationButton("Open")],
+                NotShown = reasons.Add,
+            });
+        });
+        platform.Inner.Script = p =>
+        {
+            Assert.HasCount(1, platform.Shown, "shown at once, since there is nothing to load");
+            Assert.IsNull(platform.Shown[0].Request.Image);
+            Assert.IsEmpty(platform.Shown[0].Request.Buttons);
+            Assert.IsEmpty(platform.Pictures);
+            Assert.IsEmpty(reasons, "leaving them out is no refusal");
+            p.Windows[0].Events.OnCloseRequested();
+        };
+        App.Run(app, platform);
+        Assert.IsFalse(SystemNotification.SupportsImages, "no application runs");
+        Assert.AreEqual(0, SystemNotification.MaximumButtons);
+    }
+
     // ---- Fakes ----
 
     /// <summary>A test platform with notifications, which records what it is asked to show.</summary>
@@ -173,11 +275,34 @@ public sealed class SystemNotificationTests
 
         public void ObserveAppearance(Action? changed) => Inner.ObserveAppearance(changed);
 
-        public IPlatformNotification? ShowNotification(string title, string? body, INotificationEvents events)
+        public bool Images { get; init; }
+
+        public int MostButtons { get; init; }
+
+        public List<FakePicture> Pictures { get; } = [];
+
+        public bool ShowsNotificationImages => Images;
+
+        public int MaximumNotificationButtons => MostButtons;
+
+        public PixelSize NotificationImagePixelSize => new(20, 20);
+
+        public object? PrepareNotificationImage(DecodedImage image)
+        {
+            var picture = new FakePicture(new PixelSize(image.Width, image.Height), Environment.CurrentManagedThreadId);
+            lock (Pictures)
+                Pictures.Add(picture);
+            return picture;
+        }
+
+        public IPlatformNotification? ShowNotification(string title, string? body, INotificationEvents events) =>
+            ShowNotification(new NotificationRequest(title) { Body = body }, events);
+
+        public IPlatformNotification? ShowNotification(NotificationRequest request, INotificationEvents events)
         {
             if (!Available)
                 return null;
-            var notification = new FakeNotification(events);
+            var notification = new FakeNotification(request, events);
             Shown.Add(notification);
             return notification;
         }
@@ -185,8 +310,21 @@ public sealed class SystemNotificationTests
         public void Dispose() => Inner.Dispose();
     }
 
-    private sealed class FakeNotification(INotificationEvents events) : IPlatformNotification
+    private sealed class FakePicture(PixelSize size, int thread) : IDisposable
     {
+        public PixelSize Size => size;
+
+        public int Thread => thread;
+
+        public bool Disposed { get; private set; }
+
+        public void Dispose() => Disposed = true;
+    }
+
+    private sealed class FakeNotification(NotificationRequest request, INotificationEvents events) : IPlatformNotification
+    {
+        public NotificationRequest Request => request;
+
         public INotificationEvents Events => events;
 
         public void Withdraw() { }

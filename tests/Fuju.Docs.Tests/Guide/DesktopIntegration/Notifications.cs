@@ -1,4 +1,5 @@
 using Fuju;
+using Fuju.Imaging;
 using static Fuju.UI;
 
 namespace DesktopIntegration;
@@ -20,6 +21,30 @@ public sealed partial class ExportPanel : Component
         Text(() => SystemNotification.IsSupported ? "Notifications appear in the system's list" : "No system notifications here"));
 }
 // endsnippet: notification
+
+// snippet: notification-content
+public sealed partial class MessagePanel : Component
+{
+    [State] public partial bool Muted { get; set; }
+
+    protected override Node Build() => Button("Receive", () =>
+    {
+        AppWindow window = AppWindow.Current;
+        SystemNotification.Show(new NotificationContent("Ada")
+        {
+            Body = "Here is the view from the hut.",
+            Image = ImageSource.File("photos/hut.jpg"),
+            ImageDescription = "A valley under snow",
+            Activated = window.Activate,
+            Buttons =
+            [
+                new NotificationButton("Reply", window.Activate) { OpensApplication = true },
+                new NotificationButton("Mute", () => Muted = true),
+            ],
+        });
+    });
+}
+// endsnippet: notification-content
 
 // snippet: notification-not-shown
 public sealed partial class ReminderPanel : Component

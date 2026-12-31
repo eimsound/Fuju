@@ -1,3 +1,4 @@
+using Fuju.Imaging;
 using Fuju.Linux.Platform;
 using Fuju.Platform;
 
@@ -59,11 +60,47 @@ public sealed partial class LinuxPlatform : IPlatformNotifications
     /// A notification of the desktop's notification service, whose <c>default</c> action (a click on it) is the
     /// activation, or in a Flatpak sandbox of the portal; null without either. See <see cref="DesktopNotifications"/>.
     /// </remarks>
-    public IPlatformNotification? ShowNotification(string title, string? body, INotificationEvents events)
+    public IPlatformNotification? ShowNotification(string title, string? body, INotificationEvents events) =>
+        ShowNotification(new NotificationRequest(title) { Body = body }, events);
+
+    /// <inheritdoc />
+    public IPlatformNotification? ShowNotification(NotificationRequest request, INotificationEvents events)
     {
-        ArgumentNullException.ThrowIfNull(title);
+        ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(events);
         RequireUiThread();
-        return Notifications.Show(title, body, events);
+        return Notifications.Show(request, events);
     }
+
+    /// <inheritdoc />
+    /// <remarks>Whether the service says that it shows images (<c>icon-static</c>, <c>icon-multi</c> or <c>body-images</c>); the portal does.</remarks>
+    public bool ShowsNotificationImages
+    {
+        get
+        {
+            RequireUiThread();
+            return Notifications.IsAvailable && Notifications.ShowsImages;
+        }
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// <see cref="DesktopNotifications.MaximumButtons"/> where the service has the <c>actions</c> capability, and through the
+    /// portal; else none.
+    /// </remarks>
+    public int MaximumNotificationButtons
+    {
+        get
+        {
+            RequireUiThread();
+            return Notifications.IsAvailable && Notifications.HasButtons ? DesktopNotifications.MaximumButtons : 0;
+        }
+    }
+
+    /// <inheritdoc />
+    public PixelSize NotificationImagePixelSize => new(DesktopNotifications.ImagePixels, DesktopNotifications.ImagePixels);
+
+    /// <inheritdoc />
+    public object? PrepareNotificationImage(DecodedImage image) =>
+        new NotificationPicture(image, asIcon: NotificationsThroughPortal ?? DesktopNotifications.InFlatpak);
 }
