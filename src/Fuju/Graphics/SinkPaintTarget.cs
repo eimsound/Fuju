@@ -296,8 +296,15 @@ internal sealed partial class SinkPaintTarget : PaintTarget
 
     internal override void PushLayer(in PaintLayer layer)
     {
-        PaintLayer placed = layer.HasBounds ? layer with { Bounds = layer.Bounds.Offset(_ix, _iy) } : layer;
-        _sink.PushLayer(in placed);
+        if (layer.HasBounds)
+            PushPlaced(layer with { Bounds = layer.Bounds.Offset(_ix, _iy) });
+        else
+            PushPlaced(in layer);
+    }
+
+    private void PushPlaced(in PaintLayer layer)
+    {
+        _sink.PushLayer(in layer);
         _layerDepth++;
     }
 

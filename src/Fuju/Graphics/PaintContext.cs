@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Fuju.Styling;
@@ -187,7 +188,7 @@ public sealed class PaintContext
     {
         if (brush.Kind == PaintBrushKind.Solid && !brush.IsStroke && !(brush.Blur > 0))
         {
-            FillQuad(bounds, brush.Color.WithAlpha(brush.Color.A * brush.Opacity), default, default, cornerRadii);
+            FillQuad(bounds, brush.SolidColor, default, default, cornerRadii);
             return;
         }
 
@@ -251,7 +252,7 @@ public sealed class PaintContext
     /// <see cref="ITextSystem.RasterizeColorGlyph"/>.
     /// </remarks>
     public void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize, Color color) =>
-        DrawGlyphs(glyphs, baselineOrigin, fontSize, color, colorGlyphs: true);
+        DrawGlyphs(new PaintGlyphRun(glyphs, baselineOrigin, fontSize, color));
 
     /// <summary>
     /// Draws positioned glyphs and strokes their outlines, under their fill or over it as <paramref name="stroke"/> says:
@@ -267,8 +268,7 @@ public sealed class PaintContext
     /// A glyph without an outline (a colour glyph, or one of a system the text system cannot outline) is filled only.
     /// </remarks>
     public void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize, Color color, in TextStroke stroke) =>
-        DrawGlyphs(glyphs, baselineOrigin, fontSize, color, colorGlyphs: true, opacity: 1, default, 0, float.NaN, isRightToLeft: false,
-            stroke: stroke.ResolvedIn(Theme));
+        DrawGlyphs(new PaintGlyphRun(glyphs, baselineOrigin, fontSize, color), stroke.ResolvedIn(Theme));
 
     /// <summary>Draws positioned glyphs filled with a brush: a colour, or a gradient across the text.</summary>
     /// <param name="glyphs">The glyphs, positioned relative to <paramref name="baselineOrigin"/>.</param>
@@ -295,7 +295,7 @@ public sealed class PaintContext
     {
         if (brush.Kind == PaintBrushKind.Solid)
         {
-            DrawGlyphs(glyphs, baselineOrigin, fontSize, brush.Color.WithAlpha(brush.Color.A * brush.Opacity));
+            DrawGlyphs(glyphs, baselineOrigin, fontSize, brush.SolidColor);
             return;
         }
 
@@ -324,36 +324,20 @@ public sealed class PaintContext
         PopLayer();
     }
 
-    /// <summary>Draws positioned glyphs, with or without the colour glyphs among them.</summary>
-    /// <param name="glyphs">The glyphs, positioned relative to <paramref name="baselineOrigin"/>.</param>
-    /// <param name="baselineOrigin">Where their origin falls, on the baseline, relative to the painting node.</param>
-    /// <param name="fontSize">The font size they were shaped at, in logical pixels.</param>
-    /// <param name="color">The colour.</param>
-    /// <param name="colorGlyphs">Whether to draw colour glyphs; false for a pass that redraws text in another colour over itself.</param>
-    internal void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize, Color color, bool colorGlyphs) =>
-        DrawGlyphs(glyphs, baselineOrigin, fontSize, color, colorGlyphs, opacity: 1);
-
-    /// <summary>
-    /// Draws positioned glyphs at an opacity that reaches every glyph, the colour glyphs among them through their tint,
-    /// as the node's opacity does; the text colour's own alpha still does not reach colour glyphs. For text effects.
-    /// </summary>
-    /// <param name="glyphs">The glyphs, positioned relative to <paramref name="baselineOrigin"/>.</param>
-    /// <param name="baselineOrigin">Where their origin falls, on the baseline, relative to the painting node.</param>
-    /// <param name="fontSize">The font size they were shaped at, in logical pixels.</param>
-    /// <param name="color">The colour.</param>
-    /// <param name="colorGlyphs">Whether to draw colour glyphs.</param>
-    /// <param name="opacity">The opacity, from 0 to 1.</param>
-    internal void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize, Color color, bool colorGlyphs, float opacity) =>
-        DrawGlyphs(glyphs, baselineOrigin, fontSize, color, colorGlyphs, opacity, default, 0, float.NaN, isRightToLeft: false);
-
-    internal void DrawGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize, Color color, bool colorGlyphs, float opacity,
-        ReadOnlySpan<char> text, int textStart, float advance, bool isRightToLeft, FontFeatures? features = null, in TextStroke stroke = default)
+    /// <summary>Draws a run of glyphs in its colour.</summary>
+    internal void DrawGlyphs(in PaintGlyphRun run)
     {
-        bool stroked = stroke.IsVisible && stroke.Color.A > 0;
-        if (glyphs.IsEmpty || (color.A <= 0 && !stroked) || opacity <= 0)
-            return;
-        _target.DrawGlyphs(new PaintGlyphRun(glyphs, text, textStart, baselineOrigin, fontSize, advance, color, opacity, isRightToLeft, colorGlyphs,
-            features, stroked ? stroke : default));
+        if (!run.Glyphs.IsEmpty && run.Color.A > 0 && run.Opacity > 0)
+            _target.DrawGlyphs(in run);
+    }
+
+    /// <summary>Draws a run of glyphs in its colour and strokes their outlines, if the stroke (its colour resolved) shows.</summary>
+    internal void DrawGlyphs(in PaintGlyphRun run, in TextStroke stroke)
+    {
+        if (!stroke.IsVisible || stroke.Color.A <= 0)
+            DrawGlyphs(in run);
+        else if (!run.Glyphs.IsEmpty && run.Opacity > 0)
+            _target.DrawGlyphs(new PaintGlyphRun(in run, in stroke));
     }
 
     /// <summary>Draws the shadow of a rounded box, as CSS <c>box-shadow</c> does.</summary>
@@ -543,7 +527,7 @@ public sealed class PaintContext
         if (!(width > 0))
             return;
         Stroke(new PaintPath(path, origin, scale, stroked: true),
-            PaintBrush.SolidStroke(color, width, join, cap, MathF.Max(1, miterLimit), dash, nonScaling));
+            new PaintBrush(color, new StrokeStyle(width, join, cap, MathF.Max(1, miterLimit), dash, nonScaling)));
     }
 
     /// <summary>
@@ -586,7 +570,7 @@ public sealed class PaintContext
         if (!(width > 0))
             return;
         Stroke(new PaintPath(path, origin, scale, stroked: true),
-            PaintBrush.SolidStroke(color, width, join, cap, MathF.Max(1, miterLimit), dash, nonScaling));
+            new PaintBrush(color, new StrokeStyle(width, join, cap, MathF.Max(1, miterLimit), dash, nonScaling)));
     }
 
     /// <summary>
@@ -617,19 +601,21 @@ public sealed class PaintContext
         }
 
         var whole = new PaintPath(path, origin, scale, mirrorAxis, snap: snap);
-        if (!path.HasLayers)
-        {
+        if (path.HasLayers)
+            FillLayers(path, in whole, color);
+        else
             Fill(in whole, color);
-            return;
-        }
+    }
 
-        if (color.A <= 0 || !CanDraw(in whole) || _target.TryDrawLayers(in whole, PaintBrush.SolidFill(color)))
+    private void FillLayers(VectorPath path, in PaintPath whole, Color color)
+    {
+        if (color.A <= 0 || !CanDraw(in whole) || _target.TryDrawLayers(in whole, new PaintBrush(color)))
             return;
         for (int i = 0; i < path.LayerCount; i++)
         {
             path.GetLayer(i, out ReadOnlySpan<byte> verbs, out ReadOnlySpan<float> coordinates, out byte alpha);
             if (!verbs.IsEmpty)
-                _target.DrawPath(whole.Part(verbs, coordinates, path.FillRule), PaintBrush.SolidFill(color, alpha / 255f));
+                _target.DrawPath(whole.Part(verbs, coordinates, path.FillRule), new PaintBrush(color, alpha / 255f));
         }
     }
 
@@ -641,12 +627,15 @@ public sealed class PaintContext
     public void FillPath(PathBuilder path, Point origin, float scale, Color color, Rect extent) =>
         Fill(new PaintPath(path, origin, scale, extent: extent), color);
 
-    private static bool CanDraw(in PaintPath path) => !path.Commands.IsEmpty && path.Scale > 0 && float.IsFinite(path.Scale);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool CanDraw(in PaintPath path) => !path.IsEmpty && path.Scale > 0 && float.IsFinite(path.Scale);
 
     private void Fill(in PaintPath path, Color color)
     {
-        if (color.A > 0 && CanDraw(in path))
-            _target.DrawPath(in path, PaintBrush.SolidFill(color));
+        if (color.A <= 0 || !CanDraw(in path))
+            return;
+        var brush = new PaintBrush(color);
+        _target.DrawPath(in path, in brush);
     }
 
     /// <summary>Strokes a path with a solid brush whose stroke has a width; an application that never comes here links no stroker.</summary>
@@ -675,11 +664,11 @@ public sealed class PaintContext
             return;
         var painted = new PaintPath(path, origin, scale, stroked: brush.IsStroke);
         bool solid = brush.Kind == PaintBrushKind.Solid;
-        Color color = solid ? brush.Color.WithAlpha(brush.Color.A * brush.Opacity) : default;
+        Color color = solid ? brush.SolidColor : default;
         if (solid && !(brush.Blur > 0))
         {
             if (brush.IsStroke)
-                Stroke(in painted, SolidStroke(in brush, color));
+                Stroke(in painted, new PaintBrush(color, brush.Stroke));
             else
                 Fill(in painted, color);
             return;
@@ -690,12 +679,9 @@ public sealed class PaintContext
         if (brush.IsStroke)
             _target.EnsureStroker();
         if (solid)
-            _target.DrawPaintedPath(in painted, (brush.IsStroke ? SolidStroke(in brush, color) : PaintBrush.SolidFill(color)).Blurred(brush.Blur));
+            _target.DrawPaintedPath(in painted, (brush.IsStroke ? new PaintBrush(color, brush.Stroke) : new PaintBrush(color)).Blurred(brush.Blur));
         else
             _target.DrawPaintedPath(in painted, in brush);
-
-        static PaintBrush SolidStroke(in PaintBrush brush, Color color) => PaintBrush.SolidStroke(color, brush.StrokeWidth, brush.StrokeJoin,
-            brush.StrokeCap, brush.MiterLimit, brush.Dash, brush.IsNonScaling);
     }
 
     /// <summary>
@@ -732,7 +718,7 @@ public sealed class PaintContext
     /// <param name="opacity">The opacity of the whole group, from 0 to 1.</param>
     public void PushLayer(float opacity = 1)
     {
-        _target.PushLayer(new PaintLayer(hasBounds: false, default, default, opacity, default, default));
+        _target.PushLayer(new PaintLayer(opacity));
     }
 
     /// <summary>
@@ -1095,10 +1081,10 @@ public sealed class PaintContext
     private bool PushClipPath(VectorPath path, Point origin, float scale, float mirrorAxis, bool snap)
     {
         // A path of several layers or colours clips to the union of those that show.
-        VectorPath? layers = path.HasLayers || path.IsColor ? path : null;
-        if (layers is not null && PaintPath.CountLayers(layers) == 0)
+        bool union = path.HasLayers || path.IsColor;
+        if (union && PaintPath.CountLayers(path) == 0)
             return MarkClipVanished();
-        return PushClip(new PaintPath(layers is null ? path : null, path.Commands, path.Coordinates, path.FillRule, origin, scale, mirrorAxis, layers, snap));
+        return PushClip(new PaintPath(path, origin, scale, mirrorAxis, snap: snap, union: union));
     }
 
     private bool PushClip(in PaintPath path) => CanDraw(in path) ? _target.PushClip(in path) : MarkClipVanished();

@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using Fuju.Styling;
 using Fuju.Typography;
 using Fuju.Typography.Rasterization;
@@ -209,23 +210,25 @@ internal sealed partial class ScenePaintTarget : PaintTarget
 
     internal override void DrawGlyphs(in PaintGlyphRun run)
     {
-        bool stroked = run.Stroke.IsVisible;
-        if (stroked && !run.Stroke.OverFill)
+        if (run.HasStroke && !run.Stroke.OverFill)
             StrokeGlyphs(in run);
         if (run.Color.A > 0)
-            FillGlyphs(run.Glyphs, run.BaselineOrigin, run.FontSize, run.Color, run.DrawsColorGlyphs, run.Opacity);
-        if (stroked && run.Stroke.OverFill)
+            FillGlyphs(in run);
+        if (run.HasStroke && run.Stroke.OverFill)
             StrokeGlyphs(in run);
     }
 
     /// <summary>Draws glyphs from the atlas.</summary>
-    private void FillGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize, Color color, bool colorGlyphs, float opacity)
+    private void FillGlyphs(in PaintGlyphRun run)
     {
+        ReadOnlySpan<ShapedGlyph> glyphs = run.Glyphs;
+        float fontSize = run.FontSize, opacity = run.Opacity;
+        Color color = run.Color;
         Color mono = opacity >= 1 ? color : color.WithAlpha(color.A * opacity);
 
         float s = Scale * _k;
-        float originX = LocalX(baselineOrigin.X * s);
-        float originY = LocalY(baselineOrigin.Y * s);
+        float originX = LocalX(run.BaselineOrigin.X * s);
+        float originY = LocalY(run.BaselineOrigin.Y * s);
         bool outlines = DrawsGlyphsAsOutlines;
         for (int i = 0; i < glyphs.Length; i++)
         {
@@ -247,7 +250,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
             GlyphEntry entry = _atlas!.Get(glyph.Font, glyph.Glyph, fontSize, s, subpixel);
             if (entry.Width == 0)
             {
-                if (entry.IsColor && colorGlyphs && ColorGlyphSupport.IsSupported)
+                if (entry.IsColor && run.DrawsColorGlyphs && ColorGlyphSupport.IsSupported)
                     DrawColorGlyph(glyph, gx + _ix, baseline, fontSize, s, color, opacity);
                 continue;
             }
@@ -403,31 +406,31 @@ internal sealed partial class ScenePaintTarget : PaintTarget
 
     internal override void DrawPath(in PaintPath path, in PaintBrush brush)
     {
-        PathOrigin(in path, out float s, out float ox, out float oy);
-        bool mirrored = !float.IsNaN(path.MirrorAxis);
-        StrokeStyle stroke = StrokeOf(in brush);
-        Color color = brush.Color.WithAlpha(brush.Color.A * brush.Opacity);
-        if (path.Source is { } source)
+        if (path.Source is not { } source)
         {
-            PathMesh mesh = MeshOf(source, s, mirrored, stroke);
-            if (!mesh.Points.IsEmpty)
-                AddPath(mesh.Bounds, ox, oy, color, mesh.Pieces, mesh.Points);
+            DrawDynamicPath(in path, in brush);
             return;
         }
 
+        (float s, float ox, float oy) = PathOrigin(in path);
+        PathMesh mesh = MeshOf(source, s, !float.IsNaN(path.MirrorAxis), in brush.Stroke);
+        if (!mesh.Points.IsEmpty)
+            AddPath(mesh.Bounds, ox, oy, brush.SolidColor, mesh.Pieces, mesh.Points);
+    }
+
+    /// <summary>Draws a path that nothing keeps triangles for, triangulated now.</summary>
+    private void DrawDynamicPath(in PaintPath path, in PaintBrush brush)
+    {
+        (float s, float ox, float oy) = PathOrigin(in path);
         PathTriangulator triangles = _triangulator ??= new PathTriangulator();
         triangles.Reset();
-        Outline(triangles, path.Commands, path.Coordinates, s, mirrored, stroke);
+        Outline(triangles, path.Commands, path.Coordinates, s, !float.IsNaN(path.MirrorAxis), in brush.Stroke);
         triangles.EndPiece(path.FillRule == FillRule.EvenOdd, 1);
         Rect extent = path.Extent;
         triangles.Finish(extent.IsEmpty ? default : new Rect(extent.X * s, extent.Y * s, extent.Width * s, extent.Height * s));
         if (!triangles.Points.IsEmpty)
-            AddPath(triangles.Bounds, ox, oy, color, triangles.Pieces, triangles.Points);
+            AddPath(triangles.Bounds, ox, oy, brush.SolidColor, triangles.Pieces, triangles.Points);
     }
-
-    private static StrokeStyle StrokeOf(in PaintBrush brush) => brush.IsStroke
-        ? new StrokeStyle(brush.StrokeWidth, brush.StrokeJoin, brush.StrokeCap, brush.MiterLimit, brush.Dash, brush.IsNonScaling)
-        : default;
 
     internal override void DrawPaintedPath(in PaintPath path, in PaintBrush brush)
     {
@@ -437,10 +440,10 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         if (brush.Bitmap is { } bitmap && !TryGetSlot(bitmap, ref imageSource, out imageTexture))
             return;
 
-        PathOrigin(in path, out float s, out float ox, out float oy);
+        (float s, float ox, float oy) = PathOrigin(in path);
         PathTriangulator triangles = _triangulator ??= new PathTriangulator();
         triangles.Reset();
-        Outline(triangles, path.Commands, path.Coordinates, s, !float.IsNaN(path.MirrorAxis), StrokeOf(in brush));
+        Outline(triangles, path.Commands, path.Coordinates, s, !float.IsNaN(path.MirrorAxis), in brush.Stroke);
         triangles.EndPiece(new PathPiece(0, path.FillRule == FillRule.EvenOdd, 1u), 0);
         float sigma = brush.Blur * s; // The bounds hold the blur, which reaches three sigma beyond the silhouette.
         triangles.Finish(default, brush.Blur > 0 ? 3 * sigma + 1 : 0);
@@ -498,7 +501,12 @@ internal sealed partial class ScenePaintTarget : PaintTarget
         float h = stroke.Width > 0 ? HalfWidthOf(stroke, s) : 0;
         if (kept is not null && (kept.Matches(s, mirrored, stroke, h) || stroke.NonScaling && kept.TryRescale(s, mirrored, stroke, h)))
             return kept;
+        return MakeMesh(path, s, mirrored, in stroke, h);
+    }
 
+    private PathMesh MakeMesh(VectorPath path, float s, bool mirrored, in StrokeStyle stroke, float h)
+    {
+        PathMesh? kept = path.Mesh;
         PathTriangulator triangles = _triangulator ??= new PathTriangulator();
         // A solid stroke of a width in pixels keeps its anchors, so that another scale moves its triangles (TryRescale).
         bool anchored = stroke.NonScaling && stroke.Dash is null;
@@ -575,6 +583,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
             Color = color,
         }, pieces, points);
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Rect PathBounds(Rect bounds, float ox, float oy) =>
         new(Quantize(ox + bounds.X), Quantize(oy + bounds.Y), bounds.Width, bounds.Height);
 
@@ -582,21 +591,20 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     /// The device scale of a path and the device position of its point (0, 0): mirrored about its
     /// <see cref="PaintPath.MirrorAxis"/> unless it is NaN, and rounded to a whole pixel with <see cref="PaintPath.Snap"/>.
     /// </summary>
-    private void PathOrigin(in PaintPath path, out float s, out float ox, out float oy)
+    private (float S, float X, float Y) PathOrigin(in PaintPath path)
     {
-        s = Scale * _k * path.Scale;
-        ox = LocalX(path.Origin.X * _k * Scale);
-        oy = LocalY(path.Origin.Y * _k * Scale);
+        float s = Scale * _k * path.Scale;
+        float x = LocalX(path.Origin.X * _k * Scale);
+        float y = LocalY(path.Origin.Y * _k * Scale);
         if (!float.IsNaN(path.MirrorAxis))
-            ox += 2 * path.MirrorAxis * s;
+            x += 2 * path.MirrorAxis * s;
         if (path.Snap)
         {
-            ox = Snap(ox);
-            oy = Snap(oy);
+            x = Snap(x);
+            y = Snap(y);
         }
 
-        ox += _ix;
-        oy += _iy;
+        return (s, x + _ix, y + _iy);
     }
 
     /// <summary>The size of the surface painted, in device pixels; empty when unknown (a subtree painted on its own).</summary>
@@ -608,7 +616,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     /// <summary>One piece per shape, with the shape's shadow and paints, mapped from path units to the path's pixels as its triangles are.</summary>
     internal override bool TryDrawColorPath(in PaintPath path, ColorPath colors, float alpha)
     {
-        PathOrigin(in path, out float s, out float ox, out float oy);
+        (float s, float ox, float oy) = PathOrigin(in path);
         bool mirrored = !float.IsNaN(path.MirrorAxis);
         PathMesh mesh = ColorMeshOf(path.Source!, colors, s, mirrored);
         if (mesh.Points.IsEmpty)
@@ -1058,7 +1066,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
 
     internal override bool PushClip(in PaintPath path)
     {
-        PathOrigin(in path, out float s, out float ox, out float oy);
+        (float s, float ox, float oy) = PathOrigin(in path);
         bool mirrored = !float.IsNaN(path.MirrorAxis);
         if (path.Source is { } source)
         {
@@ -1635,6 +1643,7 @@ internal sealed partial class ScenePaintTarget : PaintTarget
     private static float Snap(float value) => MathF.Floor(value + 0.5f);
 
     /// <summary>Rounds to a multiple of 1/256, which adding whole numbers below 32,768 to keeps exact.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static float Quantize(float value) => MathF.Round(value * 256) / 256;
 
     private static float SnapWidth(float value) => value <= 0 ? 0 : MathF.Max(1, Snap(value));

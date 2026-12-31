@@ -230,8 +230,7 @@ internal abstract class PaintTarget
         var own = new AffineTransform(t.M11, t.M12, t.M21, t.M22,
             t.OffsetX + t.M21 * glyph.Y, t.OffsetY + t.M22 * glyph.Y);
         TransformState saved = PushTransform(TransformPair.Of(own, own));
-        DrawGlyphs(new PaintGlyphRun(new ReadOnlySpan<ShapedGlyph>(in upright), default, 0, default, fontSize, float.NaN, color, 1,
-            isRightToLeft: false, drawsColorGlyphs: true));
+        DrawGlyphs(new PaintGlyphRun(new ReadOnlySpan<ShapedGlyph>(in upright), default, fontSize, color));
         PopTransform(in saved);
     }
 

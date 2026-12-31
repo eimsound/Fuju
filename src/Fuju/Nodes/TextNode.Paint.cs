@@ -151,8 +151,8 @@ public sealed partial class TextNode
                             textStart = s;
                         }
 
-                        context.DrawGlyphs(glyphs, new Point(x, baseline), run.Size, runColor, colorGlyphs: true, opacity: 1,
-                            runText, textStart, run.Width, run.IsRightToLeft, run.Features, runStroke);
+                        context.DrawGlyphs(new PaintGlyphRun(glyphs, runText, textStart, new Point(x, baseline), run.Size, run.Width, runColor, opacity: 1,
+                            run.IsRightToLeft, drawsColorGlyphs: true, run.Features), in runStroke);
                         if (decorations != TextDecorations.None)
                         {
                             float start = MathF.Max(x, decorationStart), end = MathF.Min(x + run.Width, decorationEnd);

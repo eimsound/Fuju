@@ -52,7 +52,7 @@ internal sealed partial class ScenePaintTarget
         {
             // A blurred stroke is the brush's soft silhouette of the stroke, with nothing sharp over it.
             EnsureStroker();
-            PaintBrush brush = PaintBrush.SolidStroke(color, stroke.Width, stroke.Join, StrokeCap.Butt, miterLimit: 4, dash: null, nonScaling: false);
+            var brush = new PaintBrush(color, new StrokeStyle(stroke.Width, stroke.Join, StrokeCap.Butt, miterLimit: 4));
             var outlines = new PaintPath(path, default, 1, stroked: true);
             if (stroke.Blur > 0)
                 DrawPaintedPath(in outlines, brush.Blurred(stroke.Blur));

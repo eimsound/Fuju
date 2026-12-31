@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using System.Numerics;
 using Fuju.Typography;
 
@@ -200,6 +202,13 @@ public readonly struct PaintFrame : IEquatable<PaintFrame>
 /// <summary>A shaped run of glyphs passed to <see cref="IPaintSink.DrawGlyphs"/>.</summary>
 public readonly ref struct PaintGlyphRun
 {
+    // Almost no run has a stroke or a gradient, and the two are larger than the rest of the run: it refers to the painter's,
+    // or to nothing. A field cannot be a reference to a ref struct, so the brush's is one to its first byte.
+    private readonly ref readonly TextStroke _stroke;
+    private readonly ref readonly byte _brush;
+
+    // No parameter is a reference: the compiler then builds a run where it is kept instead of copying it there.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal PaintGlyphRun(
         ReadOnlySpan<ShapedGlyph> glyphs,
         ReadOnlySpan<char> text,
@@ -211,8 +220,7 @@ public readonly ref struct PaintGlyphRun
         float opacity,
         bool isRightToLeft,
         bool drawsColorGlyphs,
-        FontFeatures? features = null,
-        scoped in TextStroke stroke = default)
+        FontFeatures? features)
     {
         Glyphs = glyphs;
         Text = text;
@@ -225,15 +233,33 @@ public readonly ref struct PaintGlyphRun
         IsRightToLeft = isRightToLeft;
         DrawsColorGlyphs = drawsColorGlyphs;
         Features = features;
-        Stroke = stroke;
+    }
+
+    /// <summary>A run with a stroke along its glyphs' outlines.</summary>
+    internal PaintGlyphRun(scoped in PaintGlyphRun run, in TextStroke stroke)
+    {
+        this = run;
+        _stroke = ref stroke;
+    }
+
+    /// <summary>A run without source text, in one colour.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal PaintGlyphRun(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize, Color color)
+    {
+        Glyphs = glyphs;
+        BaselineOrigin = baselineOrigin;
+        FontSize = fontSize;
+        Advance = float.NaN;
+        Color = color;
+        Opacity = 1;
+        DrawsColorGlyphs = true;
     }
 
     /// <summary>A run without source text filled with a gradient; <paramref name="first"/> is the colour of its first stop at its opacity.</summary>
     internal PaintGlyphRun(ReadOnlySpan<ShapedGlyph> glyphs, Point baselineOrigin, float fontSize, in PaintBrush brush, Color first)
-        : this(glyphs, default, 0, baselineOrigin, fontSize, float.NaN, first, 1, isRightToLeft: false, drawsColorGlyphs: true)
+        : this(glyphs, baselineOrigin, fontSize, first)
     {
-        Brush = brush;
-        HasBrush = true;
+        _brush = ref Unsafe.As<PaintBrush, byte>(ref Unsafe.AsRef(in brush));
     }
 
     /// <summary>Positioned glyphs in visual order; positions are relative to <see cref="BaselineOrigin"/>.</summary>
@@ -261,13 +287,13 @@ public readonly ref struct PaintGlyphRun
     public Color Color { get; }
 
     /// <summary>Whether the text is filled with <see cref="Brush"/>, a gradient, rather than with <see cref="Color"/>.</summary>
-    public bool HasBrush { get; }
+    public bool HasBrush => !Unsafe.IsNullRef(in _brush);
 
     /// <summary>
     /// The gradient the glyphs are filled with, wherever they cover, colour glyphs included, in the same coordinates as
     /// <see cref="BaselineOrigin"/> (logical pixels relative to the enclosing node); meaningful only with <see cref="HasBrush"/>.
     /// </summary>
-    public PaintBrush Brush { get; }
+    public PaintBrush Brush => HasBrush ? Unsafe.As<byte, PaintBrush>(ref Unsafe.AsRef(in _brush)) : default;
 
     /// <summary>The run opacity from 0 to 1 (1 unless faded by a text effect).</summary>
     public float Opacity { get; }
@@ -293,7 +319,10 @@ public readonly ref struct PaintGlyphRun
     /// (<see cref="TextStroke.Blur"/>) is drawn as the stroke's Gaussian-blurred silhouette only, as
     /// <see cref="PaintBrush.Blurred"/> is (CSS's <c>text-shadow</c> with no offset).
     /// </summary>
-    public TextStroke Stroke { get; }
+    public TextStroke Stroke => HasStroke ? _stroke : default;
+
+    /// <summary>Whether the glyphs are stroked: <see cref="Stroke"/> is a visible one.</summary>
+    internal bool HasStroke => !Unsafe.IsNullRef(in _stroke);
 }
 
 /// <summary>
@@ -302,52 +331,62 @@ public readonly ref struct PaintGlyphRun
 /// </summary>
 public readonly ref struct PaintPath
 {
-    private readonly VectorPath? _layers;
+    // The path this is, or with _isUnion the one whose layers or colours it is the union of; null for a shape of its own,
+    // which is in the spans. A path has its commands itself, and a target that keeps its triangles never asks for them.
+    private readonly VectorPath? _path;
+    private readonly bool _isUnion;
+    private readonly ReadOnlySpan<byte> _commands;
+    private readonly ReadOnlySpan<float> _coordinates;
 
-    internal PaintPath(
-        VectorPath? source,
-        ReadOnlySpan<byte> commands,
-        ReadOnlySpan<float> coordinates,
-        FillRule fillRule,
-        Point origin,
-        float scale,
-        float mirrorAxis,
-        VectorPath? layers = null,
-        bool snap = false,
-        Rect extent = default)
+    /// <summary>A shape of its own, to be filled by <paramref name="fillRule"/>.</summary>
+    private PaintPath(ReadOnlySpan<byte> commands, ReadOnlySpan<float> coordinates, FillRule fillRule, Point origin, float scale, float mirrorAxis, bool snap)
     {
-        _layers = layers;
-        Snap = snap;
-        Extent = extent;
-        Source = source;
-        Commands = commands;
-        Coordinates = coordinates;
+        this = default;
+        _commands = commands;
+        _coordinates = coordinates;
         FillRule = fillRule;
         Origin = origin;
         Scale = scale;
         MirrorAxis = mirrorAxis;
+        Snap = snap;
     }
 
     /// <summary>What a builder holds now, to be filled by its rule, or stroked.</summary>
     internal PaintPath(PathBuilder path, Point origin, float scale, bool stroked = false, bool snap = false, Rect extent = default)
-        : this(null, path.Commands, path.Coordinates, stroked ? FillRule.NonZero : path.FillRule, origin, scale, float.NaN, null, snap, extent)
-    {
-    }
+        : this(path.Commands, path.Coordinates, stroked ? FillRule.NonZero : path.FillRule, origin, scale, float.NaN, snap) =>
+        Extent = extent;
 
-    /// <summary>A path as a whole, to be filled by its rule, or stroked.</summary>
-    internal PaintPath(VectorPath path, Point origin, float scale, float mirrorAxis = float.NaN, bool stroked = false, bool snap = false)
-        : this(path, path.Commands, path.Coordinates, stroked ? FillRule.NonZero : path.FillRule, origin, scale, mirrorAxis, null, snap)
+    /// <summary>
+    /// A path as a whole, to be filled by its rule, or stroked; or with <paramref name="union"/>, the union of its layers or
+    /// colours, to clip to.
+    /// </summary>
+    internal PaintPath(VectorPath path, Point origin, float scale, float mirrorAxis = float.NaN, bool stroked = false, bool snap = false, bool union = false)
     {
+        this = default;
+        _path = path;
+        _isUnion = union;
+        FillRule = stroked ? FillRule.NonZero : path.FillRule;
+        Origin = origin;
+        Scale = scale;
+        MirrorAxis = mirrorAxis;
+        Snap = snap;
     }
 
     /// <summary>The source <see cref="VectorPath"/> when available for identity caching, or <see langword="null"/> for a dynamic builder.</summary>
-    public VectorPath? Source { get; }
+    public VectorPath? Source => _isUnion ? null : _path;
 
     /// <summary>The path outline commands, one <see cref="Typography.Rasterization.OutlineVerb"/> value per byte.</summary>
-    public ReadOnlySpan<byte> Commands { get; }
+    public ReadOnlySpan<byte> Commands => _path is { } path ? path.Commands : _commands;
 
     /// <summary>The command coordinates in path units, x before y.</summary>
-    public ReadOnlySpan<float> Coordinates { get; }
+    public ReadOnlySpan<float> Coordinates => _path is { } path ? path.Coordinates : _coordinates;
+
+    /// <summary>Whether the path has no lines or curves.</summary>
+    internal bool IsEmpty
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => _path is { } path ? path.IsEmpty : _commands.IsEmpty;
+    }
 
     /// <summary>The fill rule used when filling the path.</summary>
     public FillRule FillRule { get; }
@@ -369,14 +408,14 @@ public readonly ref struct PaintPath
 
     /// <summary>Part of the path as a path of its own, placed as this one is.</summary>
     internal PaintPath Part(ReadOnlySpan<byte> commands, ReadOnlySpan<float> coordinates, FillRule fillRule) =>
-        new(null, commands, coordinates, fillRule, Origin, Scale, MirrorAxis, null, Snap);
+        new(commands, coordinates, fillRule, Origin, Scale, MirrorAxis, Snap);
 
     /// <summary>
     /// The number of layers, each filled by itself, that the path is the union of. Always one for a path to draw, whose
     /// layers are drawn one by one; a path to clip to has those of its <see cref="VectorPath"/> that show, or one for each
     /// colour of a colour path.
     /// </summary>
-    public int LayerCount => _layers is null ? 1 : CountLayers(_layers);
+    public int LayerCount => _isUnion ? CountLayers(_path!) : 1;
 
     /// <summary>
     /// A layer as a path of its own, with its outline and fill rule and this path's placement; this path itself when it
@@ -388,8 +427,9 @@ public readonly ref struct PaintPath
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, LayerCount);
-        if (_layers is not { } path)
+        if (!_isUnion)
             return this;
+        VectorPath path = _path!;
         if (path.ColorData is ColorPath colors)
         {
             colors.GetShape(path, index, out ReadOnlySpan<byte> verbs, out ReadOnlySpan<float> coordinates);
@@ -465,79 +505,78 @@ public enum BrushWrap : byte
 /// <summary>Describes how a <see cref="PaintPath"/> is filled or stroked.</summary>
 public readonly ref struct PaintBrush
 {
-    internal PaintBrush(
-        PaintBrushKind kind,
-        Color color,
-        float opacity,
-        ReadOnlySpan<GradientStop> stops,
-        Point gradientStart,
-        Point gradientEnd,
-        AffineTransform radialTransform,
-        bool isStroke,
-        float strokeWidth,
-        StrokeJoin strokeJoin,
-        StrokeCap strokeCap,
-        float miterLimit,
-        DashPattern? dash = null,
-        Point focalPoint = default,
-        float focalRadius = 0,
-        float startAngle = 0,
-        float endAngle = 0,
-        TextureId texture = default,
-        Rect imageSource = default,
-        BrushWrap wrapX = BrushWrap.Clamp,
-        BrushWrap wrapY = BrushWrap.Clamp,
-        bool nearest = false,
-        bool straightAlpha = false,
-        Bitmap? bitmap = null,
-        float blur = 0,
-        bool nonScaling = false)
+    // What a brush of one kind has shares its place with what one of another kind has, because a brush is made and handed
+    // over for every shape painted, and most are a colour.
+    private readonly ReadOnlySpan<GradientStop> _stops;
+    private readonly Bitmap? _bitmap;
+    private readonly AffineTransform _map;  // A linear gradient's start and end; the other gradients' and a picture's transform.
+    private readonly Vector4 _values;       // A colour; a focal gradient's point and radius; a sweep's angles; a picture's source.
+    private readonly StrokeStyle _stroke;
+    private readonly float _opacity;
+    private readonly float _blur;
+    private readonly TextureId _texture;
+    private readonly PaintBrushKind _kind;
+    private readonly bool _isStroke;
+    private readonly BrushWrap _wrapX;
+    private readonly BrushWrap _wrapY;
+    private readonly bool _nearest;
+    private readonly bool _straightAlpha;
+
+    /// <summary>A colour.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal PaintBrush(Color color, float opacity = 1)
     {
-        IsNonScaling = nonScaling;
-        Blur = blur;
-        Bitmap = bitmap;
-        Kind = kind;
-        Color = color;
-        Opacity = opacity;
-        Stops = stops;
-        GradientStart = gradientStart;
-        GradientEnd = gradientEnd;
-        RadialTransform = radialTransform;
-        IsStroke = isStroke;
-        StrokeWidth = strokeWidth;
-        StrokeJoin = strokeJoin;
-        StrokeCap = strokeCap;
-        MiterLimit = miterLimit;
-        Dash = dash is { IsSolid: true } ? null : dash;
-        FocalPoint = focalPoint;
-        FocalRadius = focalRadius;
-        StartAngle = startAngle;
-        EndAngle = endAngle;
-        Texture = texture;
-        ImageSource = imageSource;
-        WrapX = wrapX;
-        WrapY = wrapY;
-        Nearest = nearest;
-        StraightAlpha = straightAlpha;
+        this = default;
+        _values = new Vector4(color.R, color.G, color.B, color.A);
+        _opacity = opacity;
     }
 
-    // The brush of most paths: the rest stays as it is by default, which costs less than handing it over.
-    private PaintBrush(Color color, float opacity)
+    /// <summary>A colour laid along a stroke.</summary>
+    internal PaintBrush(Color color, StrokeStyle stroke)
+        : this(color)
     {
-        Kind = PaintBrushKind.Solid;
-        Color = color;
-        Opacity = opacity;
+        _isStroke = true;
+        _stroke = stroke;
     }
 
-    internal static PaintBrush SolidFill(Color color, float opacity = 1f) => new(color, opacity);
+    /// <summary>A gradient; a linear one's <paramref name="map"/> holds its start and end, x before y, and zeros.</summary>
+    internal PaintBrush(PaintBrushKind kind, ReadOnlySpan<GradientStop> stops, float opacity, AffineTransform map, Vector4 values = default)
+    {
+        _kind = kind;
+        _stops = stops;
+        _opacity = opacity;
+        _map = map;
+        _values = values;
+    }
 
-    internal static PaintBrush SolidStroke(Color color, float width, StrokeJoin join, StrokeCap cap, float miterLimit, DashPattern? dash, bool nonScaling) =>
-        new(PaintBrushKind.Solid, color, 1f, default, default, default, default,
-            isStroke: true, width, join, cap, miterLimit, dash, nonScaling: nonScaling);
+    /// <summary>A picture of a bitmap or a texture.</summary>
+    private PaintBrush(Bitmap? bitmap, TextureId texture, Rect source, AffineTransform map, BrushWrap wrapX, BrushWrap wrapY,
+        bool nearest, bool straightAlpha, float opacity)
+    {
+        _kind = PaintBrushKind.Image;
+        _bitmap = bitmap;
+        _texture = texture;
+        _values = new Vector4(source.X, source.Y, source.Width, source.Height);
+        _map = map;
+        _wrapX = wrapX;
+        _wrapY = wrapY;
+        _nearest = nearest;
+        _straightAlpha = straightAlpha;
+        _opacity = opacity;
+    }
+
+    /// <summary>The paint of a brush as a fill, or laid along a stroke, sharp or blurred.</summary>
+    private PaintBrush(scoped in PaintBrush paint, bool isStroke, StrokeStyle stroke, float blur)
+    {
+        this = paint;
+        _isStroke = isStroke;
+        _stroke = stroke;
+        _blur = blur;
+    }
 
     /// <summary>A fill with one colour.</summary>
     /// <param name="color">The colour.</param>
-    public static PaintBrush Solid(Color color) => SolidFill(color);
+    public static PaintBrush Solid(Color color) => new(color);
 
     /// <summary>
     /// A fill with a linear gradient in path units (pad spread), for
@@ -557,8 +596,7 @@ public readonly ref struct PaintBrush
         CheckFinite(end.X, nameof(end));
         CheckFinite(end.Y, nameof(end));
         CheckStops(stops);
-        return new(PaintBrushKind.LinearGradient, default, Opacity01(opacity), stops, start, end, default,
-            isStroke: false, 0, default, default, 0);
+        return new(PaintBrushKind.LinearGradient, stops, Opacity01(opacity), new AffineTransform(start.X, start.Y, end.X, end.Y, 0, 0));
     }
 
     /// <summary>How far from the centre, in radii, a focus is kept (SVG 1.1 moves a focus outside the circle onto it).</summary>
@@ -593,8 +631,7 @@ public readonly ref struct PaintBrush
     {
         CheckTransform(transform);
         CheckStops(stops);
-        return new(PaintBrushKind.RadialGradient, default, Opacity01(opacity), stops, default, default, transform,
-            isStroke: false, 0, default, default, 0);
+        return new(PaintBrushKind.RadialGradient, stops, Opacity01(opacity), transform);
     }
 
     /// <summary>
@@ -660,8 +697,7 @@ public readonly ref struct PaintBrush
         if (!float.IsFinite(focusRadius) || focusRadius < 0)
             throw new ArgumentOutOfRangeException(nameof(focusRadius), "A focal radius must be finite and not negative.");
         CheckStops(stops);
-        return new(PaintBrushKind.FocalRadialGradient, default, Opacity01(opacity), stops, default, default, transform,
-            isStroke: false, 0, default, default, 0, focalPoint: focus, focalRadius: focusRadius);
+        return new(PaintBrushKind.FocalRadialGradient, stops, Opacity01(opacity), transform, new Vector4(focus.X, focus.Y, focusRadius, 0));
     }
 
     /// <summary>
@@ -705,8 +741,7 @@ public readonly ref struct PaintBrush
         if (startAngle == endAngle)
             throw new ArgumentOutOfRangeException(nameof(endAngle), "A sweep gradient's end angle must differ from its start angle.");
         CheckStops(stops);
-        return new(PaintBrushKind.SweepGradient, default, Opacity01(opacity), stops, default, default, transform,
-            isStroke: false, 0, default, default, 0, startAngle: startAngle, endAngle: endAngle);
+        return new(PaintBrushKind.SweepGradient, stops, Opacity01(opacity), transform, new Vector4(startAngle, endAngle, 0, 0));
     }
 
     /// <summary>
@@ -749,17 +784,8 @@ public readonly ref struct PaintBrush
     public static PaintBrush Image(TextureId texture, Rect source, AffineTransform imageToLocal,
         BrushWrap wrapX = BrushWrap.Clamp, BrushWrap wrapY = BrushWrap.Clamp, bool nearest = false, float opacity = 1, bool straightAlpha = false)
     {
-        CheckTransform(imageToLocal);
-        if (!(source.Width > 0 && source.Height > 0 && float.IsFinite(source.X) && float.IsFinite(source.Y) &&
-              float.IsFinite(source.Width) && float.IsFinite(source.Height)))
-            throw new ArgumentOutOfRangeException(nameof(source), "An image's size must be positive and finite.");
-        if (wrapX > BrushWrap.Mirror)
-            throw new ArgumentOutOfRangeException(nameof(wrapX));
-        if (wrapY > BrushWrap.Mirror)
-            throw new ArgumentOutOfRangeException(nameof(wrapY));
-        return new(PaintBrushKind.Image, default, Opacity01(opacity), default, default, default, imageToLocal,
-            isStroke: false, 0, default, default, 0, texture: texture, imageSource: source, wrapX: wrapX, wrapY: wrapY,
-            nearest: nearest, straightAlpha: straightAlpha);
+        CheckPicture(source, imageToLocal, wrapX, wrapY);
+        return new(null, texture, source, imageToLocal, wrapX, wrapY, nearest, straightAlpha, Opacity01(opacity));
     }
 
     /// <summary>
@@ -782,9 +808,8 @@ public readonly ref struct PaintBrush
         BrushWrap wrapX = BrushWrap.Clamp, BrushWrap wrapY = BrushWrap.Clamp, bool nearest = false, float opacity = 1)
     {
         ArgumentNullException.ThrowIfNull(bitmap);
-        PaintBrush texture = Image(default, source, imageToLocal, wrapX, wrapY, nearest, opacity, false);
-        return new(PaintBrushKind.Image, default, texture.Opacity, default, default, default, imageToLocal,
-            isStroke: false, 0, default, default, 0, imageSource: source, wrapX: wrapX, wrapY: wrapY, nearest: nearest, bitmap: bitmap);
+        CheckPicture(source, imageToLocal, wrapX, wrapY);
+        return new(bitmap, default, source, imageToLocal, wrapX, wrapY, nearest, straightAlpha: false, Opacity01(opacity));
     }
 
     /// <summary>
@@ -831,16 +856,12 @@ public readonly ref struct PaintBrush
     /// <param name="cap">The shape of open ends.</param>
     /// <param name="miterLimit">The miter limit; at least one.</param>
     public PaintBrush Stroked(float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, float miterLimit = 4) =>
-        new(Kind, Color, Opacity, Stops, GradientStart, GradientEnd, RadialTransform,
-            isStroke: true, float.IsFinite(width) ? width : 0, join, cap, MathF.Max(1, miterLimit), Dash,
-            FocalPoint, FocalRadius, StartAngle, EndAngle, Texture, ImageSource, WrapX, WrapY, Nearest, StraightAlpha, Bitmap, Blur, IsNonScaling);
+        new(in this, isStroke: true, new StrokeStyle(float.IsFinite(width) ? width : 0, join, cap, MathF.Max(1, miterLimit), Dash, IsNonScaling), Blur);
 
     /// <summary>This brush with its stroke cut into dashes; it has no effect on a fill.</summary>
     /// <param name="dash">The dashes, in the stroke width's units, or <see langword="null"/> for a solid stroke.</param>
     public PaintBrush Dashed(DashPattern? dash) =>
-        new(Kind, Color, Opacity, Stops, GradientStart, GradientEnd, RadialTransform,
-            IsStroke, StrokeWidth, StrokeJoin, StrokeCap, MiterLimit, dash, FocalPoint, FocalRadius, StartAngle, EndAngle,
-            Texture, ImageSource, WrapX, WrapY, Nearest, StraightAlpha, Bitmap, Blur, IsNonScaling);
+        new(in this, IsStroke, new StrokeStyle(StrokeWidth, StrokeJoin, StrokeCap, MiterLimit, dash, IsNonScaling), Blur);
 
     /// <summary>
     /// This brush with its stroke's width and dashes in the window's logical pixels whatever scales the path, as SVG's
@@ -849,9 +870,7 @@ public readonly ref struct PaintBrush
     /// </summary>
     /// <param name="nonScaling">Whether the stroke does not scale; <see langword="false"/> gives the stroke in path units back.</param>
     public PaintBrush NonScaling(bool nonScaling = true) =>
-        new(Kind, Color, Opacity, Stops, GradientStart, GradientEnd, RadialTransform,
-            IsStroke, StrokeWidth, StrokeJoin, StrokeCap, MiterLimit, Dash, FocalPoint, FocalRadius, StartAngle, EndAngle,
-            Texture, ImageSource, WrapX, WrapY, Nearest, StraightAlpha, Bitmap, Blur, nonScaling);
+        new(in this, IsStroke, new StrokeStyle(StrokeWidth, StrokeJoin, StrokeCap, MiterLimit, Dash, nonScaling), Blur);
 
     /// <summary>
     /// This brush as a Gaussian-blurred silhouette: a path painted with it (<see cref="PaintContext.DrawPath(PathBuilder, Point, float, in PaintBrush)"/>,
@@ -870,9 +889,19 @@ public readonly ref struct PaintBrush
             throw new ArgumentOutOfRangeException(nameof(sigma), "A blur's sigma must be finite and not negative.");
         if (sigma > 0 && Kind != PaintBrushKind.Solid)
             throw new ArgumentException("Only a solid brush can be blurred.", nameof(sigma));
-        return new(Kind, Color, Opacity, Stops, GradientStart, GradientEnd, RadialTransform,
-            IsStroke, StrokeWidth, StrokeJoin, StrokeCap, MiterLimit, Dash, FocalPoint, FocalRadius, StartAngle, EndAngle,
-            Texture, ImageSource, WrapX, WrapY, Nearest, StraightAlpha, Bitmap, sigma, IsNonScaling);
+        return new(in this, IsStroke, _stroke, sigma);
+    }
+
+    private static void CheckPicture(Rect source, AffineTransform imageToLocal, BrushWrap wrapX, BrushWrap wrapY)
+    {
+        CheckTransform(imageToLocal);
+        if (!(source.Width > 0 && source.Height > 0 && float.IsFinite(source.X) && float.IsFinite(source.Y) &&
+              float.IsFinite(source.Width) && float.IsFinite(source.Height)))
+            throw new ArgumentOutOfRangeException(nameof(source), "An image's size must be positive and finite.");
+        if (wrapX > BrushWrap.Mirror)
+            throw new ArgumentOutOfRangeException(nameof(wrapX));
+        if (wrapY > BrushWrap.Mirror)
+            throw new ArgumentOutOfRangeException(nameof(wrapY));
     }
 
     private static void CheckTransform(AffineTransform transform)
@@ -906,71 +935,74 @@ public readonly ref struct PaintBrush
     }
 
     /// <summary>The paint kind.</summary>
-    public PaintBrushKind Kind { get; }
+    public PaintBrushKind Kind => _kind;
 
     /// <summary>The colour for a <see cref="PaintBrushKind.Solid"/> brush.</summary>
-    public Color Color { get; }
+    public Color Color => _kind == PaintBrushKind.Solid ? new Color(_values.X, _values.Y, _values.Z, _values.W) : default;
+
+    /// <summary>The colour of a <see cref="PaintBrushKind.Solid"/> brush at its opacity: what it paints.</summary>
+    internal Color SolidColor => new(_values.X, _values.Y, _values.Z, _values.W * _opacity);
 
     /// <summary>The standard deviation, in path units, of the Gaussian blur a solid brush is drawn with (<see cref="Blurred"/>); zero for a sharp brush.</summary>
-    public float Blur { get; }
+    public float Blur => _blur;
 
     /// <summary>An overall opacity multiplier from 0 to 1 applied to the brush.</summary>
-    public float Opacity { get; }
+    public float Opacity => _opacity;
 
     /// <summary>The sorted colour stops for a gradient brush; empty for a solid brush.</summary>
-    public ReadOnlySpan<GradientStop> Stops { get; }
+    public ReadOnlySpan<GradientStop> Stops => _stops;
 
     /// <summary>For <see cref="PaintBrushKind.LinearGradient"/>, the start point at offset 0 in path units.</summary>
-    public Point GradientStart { get; }
+    public Point GradientStart => _kind == PaintBrushKind.LinearGradient ? new Point(_map.M11, _map.M12) : default;
 
     /// <summary>For <see cref="PaintBrushKind.LinearGradient"/>, the end point at offset 1 in path units.</summary>
-    public Point GradientEnd { get; }
+    public Point GradientEnd => _kind == PaintBrushKind.LinearGradient ? new Point(_map.M21, _map.M22) : default;
 
     /// <summary>
     /// For <see cref="PaintBrushKind.FocalRadialGradient"/>, the centre of the focal circle (offset 0) in the unit circle's
     /// space, the one <see cref="RadialTransform"/> maps to path units.
     /// </summary>
-    public Point FocalPoint { get; }
+    public Point FocalPoint => _kind == PaintBrushKind.FocalRadialGradient ? new Point(_values.X, _values.Y) : default;
 
     /// <summary>For <see cref="PaintBrushKind.FocalRadialGradient"/>, the radius of the focal circle in the unit circle's space; not negative.</summary>
-    public float FocalRadius { get; }
+    public float FocalRadius => _kind == PaintBrushKind.FocalRadialGradient ? _values.Z : 0;
 
     /// <summary>
     /// For <see cref="PaintBrushKind.SweepGradient"/>, the angle of offset 0, in degrees clockwise from the positive x axis of
     /// the space <see cref="RadialTransform"/> maps to path units (its origin is the centre).
     /// </summary>
-    public float StartAngle { get; }
+    public float StartAngle => _kind == PaintBrushKind.SweepGradient ? _values.X : 0;
 
     /// <summary>For <see cref="PaintBrushKind.SweepGradient"/>, the angle of offset 1, in degrees, measured as <see cref="StartAngle"/> is.</summary>
-    public float EndAngle { get; }
+    public float EndAngle => _kind == PaintBrushKind.SweepGradient ? _values.Y : 0;
 
     /// <summary>
     /// For a <see cref="PaintBrushKind.Image"/> brush made from a <see cref="Graphics.Bitmap"/>, that bitmap; <see langword="null"/>
     /// for one made from a texture. Its <see cref="ImageSource"/> is then in the bitmap's own pixels, and <see cref="Texture"/> is
     /// not set: the paint context finds the bitmap's place in its image atlas when it draws.
     /// </summary>
-    public Bitmap? Bitmap { get; }
+    public Bitmap? Bitmap => _bitmap;
 
     /// <summary>For <see cref="PaintBrushKind.Image"/>, the texture the picture is read from.</summary>
-    public TextureId Texture { get; }
+    public TextureId Texture => _texture;
 
     /// <summary>For <see cref="PaintBrushKind.Image"/>, the texels of <see cref="Texture"/> that hold the picture (its size is the picture's).</summary>
-    public Rect ImageSource { get; }
+    public Rect ImageSource => _kind == PaintBrushKind.Image ? new Rect(_values.X, _values.Y, _values.Z, _values.W) : default;
 
     /// <summary>For <see cref="PaintBrushKind.Image"/>, the picture's size in texels.</summary>
     public Size TextureSize => new(ImageSource.Width, ImageSource.Height);
 
     /// <summary>For <see cref="PaintBrushKind.Image"/>, what is read left and right of the picture.</summary>
-    public BrushWrap WrapX { get; }
+    public BrushWrap WrapX => _wrapX;
 
     /// <summary>For <see cref="PaintBrushKind.Image"/>, what is read above and below the picture.</summary>
-    public BrushWrap WrapY { get; }
+    public BrushWrap WrapY => _wrapY;
 
     /// <summary>For <see cref="PaintBrushKind.Image"/>, whether the nearest texel is read instead of a mix of four.</summary>
-    public bool Nearest { get; }
+    public bool Nearest => _nearest;
 
     /// <summary>For <see cref="PaintBrushKind.Image"/>, whether the texture's alpha is straight rather than premultiplied.</summary>
-    public bool StraightAlpha { get; }
+    public bool StraightAlpha => _straightAlpha;
 
     /// <summary>For <see cref="PaintBrushKind.Image"/>, the map from the picture's texels to path units (the same value as <see cref="RadialTransform"/>).</summary>
     public AffineTransform ImageTransform => RadialTransform;
@@ -980,31 +1012,35 @@ public readonly ref struct PaintBrush
     /// <see cref="PaintBrushKind.SweepGradient"/>, the map from the gradient's unit circle (centre <c>(0, 0)</c>, at
     /// offset 0; radius 1, at offset 1) to path units: the SVG <c>gradientTransform</c> of a <c>userSpaceOnUse</c> gradient.
     /// </summary>
-    public AffineTransform RadialTransform { get; }
+    public AffineTransform RadialTransform => _kind == PaintBrushKind.LinearGradient ? default : _map;
 
     /// <summary><see langword="true"/> to stroke the path; <see langword="false"/> to fill it with <see cref="PaintPath.FillRule"/>.</summary>
-    public bool IsStroke { get; }
+    public bool IsStroke => _isStroke;
+
+    /// <summary>The stroke when <see cref="IsStroke"/> is <see langword="true"/>; without a width for a fill.</summary>
+    [UnscopedRef]
+    internal ref readonly StrokeStyle Stroke => ref _stroke;
 
     /// <summary>The stroke width when <see cref="IsStroke"/> is <see langword="true"/>: in path units, or in logical pixels when <see cref="IsNonScaling"/>.</summary>
-    public float StrokeWidth { get; }
+    public float StrokeWidth => _stroke.Width;
 
     /// <summary>The corner join style when <see cref="IsStroke"/> is <see langword="true"/>.</summary>
-    public StrokeJoin StrokeJoin { get; }
+    public StrokeJoin StrokeJoin => _stroke.Join;
 
     /// <summary>The end cap style when <see cref="IsStroke"/> is <see langword="true"/>.</summary>
-    public StrokeCap StrokeCap { get; }
+    public StrokeCap StrokeCap => _stroke.Cap;
 
     /// <summary>The miter limit ratio when <see cref="IsStroke"/> is <see langword="true"/>.</summary>
-    public float MiterLimit { get; }
+    public float MiterLimit => _stroke.MiterLimit;
 
     /// <summary>The dashes the stroke is cut into, in the width's units, when <see cref="IsStroke"/> is <see langword="true"/>; <see langword="null"/> for a solid stroke.</summary>
-    public DashPattern? Dash { get; }
+    public DashPattern? Dash => _stroke.Dash;
 
     /// <summary>
     /// Whether the stroke's width and dashes are in the window's logical pixels instead of path units, whatever transforms
     /// the path, as SVG's <c>vector-effect: non-scaling-stroke</c> (<see cref="NonScaling"/>).
     /// </summary>
-    public bool IsNonScaling { get; }
+    public bool IsNonScaling => _stroke.NonScaling;
 }
 
 /// <summary>Describes an isolated compositing layer passed to <see cref="IPaintSink.PushLayer"/>.</summary>
@@ -1028,6 +1064,13 @@ public readonly ref struct PaintLayer
         Opacity = opacity;
         Passes = passes;
         Parameters = parameters;
+    }
+
+    /// <summary>A plain layer without bounds.</summary>
+    internal PaintLayer(float opacity)
+    {
+        this = default;
+        Opacity = opacity;
     }
 
     /// <summary>Whether the layer is confined to <see cref="Bounds"/> and <see cref="CornerRadii"/>.</summary>
