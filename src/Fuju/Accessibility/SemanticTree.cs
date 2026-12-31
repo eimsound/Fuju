@@ -255,6 +255,13 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
         }
     }
 
+    /// <summary>The language stated for the text of <paramref name="node"/>'s subtree may have changed: every element inside it, and the one its text is folded into, is described again.</summary>
+    internal void OnLanguageChanged(Node node)
+    {
+        OnEnabledChanged(node);
+        OnPropertiesChanged(node);
+    }
+
     /// <summary>Something <paramref name="node"/> exposes changed that its computation cannot see (text, an image's source).</summary>
     internal void OnPropertiesChanged(Node node) => Mark(Element(node), SemanticDirt.Properties);
 
@@ -417,6 +424,7 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
         record.Parent = _root;
         record.Properties.Role = SemanticRole.Status;
         record.Properties.Name = message;
+        record.Properties.Language = _host.Language;
         record.Properties.Live = urgency;
         record.Properties.Flags = SemanticFlags.LiveAtomic;
         _announcer = record;
@@ -692,10 +700,12 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
         SemanticProperties properties = record.Scratch;
         properties.Reset();
         Node? node = record.Node;
+        bool namedByContent = false;
         if (record.Kind == SemanticRecordKind.Window)
         {
             properties.Role = SemanticRole.Window;
             properties.Name = _host.Title;
+            properties.Language = _host.Language;
         }
         else if (record.Kind == SemanticRecordKind.Item)
         {
@@ -732,7 +742,11 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
             }
 
             if (properties.Name is null && FoldsContent(properties.Role))
+            {
                 properties.Name = TextContent(node);
+                namedByContent = properties.Name is not null;
+            }
+
             // The live regions ARIA's roles imply, so that their changes are announced on every system.
             if (properties.Live == LiveRegion.Off)
                 properties.Live = properties.Role switch
@@ -750,6 +764,10 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
         if ((properties.Flags & SemanticFlags.Invalid) != 0 || properties.Current != 0 ||
             properties.SortDirection != 0 || node?.SemanticText is not null)
             properties.Strings = ControlStrings.Current;
+
+        // Null until something states a language, so that an application that never does carries none of the lookup.
+        if (properties.Language is null && Typography.TextLanguage.Resolver is { } language && (node ?? record.ItemOwner) is { } speaker)
+            properties.Language = (namedByContent ? ContentLanguage(speaker) : null) ?? language(speaker);
 
         bool folds = FoldsContent(properties.Role);
         if (folds != record.Folds)
@@ -772,7 +790,9 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
                 MarkChildren(record, SemanticDirt.Properties);
             // The lines of the selection's ends are exposed wherever they are: a selection that moved without a layout
             // (a caret moved into a line out of view) reads the lines again.
-            if ((properties.SelectionAnchor != record.Properties.SelectionAnchor || properties.SelectionFocus != record.Properties.SelectionFocus) &&
+            // So does a language that changed, which each line carries.
+            if ((properties.SelectionAnchor != record.Properties.SelectionAnchor || properties.SelectionFocus != record.Properties.SelectionFocus ||
+                 !Typography.TextLanguage.Same(properties.Language, record.Properties.Language)) &&
                 node?.SemanticText is not null)
                 Mark(record, SemanticDirt.TextRuns);
             record.Scratch = record.Properties;
@@ -931,6 +951,36 @@ internal sealed unsafe class SemanticTree : AccessibilityTree, IDisposable
                 if (!IsExposed(child, fold: true))
                     AppendText(child, ref result);
             }
+        }
+    }
+
+    /// <summary>The language of the text folded into a node's name (<see cref="TextContent"/>) where all of it states the same; else null.</summary>
+    private static string? ContentLanguage(Node node)
+    {
+        string? language = null;
+        return Same(node, ref language) ? language : null;
+
+        static bool Same(Node node, ref string? language)
+        {
+            foreach (Node child in node.Children)
+            {
+                if (child.IsSemanticallyOut)
+                    continue;
+                if (FoldedText(child) is { } text)
+                {
+                    if (text.Length == 0)
+                        continue;
+                    if (child.LanguageAt() is not { } own || (language is not null && !Typography.TextLanguage.Same(language, own)))
+                        return false;
+                    language = own;
+                }
+                else if (!IsExposed(child, fold: true) && !Same(child, ref language))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
     }
 

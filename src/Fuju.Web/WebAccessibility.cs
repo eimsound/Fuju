@@ -874,6 +874,9 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
         WriteOptional(writer, "aria-keyshortcuts", AriaKeyShortcuts(element.KeyboardShortcut, t_applePlatform));
         if (role is not null && !string.IsNullOrEmpty(element.RoleDescription))
             writer.WriteString("aria-roledescription", element.RoleDescription);
+        // On every element that differs from the one around it, whose language it has otherwise, as anything in a page does.
+        if (!string.Equals(element.Language, parent?.Element.Language, StringComparison.Ordinal))
+            writer.WriteString("lang", element.Language ?? "");
         if (native && !string.IsNullOrEmpty(element.Placeholder))
             writer.WriteString("placeholder", element.Placeholder);
 
@@ -1069,6 +1072,8 @@ internal sealed unsafe class WebAccessibility : IPlatformAccessibility
             writer.WriteNumber("hi", (uint)(announcement.Id >> 32));
             writer.WriteString("live", announcement.Live == LiveRegion.Assertive ? "assertive" : "polite");
             writer.WriteString("text", announcement.Name ?? announcement.Value ?? "");
+            if (announcement.Language is { } spoken)
+                writer.WriteString("lang", spoken);
             writer.WriteEndObject();
         }
 

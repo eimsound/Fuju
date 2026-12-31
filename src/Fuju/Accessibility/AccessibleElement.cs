@@ -47,6 +47,7 @@ public sealed class AccessibleElement
         Jump = p.Jump;
         KeyboardShortcut = p.KeyboardShortcut;
         Url = p.Url;
+        Language = p.Language;
         Orientation = p.Orientation == 0 ? null : (Orientation)(p.Orientation - 1);
         HasPopup = p.HasPopup == 0 ? null : (PopupKind)(p.HasPopup - 1);
         Current = p.Current == 0 ? null : (SemanticCurrent)(p.Current - 1);
@@ -197,6 +198,13 @@ public sealed class AccessibleElement
 
     /// <summary>The address a link goes to, or <see langword="null"/>.</summary>
     public string? Url { get; }
+
+    /// <summary>
+    /// The language a screen reader speaks the element in, as a BCP 47 tag: the one its text is drawn in
+    /// (<c>.Language(...)</c>, <see cref="Window.Language"/>), or <see langword="null"/> when none is stated and it is
+    /// the user's own.
+    /// </summary>
+    public string? Language { get; }
 
     /// <summary>The axis of a slider, scroll bar, list, splitter or tool bar, or <see langword="null"/>.</summary>
     public Orientation? Orientation { get; }

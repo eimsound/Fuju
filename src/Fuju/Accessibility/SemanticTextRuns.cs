@@ -128,7 +128,8 @@ internal static class SemanticTextRuns
                     run.Run = Make(paragraph, l, segment, at, shown, separatorHere, characters, words, rightToLeft, covering, expanded >= 0);
 
                 var place = AffineTransform.CreateTranslation(bounds.X + left, bounds.Y);
-                if (changed || run.Transform != place || run.Width != width || run.Height != bounds.Height || run.PreviousOnLine != before)
+                if (changed || run.Transform != place || run.Width != width || run.Height != bounds.Height || run.PreviousOnLine != before ||
+                    !TextLanguage.Same(run.Properties.Language, record.Properties.Language))
                 {
                     run.Transform = place;
                     run.Width = width;
@@ -136,6 +137,7 @@ internal static class SemanticTextRuns
                     run.PreviousOnLine = before;
                     run.Properties.Role = SemanticRole.TextRun;
                     run.Properties.Value = run.Run!.Text;
+                    run.Properties.Language = record.Properties.Language;
                     tree.Changed(run);
                 }
 

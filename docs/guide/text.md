@@ -1206,6 +1206,9 @@ public sealed class Greetings : Component
   for) draws them its own way.
 - It is also passed to the shaper, for the language-specific forms a font has (OpenType `locl`). It changes neither
   the direction, nor line breaking, nor the text; it translates nothing.
+- A screen reader is told it too, and reads the text with that language's voice: on the web and Windows for everything,
+  on iOS for each element, on macOS and Linux for text read line by line (a text field's, an editor's, selectable
+  text's). A control named by the text inside it takes that text's language.
 
 ## Numbers, dates and currency
 

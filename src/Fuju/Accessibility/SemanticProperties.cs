@@ -24,6 +24,9 @@ internal sealed class SemanticProperties
     public string? KeyboardShortcut;
     public string? Url;
 
+    /// <summary>The language of the element's text, a BCP 47 tag in canonical case; null when none is stated.</summary>
+    public string? Language;
+
     /// <summary>The node's test identifier: AccessKit's author identifier (UI Automation's AutomationId, macOS's accessibility identifier).</summary>
     public string? AuthorId;
 
@@ -88,7 +91,7 @@ internal sealed class SemanticProperties
     public void Reset()
     {
         Role = SemanticRole.None;
-        Name = Description = Value = Placeholder = RoleDescription = StateDescription = KeyboardShortcut = Url = AuthorId = null;
+        Name = Description = Value = Placeholder = RoleDescription = StateDescription = KeyboardShortcut = Url = Language = AuthorId = null;
         Number = Minimum = Maximum = Step = Jump = double.NaN;
         Toggled = Selected = Expanded = Orientation = TextDirection = HasPopup = 0;
         Flags = SemanticFlags.None;
@@ -156,7 +159,7 @@ internal sealed class SemanticProperties
         ReferenceEquals(Strings, other.Strings) && Current == other.Current && SortDirection == other.SortDirection && SameList(Relations, other.Relations) && SameList(CustomActions, other.CustomActions) &&
         Same(Name, other.Name) && Same(Description, other.Description) && Same(Value, other.Value) && Same(Placeholder, other.Placeholder) &&
         Same(RoleDescription, other.RoleDescription) && Same(StateDescription, other.StateDescription) &&
-        Same(KeyboardShortcut, other.KeyboardShortcut) && Same(Url, other.Url) && Same(AuthorId, other.AuthorId);
+        Same(KeyboardShortcut, other.KeyboardShortcut) && Same(Url, other.Url) && Same(Language, other.Language) && Same(AuthorId, other.AuthorId);
 
     private static bool Same(string? a, string? b) => string.Equals(a, b, StringComparison.Ordinal);
 

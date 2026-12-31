@@ -98,6 +98,46 @@ public sealed class SemanticTextTests
         FindElement(tree, SemanticRole.MultilineTextInput, "Code").ChildSpan.ToArray().Where(r => r.Kind == SemanticRecordKind.TextRun).ToArray();
 
     [TestMethod]
+    public void ElementsTheTextFoldedIntoThemAndLinesCarryTheLanguageStatedAndFollowIt()
+    {
+        var language = new Signal<string?>("ja");
+        using var h = Harness.Open(() => Column(
+            Text("plain"),
+            Column(
+                Text("inner"),
+                Text("back").Language((string?)null),
+                Button("press", () => { }),
+                Row(Text("deutsch").Language("de")).Clickable(() => { }),
+                Row(Text("eins").Language("de"), Text("one").Language("en")).Clickable(() => { }),
+                Row().Width(300).Height(100).Focusable().SemanticText(new AnnotatedView(Document(2)))
+                    .Semantics(s => s.Role(SemanticRole.MultilineTextInput).Name("Code"))).Language(() => language.Value)), 400, 400);
+        SemanticTree tree = Activate(h);
+        Assert.IsNull(FindElement(tree, SemanticRole.Label).Properties.Language, "none stated");
+        AssertInside("ja");
+
+        language.Value = "zh_hant";
+        h.Settle();
+        AssertInside("zh-Hant");
+
+        void AssertInside(string expected)
+        {
+            Assert.AreEqual(expected, ByText("inner"));
+            Assert.AreEqual(expected, ByText("back"), "null inherits");
+            Assert.AreEqual(expected, ByButton("press"));
+            Assert.AreEqual("de", ByButton("deutsch"), "the text it is named by");
+            Assert.AreEqual(expected, ByButton("eins one"), "texts in several languages");
+            SemanticRecord[] runs = Runs(tree);
+            Assert.AreEqual(2, runs.Length);
+            foreach (SemanticRecord run in runs)
+                Assert.AreEqual(expected, run.Properties.Language);
+        }
+
+        string? ByButton(string name) => FindElement(tree, SemanticRole.Button, name).Properties.Language;
+        string? ByText(string text) =>
+            tree.ReadRoot()!.DescendantsAndSelf().First(e => e.Role == SemanticRole.Label && e.Value == text).Language;
+    }
+
+    [TestMethod]
     public void AnEditorsLinesInViewAndTheCaretsLineAreRunsWithItsCharactersAndWords()
     {
         Lines source = Document(10_000);

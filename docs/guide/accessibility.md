@@ -113,6 +113,7 @@ to that version, with no change to an application.
 | The current item as a state (Fuju says "Current page" and the like in the description instead) | macOS, Linux, iOS (Windows receives it); Android | #865 |
 | The sort direction as a state (Fuju says "Sorted ascending" in the description instead) | macOS, Linux, iOS (Windows receives it); Android | — |
 | The label and description relations themselves (their text arrives, the link to the element does not) | Windows, Linux | #882 |
+| The language of text (`.Language`, `Window.Language`) | Android; macOS and Linux outside text read line by line (a text field's, an editor's, selectable text's) | — |
 | Details, flows to | every system | — |
 | Controls | Android, iOS | — |
 | Custom actions (`.AccessibleAction`) | every system | #846 |

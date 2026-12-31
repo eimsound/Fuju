@@ -313,7 +313,8 @@ public static partial class Modifiers
     /// The language steers how the text system draws characters that several languages share: above all which face
     /// Chinese, Japanese and Korean ideographs come from (the same code point has a different form in each), and the
     /// language-specific forms a font has (OpenType <c>locl</c>). It translates nothing and changes neither direction,
-    /// line breaking nor the text. Changing it lays the text out again.
+    /// line breaking nor the text. Changing it lays the text out again. A screen reader is told it as well, and speaks the
+    /// text with that language's voice and rules where the system passes it on.
     /// </remarks>
     /// <exception cref="ArgumentException">The tag has characters other than ASCII letters, digits, hyphens and underscores.</exception>
     [Modifier]

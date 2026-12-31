@@ -363,7 +363,7 @@ public sealed class Style
 
     /// <summary>
     /// Sets the language of the text in the subtree, as a BCP 47 tag (<c>"ja"</c>, <c>"zh-Hans"</c>, <c>"en-GB"</c>);
-    /// <see langword="null"/> means the language of the window (<see cref="Window.Language"/>). See
+    /// <see langword="null"/> inherits it from the parent, and at the root from <see cref="Window.Language"/>. See
     /// <see cref="Modifiers.Language{T}(T, string?)"/>.
     /// </summary>
     /// <exception cref="ArgumentException">The tag has characters other than ASCII letters, digits, hyphens and underscores.</exception>

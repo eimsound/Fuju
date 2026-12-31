@@ -285,6 +285,7 @@ adapter reads no description, so none of it reaches Android.
 | State description | `aria-description` | *description* | *description* | *description* | — | *description* |
 | Current item | `aria-current` | ARIA properties | *description* | *description* (#865) | — | *description* |
 | Sort direction | `aria-sort` | ARIA properties | *description* | *description* | — | *description* |
+| Language | `lang`, where it differs from the element around it | culture of elements and text | text runs only | text runs only | — | elements |
 | Controls | `aria-controls` | ControllerFor | linked elements | `ControllerFor` relation | — | — |
 | Details, flows to | `aria-details`, `aria-flowto` | — | — | — | — | — |
 | Active descendant | `aria-activedescendant` | effective focus | effective focus | effective focus | effective focus | effective focus |
@@ -322,6 +323,14 @@ browser follow the link itself, beside the application's own action), the visite
 its history), a range's step and jump (a native slider's step is `any`, so that it does not round the value), and
 scroll offsets (the mirror's elements are placed where the scrolled content is).
 
+The language of an element is the one its text is drawn in (`Node.LanguageAt`), sent whenever one is stated: by the
+application (`.Language`, `Window.Language`, a describer's `SemanticsBuilder.Language`) or by the interface language
+the window chose. An element named by the text folded into it takes that text's language when all of it states the
+same one, and each text run repeats its owner's. A change re-describes the subtree (`SemanticTree.OnLanguageChanged`,
+from `Node.InvalidateInheritedText`). An application that never states a language carries none of the lookup
+(`TextLanguage.Resolver`). macOS and AT-SPI read it from text runs only (AT-SPI's accessible locale is always empty in
+AccessKit), and Android's adapter reads none.
+
 How the writer adds to the description, in order: an invalid element's error message, or "Invalid entry" when it
 names none; then its state description; then its description, or the text of what describes it; then, except on
 Windows, what is current ("Current page") and how a header sorts ("Sorted ascending"); joined with ", ". An error
@@ -341,7 +350,8 @@ Setting something in the model does not make every system say it. For someone wr
 - **Everywhere but Android:** the description and the text of a described-by relation, and, in words in the
   description, the state description, the invalid state and its error message, the current item and a header's sort
   direction (on Windows these last two as states). On Android, put what matters in the name or the value.
-- **On some systems:** the role description (not Android or iOS), controls (Windows, macOS, Linux), heading and tree
+- **On some systems:** the role description (not Android or iOS), the language (not Android; on macOS and Linux only
+  that of text runs), controls (Windows, macOS, Linux), heading and tree
   levels (Windows), the position and size of a set (Windows, Linux).
 - **Only the web page's mirror and Fuju.Testing:** custom actions, details, flows to, the keyboard shortcut,
   annotations on text, and a table's or grid's counts, row and column indices and spans. A custom action must also be reachable another way (a keyboard shortcut, a context

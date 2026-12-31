@@ -1328,8 +1328,8 @@ public abstract partial class Node : Observable
     {
         for (Node? node = this; node is not null; node = node._parent ?? node.LiveOrigin)
         {
-            if (node._extras?.Style is { } style && (style.Local.Set & StyleProperties.Language) != 0)
-                return style.Local.LanguageValue;
+            if (node._extras?.Style is { } style && (style.Local.Set & StyleProperties.Language) != 0 && style.Local.LanguageValue is { } stated)
+                return stated;
             if (node._extras?.Locale is { } locale)
                 return locale.Language;
         }
@@ -1350,6 +1350,8 @@ public abstract partial class Node : Observable
         if (!IsMounted)
             return;
         InvalidateInheritedTextTree();
+        if (Typography.TextLanguage.Resolver is not null)
+            _host!.ActiveSemantics?.OnLanguageChanged(this);
         _host!.OnSubtreeInheritedChanged(this, text: true);
     }
 

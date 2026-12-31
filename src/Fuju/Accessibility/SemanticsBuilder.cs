@@ -127,6 +127,18 @@ public sealed class SemanticsBuilder
         return this;
     }
 
+    /// <summary>
+    /// Sets the language of the element's name, value and description, as a BCP 47 tag: for an item (<see cref="SemanticItems"/>) or a
+    /// control whose text is in another language than <c>.Language(...)</c> states for its node, which is the default.
+    /// </summary>
+    /// <remarks>Android does not receive it, and macOS and Linux only for text read line by line (<c>docs/architecture/accessibility.md</c>, "What reaches each system").</remarks>
+    /// <exception cref="ArgumentException">The tag has characters other than ASCII letters, digits, hyphens and underscores.</exception>
+    public SemanticsBuilder Language(string? language)
+    {
+        _properties.Language = Typography.TextLanguage.Normalize(language);
+        return this;
+    }
+
     /// <summary>Sets the address a link goes to.</summary>
     public SemanticsBuilder Url(string? url)
     {

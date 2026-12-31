@@ -214,7 +214,7 @@ public sealed unsafe class AccessKitTests
             error = Text("Too large"),
             Row().Width(20).Height(20).Focusable().Semantics(s => s.Role(SemanticRole.TextInput).Invalid().LabelledBy(label).ErrorMessage(error)
                 .StateDescription("Draft").Current(SemanticCurrent.Step)),
-            Row().Width(20).Height(20).Focusable().Semantics(s => s.Role(SemanticRole.TextInput).Name("Code").Invalid()),
+            Row().Width(20).Height(20).Focusable().Semantics(s => s.Role(SemanticRole.TextInput).Name("Code").Invalid().Language("en_gb")),
             Text("Name").Semantics(s => s.Role(SemanticRole.ColumnHeader).Sort(SortDirection.Descending)),
             Row().Width(20).Height(20).Semantics(s => s.Role(SemanticRole.Group).Name("Colors").Description("Pick one").RoleDescription("palette")),
             Row().Width(20).Height(20).Focusable().Semantics(s => s.Role(SemanticRole.Switch).Name("Wi-Fi").Toggled(true).StateDescription("Enabled")),
@@ -253,6 +253,7 @@ public sealed unsafe class AccessKitTests
                 StringAssert.Contains(text, "aria_current: Step");
                 StringAssert.Contains(text, "sort_direction: Descending");
                 StringAssert.Contains(text, "state_description: \"Draft\"");
+                StringAssert.Contains(text, "language: \"en-GB\"");
             }
 
             // Windows reads the current item and the sort as ARIA properties: they are not said again.

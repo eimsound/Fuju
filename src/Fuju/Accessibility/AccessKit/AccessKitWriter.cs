@@ -57,6 +57,7 @@ internal static unsafe class AccessKitWriter
         WithUtf8(p.StateDescription, node, &SetStateDescription);
         WithUtf8(p.KeyboardShortcut, node, &SetKeyboardShortcut);
         WithUtf8(p.Url, node, &SetUrl);
+        WithUtf8(p.Language, node, &SetLanguage);
         WithUtf8(p.AuthorId, node, &SetAuthorId);
 
         if (!double.IsNaN(p.Number))

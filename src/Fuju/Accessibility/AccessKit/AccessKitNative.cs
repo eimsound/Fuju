@@ -135,6 +135,9 @@ internal static unsafe partial class AccessKitNative
     [LibraryImport(Library, EntryPoint = "accesskit_node_set_url_with_length")]
     public static partial void SetUrl(nint node, byte* value, nuint length);
 
+    [LibraryImport(Library, EntryPoint = "accesskit_node_set_language_with_length")]
+    public static partial void SetLanguage(nint node, byte* value, nuint length);
+
     [LibraryImport(Library, EntryPoint = "accesskit_node_set_author_id_with_length")]
     public static partial void SetAuthorId(nint node, byte* value, nuint length);
 
