@@ -863,9 +863,8 @@ internal sealed class ShownDialog : IAnimator
             float width = constraints.MinWidth;
             if (width < constraints.MaxWidth)
             {
-                float natural = content.Measure(new Constraints(0, float.PositiveInfinity, 0, float.PositiveInfinity)).Width;
+                float natural = content.MeasureTrial(new Constraints(0, float.PositiveInfinity, 0, float.PositiveInfinity)).Width;
                 width = Math.Clamp(natural, width, constraints.MaxWidth);
-                children.AllowRemeasure();
             }
 
             Size size = content.Measure(new Constraints(width, width, constraints.MinHeight, constraints.MaxHeight));

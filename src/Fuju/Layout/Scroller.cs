@@ -923,6 +923,26 @@ public abstract partial class Scroller : Node, ISlottedAnimator, IFrameRateHint
             AddChild(HorizontalBar);
     }
 
+    /// <summary>Notes the places of the scrollers in a subtree, for a trial measurement (<see cref="LayoutChild.MeasureTrial"/>).</summary>
+    /// <param name="node">The root of the subtree.</param>
+    /// <param name="places">What puts each back where it is now, outermost first.</param>
+    internal static void HoldPlaces(Node node, ref List<Action>? places)
+    {
+        if (node is Scroller scroller)
+            (places ??= []).Add(scroller.HoldPlace());
+        foreach (Node child in node.Children)
+            HoldPlaces(child, ref places);
+    }
+
+    /// <summary>
+    /// Notes the place the content is scrolled to, or is asked to scroll to at the next layout, and returns what puts it
+    /// back after a trial measurement has changed it (<see cref="LayoutChild.MeasureTrial"/>). A scroller whose layout
+    /// limits its place to the content's length overrides it, and has itself laid out again when the place is put back.
+    /// The default notes nothing.
+    /// </summary>
+    /// <returns>What puts the place back; it is called once, inside the layout that made the trial.</returns>
+    protected internal virtual Action HoldPlace() => static () => { };
+
     /// <summary>
     /// Records the metrics of a layout or a scroll, notifying what reads them (<see cref="ScrollOffset"/>,
     /// <see cref="ViewportSize"/>, <see cref="ContentSize"/>), and moves the thumbs. Bars are laid out again when the

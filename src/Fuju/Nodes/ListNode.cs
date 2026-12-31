@@ -993,6 +993,22 @@ public abstract partial class ListNode : Scroller
     // ---- Layout ----
 
     /// <inheritdoc/>
+    protected internal override Action HoldPlace()
+    {
+        (int anchor, float anchorOffset, float pending, float lead, float cross) = (_anchor, _anchorOffset, _pendingDelta, _lead, _crossOffset);
+        (int reveal, bool placed) = (_revealIndex, _placed);
+        return () =>
+        {
+            if (anchor == _anchor && anchorOffset == _anchorOffset && pending == _pendingDelta && lead == _lead &&
+                cross == _crossOffset && reveal == _revealIndex && placed == _placed)
+                return;
+            (_anchor, _anchorOffset, _pendingDelta, _lead, _crossOffset) = (anchor, anchorOffset, pending, lead, cross);
+            (_revealIndex, _placed) = (reveal, placed);
+            InvalidateLayout();
+        };
+    }
+
+    /// <inheritdoc/>
     protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding)
     {
         // A bar beside the content (ScrollBarMode.AlwaysBeside) takes its space across the list while the items

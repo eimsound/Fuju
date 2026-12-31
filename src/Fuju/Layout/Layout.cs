@@ -147,6 +147,30 @@ public readonly ref struct LayoutChild
     public Size Measure(Constraints constraints) => Node.Measure(_pass, constraints);
 
     /// <summary>
+    /// Measures the child to learn the size it takes under some constraints, before <see cref="Measure"/> lays it out
+    /// under the ones the container settles on: a container that hugs its content asks for the natural width so. What
+    /// scrolls inside the child (a scroll view, a list, a text box) keeps the place it is scrolled to, which the trial's
+    /// other width, and so other length of content, could not hold.
+    /// </summary>
+    /// <remarks>It includes <see cref="LayoutChildren.AllowRemeasure"/>. <see cref="Measure"/> must follow in the same pass.</remarks>
+    /// <param name="constraints">The constraints to try.</param>
+    /// <returns>The size the child takes under them.</returns>
+    public Size MeasureTrial(Constraints constraints)
+    {
+        List<Action>? places = null;
+        Scroller.HoldPlaces(Node, ref places);
+        Size size = Node.Measure(_pass, constraints);
+        if (places is not null)
+        {
+            foreach (Action restore in places)
+                restore();
+        }
+
+        _pass.AllowRemeasure();
+        return size;
+    }
+
+    /// <summary>
     /// Places the child's start-top corner relative to the content's start-top corner: <paramref name="x"/>
     /// is the distance from the start edge (see <see cref="Layout"/> on direction). The position is rounded to the
     /// nearest device pixel (<see cref="LayoutChildren.Grid"/>).

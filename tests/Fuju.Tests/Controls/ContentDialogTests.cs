@@ -338,6 +338,40 @@ public sealed class ContentDialogTests
     }
 
     [TestMethod]
+    public void AScrollerInsideKeepsItsPlaceWhenTheDialogIsLaidOutAgain()
+    {
+        string paragraph = string.Join(' ', Enumerable.Repeat("words that wrap", 200));
+        var note = new Signal<string>("Short");
+        ScrollViewNode texts = null!;
+        ListNode<int, int> list = null!;
+        TextEditorNode area = null!;
+        using var ui = new Ui(new ContentDialog
+        {
+            TitleContent = Slot(() => note.Value),
+            CloseButtonText = "Close",
+            Content = () => Column(
+                Text(() => note.Value).Wrap(),
+                (texts = ScrollView(Text(paragraph).Wrap())).Height(80),
+                (list = List(() => Enumerable.Range(0, 50), static i => i, i => Text(i + " " + paragraph[..300]).Wrap())).Height(80),
+                area = TextArea(paragraph).Height(80)),
+        });
+        ui.Harness.Window.Resize(new Size(800, 800), 1);
+        ui.Open();
+        ui.Harness.Pump();
+        texts.ScrollTo(0, 200);
+        list.ScrollTo(0, 700);
+        area.View.ScrollTo(0, 150);
+        ui.Harness.Pump();
+        float textsAt = texts.ScrollOffset.Y, listAt = list.ScrollOffset.Y, areaAt = area.ScrollOffset.Y;
+        Assert.AreEqual((200, 150), (textsAt, areaAt));
+        note.Value = "Longer, so that the dialog is laid out again";
+        ui.Harness.Pump();
+        ui.Harness.Window.Resize(new Size(810, 800), 1);
+        ui.Harness.Pump();
+        Assert.AreEqual((textsAt, listAt, areaAt), (texts.ScrollOffset.Y, list.ScrollOffset.Y, area.ScrollOffset.Y));
+    }
+
+    [TestMethod]
     public void TheShortFormsCloseButtonCanFollowItsStateOrBeLeftOut()
     {
         var close = new Signal<string>("Later");

@@ -60,6 +60,30 @@ public sealed partial class TextEditorNode
     }
 
     /// <summary>
+    /// What puts the text back where it is scrolled to now. A long text's place is a paragraph and a distance into it, as
+    /// its layout keeps it: the heights above are other ones at another width.
+    /// </summary>
+    private Action HoldPlace()
+    {
+        (float x, double y, bool reveal) = (_scrollX, _scrollY, _revealCaret);
+        int anchor = -1;
+        if (_editor.Layout is { IsLazy: true, ParagraphCount: > 0 } lazy)
+        {
+            anchor = lazy.ParagraphAtY(y);
+            y -= lazy.ParagraphTop(anchor);
+        }
+
+        return () =>
+        {
+            double top = anchor < 0 ? y : _editor.Layout.ParagraphTop(anchor) + y;
+            if (x == _scrollX && top == _scrollY && reveal == _revealCaret)
+                return;
+            (_scrollX, _scrollY, _revealCaret) = (x, top, reveal);
+            InvalidateLayout();
+        };
+    }
+
+    /// <summary>
     /// A drag that selects is at a point: while it is held beyond an edge the text can move past, the text scrolls on
     /// each frame and the selection follows what comes under the edge.
     /// </summary>
@@ -115,6 +139,9 @@ public sealed partial class TextEditorNode
         /// <inheritdoc/>
         protected internal override Size MeasureContent(LayoutPass pass, in Constraints constraints, in Edges padding) =>
             new(constraints.MaxWidth, constraints.MaxHeight); // The box the field gives it; the field places what is in it.
+
+        /// <inheritdoc/>
+        protected internal override Action HoldPlace() => _owner.HoldPlace();
 
         public void Record(Point offset, Size viewport, Size content) => SetMetrics(offset, viewport, content);
 

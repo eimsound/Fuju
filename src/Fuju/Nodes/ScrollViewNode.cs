@@ -245,6 +245,21 @@ public sealed class ScrollViewNode : Scroller, IPinchTarget
         return new Size(viewport.Width + keptV, viewport.Height + keptH);
     }
 
+    /// <inheritdoc/>
+    protected internal override Action HoldPlace()
+    {
+        (Point offset, bool laidOut, Node? reveal) = (CurrentOffsetUntracked, _laidOut, _pendingReveal);
+        return () =>
+        {
+            if (offset == CurrentOffsetUntracked && laidOut == _laidOut && reveal == _pendingReveal)
+                return;
+            _laidOut = laidOut;
+            _pendingReveal = reveal;
+            SetMetrics(offset, ViewportSizeUntracked, ContentSizeUntracked);
+            InvalidateLayout();
+        };
+    }
+
     /// <summary>Whether the node has been laid out, and its offset is one that has been shown.</summary>
     internal override bool IsLaidOut => _laidOut;
 
