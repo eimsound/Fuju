@@ -49,6 +49,7 @@
   "Page": "Stránka",
   "Of": "z",
   "PageCount": "z {count}",
+  "MovedToPosition": "Presunuté na pozíciu {position} z {count}",
   "Clear": "Vymazať",
   "Minimize": "Minimalizovať",
   "Maximize": "Maximalizovať",

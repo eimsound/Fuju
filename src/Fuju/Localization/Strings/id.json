@@ -49,6 +49,7 @@
   "Page": "Halaman",
   "Of": "dari",
   "PageCount": "dari {count}",
+  "MovedToPosition": "Dipindahkan ke posisi {position} dari {count}",
   "Clear": "Bersihkan",
   "Minimize": "Minimalkan",
   "Maximize": "Maksimalkan",

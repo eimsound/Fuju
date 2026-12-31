@@ -49,6 +49,7 @@
   "Page": "Сторінка",
   "Of": "з",
   "PageCount": "з {count}",
+  "MovedToPosition": "Переміщено на позицію {position} з {count}",
   "Clear": "Очистити",
   "Minimize": "Згорнути",
   "Maximize": "Розгорнути",

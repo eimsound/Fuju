@@ -347,6 +347,8 @@ public sealed partial class TableViewNode<T, TKey> : TableViewNode
     private TableViewColumn<T>[] _given; // The columns the table was made with, in the user's order, without a source.
     private int _givenVersion;
     private int _columnsRevision;
+    private object? _userMoved; // The identity of the column the user moved, until the columns changed.
+    private int _userMovedTo; // The shown place they moved it to.
     private int _frozen;
     private readonly Dictionary<object, float> _hiddenWidths = []; // The widths given to columns not shown, by identity.
     private readonly TableColumnLayout _layout = new();
@@ -986,6 +988,14 @@ public sealed partial class TableViewNode<T, TKey> : TableViewNode
         Set(ref _columnsRevision, _columnsRevision + 1);
         WidthsChanged();
         InvalidateLayout();
+
+        // A column the user moved is where they put it (a function of columns may leave it where it was).
+        if (_userMoved is { } identity)
+        {
+            _userMoved = null;
+            if (_userMovedTo < count && columns[shown[_userMovedTo]].Identity.Equals(identity))
+                Accessibility.MoveAnnouncement.Announce(this, columns[shown[_userMovedTo]].Header, _header?.CellAt(_userMovedTo), _userMovedTo, count);
+        }
     }
 
     /// <summary>Has the sort name the same columns by their new indices, without starting at the top as another order would.</summary>
@@ -1072,6 +1082,8 @@ public sealed partial class TableViewNode<T, TKey> : TableViewNode
         int old = _shown[from];
         int next = _shown[to];
         string? id = _columns[old].Id;
+        _userMoved = _columns[old].Identity;
+        _userMovedTo = to;
         if (_columnSource is null)
             MoveColumn(old, next);
         _reordered?.Invoke(new TableViewColumnReorderedEventArgs(id, old, next));

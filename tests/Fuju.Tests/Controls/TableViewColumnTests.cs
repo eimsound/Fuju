@@ -169,6 +169,7 @@ public sealed class TableViewColumnTests
             Assert.AreEqual("B C A", Headers(table));
             Assert.AreEqual("b0 c0 a0", FirstCells(table));
             Assert.AreEqual((0, 2, "a"), (moved!.OldIndex, moved.NewIndex, moved.ColumnId));
+            Assert.AreEqual("A, Moved to position 3 of 3", ui.Window.Accessibility!.Announcements.Single().Message);
 
             // Back before the others: passed at their far edges from the end.
             from = Header(table, "A").PointToWindow(new Point(20, 10));
@@ -204,9 +205,12 @@ public sealed class TableViewColumnTests
     [TestMethod]
     public void TheKeyboardMovesAColumnAndASourceIsOnlyTold()
     {
+        bool refuses = false;
         var columns = new Signal<List<TableViewColumn<Item>>>([Make("a"), Make("b"), Make("c")]);
         var (ui, table) = Open(() => TableView(() => s_items, o => o.Id, () => columns.Value).ReorderColumns(e =>
         {
+            if (refuses)
+                return;
             var next = new List<TableViewColumn<Item>>(columns.Peek());
             TableViewColumn<Item> column = next[e.OldIndex];
             next.RemoveAt(e.OldIndex);
@@ -223,6 +227,11 @@ public sealed class TableViewColumnTests
             PressKey(ui, NamedKey.ArrowRight, KeyModifiers.Control | KeyModifiers.Shift);
             ui.Settle();
             Assert.AreEqual("B C A", Headers(table), "The header the keyboard is on goes with its column.");
+            Assert.AreEqual("A, Moved to position 2 of 3|A, Moved to position 3 of 3", string.Join('|', ui.Window.Accessibility!.Announcements.Select(a => a.Message)));
+            refuses = true;
+            PressKey(ui, NamedKey.ArrowLeft, KeyModifiers.Control | KeyModifiers.Shift);
+            ui.Settle();
+            Assert.AreEqual(2, ui.Window.Accessibility!.Announcements.Count, "a move the application refused is not announced");
             Assert.ThrowsExactly<InvalidOperationException>(() => table.MoveColumn(0, 1));
         }
     }

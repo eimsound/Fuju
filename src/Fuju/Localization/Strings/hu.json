@@ -49,6 +49,7 @@
   "Page": "Lap",
   "Of": "/",
   "PageCount": "/ {count}",
+  "MovedToPosition": "Áthelyezve ide: {position}. hely, összesen {count}",
   "Clear": "Tartalom törlése",
   "Minimize": "Kis méret",
   "Maximize": "Teljes méret",

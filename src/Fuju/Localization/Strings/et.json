@@ -49,6 +49,7 @@
   "Page": "Veebileht",
   "Of": "/",
   "PageCount": "/ {count}",
+  "MovedToPosition": "Teisaldatud kohale {position}/{count}",
   "Clear": "Tühjenda",
   "Minimize": "Minimeeri",
   "Maximize": "Maksimeeri",

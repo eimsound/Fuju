@@ -49,6 +49,7 @@
   "Page": "Side",
   "Of": "af",
   "PageCount": "af {count}",
+  "MovedToPosition": "Flyttet til position {position} af {count}",
   "Clear": "Ryd",
   "Minimize": "Minimer",
   "Maximize": "Maksimer",

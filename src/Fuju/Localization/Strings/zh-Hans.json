@@ -49,6 +49,7 @@
   "Page": "页面",
   "Of": "/",
   "PageCount": "共 {count} 页",
+  "MovedToPosition": "已移到第 {position} 位，共 {count} 位",
   "Clear": "清除",
   "Minimize": "最小化",
   "Maximize": "最大化",

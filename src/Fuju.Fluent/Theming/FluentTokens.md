@@ -589,6 +589,7 @@ User-visible English strings the controls supply themselves, for screen readers 
 | "On", "Off" | the toggle switch's default labels | `TEXT_TOGGLESWITCH_ON`, `TEXT_TOGGLESWITCH_OFF` |
 | "Paused", "Error", "Busy" | progress bar and ring status | `ProgressBarPausedStatus`, `ProgressBarErrorStatus`, `Progress{Bar,Ring}IndeterminateStatus` |
 | "Sorted ascending", "Sorted descending" | a sorted column header's description | ours: WinUI announces "Sorted by %1!s! ascending." (`TableViewSortedAscending`) as a notification, which the adapters do not carry |
+| "Moved to position 2 of 5" | said after the name of an item the user moved (a table's column) | ours |
 
 They are the English defaults of `ControlStrings` (`src/Fuju/Localization/ControlStrings.cs`), which an application
 replaces to translate them, with the controls' other names (the date and time pickers' accept button, the calendar date

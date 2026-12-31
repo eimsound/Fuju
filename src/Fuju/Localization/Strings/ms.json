@@ -49,6 +49,7 @@
   "Page": "Halaman",
   "Of": "daripada",
   "PageCount": "daripada {count}",
+  "MovedToPosition": "Dialihkan ke kedudukan {position} daripada {count}",
   "Clear": "Kosongkan",
   "Minimize": "Minimumkan",
   "Maximize": "Maksimumkan",

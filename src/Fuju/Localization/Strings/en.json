@@ -49,6 +49,7 @@
   "Page": "Page",
   "Of": "of",
   "PageCount": {"text": "of {count}", "parameters": {"count": "int"}},
+  "MovedToPosition": {"text": "Moved to position {position} of {count}", "parameters": {"position": "int", "count": "int"}},
   "Clear": "Clear",
   "Minimize": "Minimize",
   "Maximize": "Maximize",

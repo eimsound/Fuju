@@ -49,6 +49,7 @@
   "Page": "Sivu",
   "Of": "/",
   "PageCount": "/ {count}",
+  "MovedToPosition": "Siirretty kohtaan {position}/{count}",
   "Clear": "Tyhjennä",
   "Minimize": "Pienennä",
   "Maximize": "Suurenna",

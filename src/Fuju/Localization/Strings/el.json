@@ -49,6 +49,7 @@
   "Page": "Σελίδα",
   "Of": "από",
   "PageCount": "από {count}",
+  "MovedToPosition": "Μετακινήθηκε στη θέση {position} από {count}",
   "Clear": "Απαλοιφή",
   "Minimize": "Ελαχιστοποίηση",
   "Maximize": "Μεγιστοποίηση",

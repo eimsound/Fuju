@@ -49,6 +49,7 @@
   "Page": "Pagina",
   "Of": "van",
   "PageCount": "van {count}",
+  "MovedToPosition": "Verplaatst naar positie {position} van {count}",
   "Clear": "Wissen",
   "Minimize": "Minimaliseren",
   "Maximize": "Maximaliseren",

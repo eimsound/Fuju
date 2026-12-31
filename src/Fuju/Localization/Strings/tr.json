@@ -49,6 +49,7 @@
   "Page": "Sayfa",
   "Of": "/",
   "PageCount": "/ {count}",
+  "MovedToPosition": "{position}/{count} konumuna taşındı",
   "Clear": "Temizle",
   "Minimize": "Simge durumuna küçült",
   "Maximize": "Ekranı kapla",

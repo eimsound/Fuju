@@ -49,6 +49,7 @@
   "Page": "صفحه",
   "Of": "از",
   "PageCount": "از {count}",
+  "MovedToPosition": "به جایگاه {position} از {count} منتقل شد",
   "Clear": "پاک کردن",
   "Minimize": "کوچک کردن",
   "Maximize": "بزرگ کردن",

@@ -49,6 +49,7 @@
   "Page": "דף",
   "Of": "מתוך",
   "PageCount": "מתוך {count}",
+  "MovedToPosition": "הועבר למיקום {position} מתוך {count}",
   "Clear": "נקה",
   "Minimize": "מזער",
   "Maximize": "הגדל",

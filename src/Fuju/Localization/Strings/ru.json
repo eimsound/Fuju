@@ -49,6 +49,7 @@
   "Page": "Страница",
   "Of": "из",
   "PageCount": "из {count}",
+  "MovedToPosition": "Перемещено на позицию {position} из {count}",
   "Clear": "Очистить",
   "Minimize": "Свернуть",
   "Maximize": "Развернуть",

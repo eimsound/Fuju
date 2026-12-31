@@ -49,6 +49,7 @@
   "Page": "Lapa",
   "Of": "no",
   "PageCount": "no {count}",
+  "MovedToPosition": "Pārvietots uz {position}. vietu no {count}",
   "Clear": "Notīrīt",
   "Minimize": "Minimizēt",
   "Maximize": "Maksimizēt",

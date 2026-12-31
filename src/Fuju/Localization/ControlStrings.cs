@@ -26,6 +26,16 @@ public sealed class ControlStrings
     /// <summary>The label after the page selector, including the total number of pages.</summary>
     public string PageCount(int count) => _localized ? _text.PageCount(count) : $"{Of} {count}";
 
+    /// <summary>
+    /// What a screen reader says after an item's name once the user moved it among its siblings, a table's column or a
+    /// list's item (<c>"Moved to position 2 of 5"</c>): given the position, from 1, and how many there are.
+    /// </summary>
+    public Func<int, int, string> MovedToPosition
+    {
+        get => field ?? (_localized ? _text.MovedToPosition : static (position, count) => $"Moved to position {position} of {count}");
+        init;
+    }
+
     /// <summary>The default English strings.</summary>
     public static ControlStrings English => s_english;
     private static readonly ControlStrings s_english = new();

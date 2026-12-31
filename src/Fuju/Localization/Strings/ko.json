@@ -49,6 +49,7 @@
   "Page": "페이지",
   "Of": "/",
   "PageCount": "/ {count}페이지",
+  "MovedToPosition": "{count}개 중 {position}번째 위치로 이동됨",
   "Clear": "지우기",
   "Minimize": "최소화",
   "Maximize": "최대화",

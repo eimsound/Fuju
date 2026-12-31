@@ -49,6 +49,7 @@
   "Page": "Sida",
   "Of": "av",
   "PageCount": "av {count}",
+  "MovedToPosition": "Flyttades till position {position} av {count}",
   "Clear": "Rensa",
   "Minimize": "Minimera",
   "Maximize": "Maximera",

@@ -49,6 +49,7 @@
   "Page": "Página",
   "Of": "de",
   "PageCount": "de {count}",
+  "MovedToPosition": "Movido para a posição {position} de {count}",
   "Clear": "Limpar",
   "Minimize": "Minimizar",
   "Maximize": "Maximizar",

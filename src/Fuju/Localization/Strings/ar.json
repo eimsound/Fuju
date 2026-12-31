@@ -49,6 +49,7 @@
   "Page": "الصفحة",
   "Of": "من",
   "PageCount": "من {count}",
+  "MovedToPosition": "تم النقل إلى الموضع {position} من {count}",
   "Clear": "مسح",
   "Minimize": "تصغير",
   "Maximize": "تكبير",

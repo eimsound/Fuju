@@ -104,7 +104,8 @@ public sealed partial class OrderColumns(List<Order> all, Dictionary<string, flo
 - **Moving columns.** `.ReorderColumns()` lets the user drag a header to another place, or move it with
   `Control`+`Shift`+`Left` and `Right` (`Command` on macOS). A frozen column stays among the frozen ones. The table moves
   the column and then calls the handler you pass, if any; with a function of columns it only calls the handler, and you
-  change what the function reads. `table.MoveColumn(from, to)` moves one from code.
+  change what the function reads. `table.MoveColumn(from, to)` moves one from code. A
+  screen reader hears where a column the user moved went: "Revenue, Moved to position 2 of 5".
 - **Saving widths.** `.OnColumnResized(e => ...)` is called when the user has given a column a width, and
   `table.SetColumnWidth(index, width)` restores it. `table.ColumnWidth(index)` is the width shown;
   `table.ColumnWidthOverride(index)` is the one given, or `NaN` while the column has its declared width.

@@ -49,6 +49,7 @@
   "Page": "Stranica",
   "Of": "od",
   "PageCount": "od {count}",
+  "MovedToPosition": "Premješteno na položaj {position} od {count}",
   "Clear": "Očisti",
   "Minimize": "Minimiziraj",
   "Maximize": "Maksimiziraj",

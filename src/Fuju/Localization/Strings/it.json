@@ -49,6 +49,7 @@
   "Page": "Pagina",
   "Of": "di",
   "PageCount": "di {count}",
+  "MovedToPosition": "Spostamento in posizione {position} di {count}",
   "Clear": "Cancella",
   "Minimize": "Riduci a icona",
   "Maximize": "Ingrandisci",

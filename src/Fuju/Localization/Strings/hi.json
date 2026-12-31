@@ -49,6 +49,7 @@
   "Page": "पेज",
   "Of": "में से",
   "PageCount": "कुल {count}",
+  "MovedToPosition": "{count} में से स्थान {position} पर ले जाया गया",
   "Clear": "साफ़ करें",
   "Minimize": "छोटा करें",
   "Maximize": "बड़ा करें",

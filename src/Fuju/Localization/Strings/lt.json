@@ -49,6 +49,7 @@
   "Page": "Puslapis",
   "Of": "iš",
   "PageCount": "iš {count}",
+  "MovedToPosition": "Perkelta į {position} vietą iš {count}",
   "Clear": "Išvalyti",
   "Minimize": "Minimizuoti",
   "Maximize": "Maksimizuoti",

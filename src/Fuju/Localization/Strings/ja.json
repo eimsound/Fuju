@@ -49,6 +49,7 @@
   "Page": "ページ",
   "Of": "/",
   "PageCount": "/ {count} ページ",
+  "MovedToPosition": "{count} 個中 {position} 番目に移動しました",
   "Clear": "クリア",
   "Minimize": "最小化",
   "Maximize": "最大化",

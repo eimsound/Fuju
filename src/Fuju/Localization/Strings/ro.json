@@ -49,6 +49,7 @@
   "Page": "Pagină",
   "Of": "din",
   "PageCount": "din {count}",
+  "MovedToPosition": "Mutat pe poziția {position} din {count}",
   "Clear": "Golire",
   "Minimize": "Minimizare",
   "Maximize": "Maximizare",

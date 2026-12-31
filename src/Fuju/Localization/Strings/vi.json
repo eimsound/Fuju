@@ -49,6 +49,7 @@
   "Page": "Trang",
   "Of": "của",
   "PageCount": "của {count}",
+  "MovedToPosition": "Đã di chuyển đến vị trí {position} trong số {count}",
   "Clear": "Xóa nội dung",
   "Minimize": "Thu nhỏ cửa sổ",
   "Maximize": "Phóng to cửa sổ",

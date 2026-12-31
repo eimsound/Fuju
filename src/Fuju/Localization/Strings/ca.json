@@ -49,6 +49,7 @@
   "Page": "Pàgina",
   "Of": "de",
   "PageCount": "de {count}",
+  "MovedToPosition": "S'ha mogut a la posició {position} de {count}",
   "Clear": "Esborra",
   "Minimize": "Minimitza",
   "Maximize": "Maximitza",

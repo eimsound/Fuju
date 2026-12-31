@@ -49,6 +49,7 @@
   "Page": "หน้า",
   "Of": "จาก",
   "PageCount": "จาก {count}",
+  "MovedToPosition": "ย้ายไปยังตำแหน่งที่ {position} จาก {count}",
   "Clear": "ล้าง",
   "Minimize": "ย่อเล็กสุด",
   "Maximize": "ขยายใหญ่สุด",
