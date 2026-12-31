@@ -9,5 +9,5 @@ separate packages, one per component, kept together in one extensions repository
 application references only the ones it uses. A component gets a repository of its own only where it must: one that
 builds a native engine.
 
-The components written and those planned are listed in the extensions repository,
-[Fuju.Toolkit](https://github.com/eimsound/Fuju.Toolkit), which keeps its own plan.
+The components written are listed in the extensions repository,
+[Fuju.Toolkit](https://github.com/eimsound/Fuju.Toolkit).
