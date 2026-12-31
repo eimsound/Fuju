@@ -291,7 +291,8 @@ public sealed class PaintContext
     /// <para>
     /// A solid brush draws as <see cref="DrawGlyphs(ReadOnlySpan{ShapedGlyph}, Point, float, Color)"/> does, with its colour
     /// at its opacity. A gradient is shown wherever the glyphs cover, with their anti-aliasing, by drawing them in a
-    /// layer and filling the layer's rectangle with the gradient where they are (<see cref="LayerOperator.SourceIn"/>). A
+    /// layer and filling the layer's rectangle with the gradient where they are (<see cref="LayerOperator.SourceIn"/>); each
+    /// glyph has the weight of text in the gradient's colour about its middle. A
     /// colour glyph (emoji) is tinted by the gradient as well.
     /// </para>
     /// <para>
@@ -327,7 +328,13 @@ public sealed class PaintContext
         var bounds = new Rect(baselineOrigin.X + minX - fontSize - 1, baselineOrigin.Y - fontSize * 1.5f - 1,
             maxX - minX + fontSize * 2 + 2, fontSize * 2.25f + 2);
         PushLayer(bounds, default(CornerRadii), 1);
-        DrawGlyphs(glyphs, baselineOrigin, fontSize, Color.White);
+        for (int i = 0; i < glyphs.Length; i++)
+        {
+            // Only a glyph's coverage is kept, which depends on its colour: the gradient's about the glyph's middle.
+            Color under = brush.ColorAt(new Point(baselineOrigin.X + glyphs[i].X + fontSize * 0.3f, baselineOrigin.Y + glyphs[i].Y - fontSize * 0.35f));
+            DrawGlyphs(glyphs.Slice(i, 1), baselineOrigin, fontSize, under.WithAlpha(1));
+        }
+
         PushLayer(bounds, LayerOperator.SourceIn);
         FillRect(bounds, brush.AsFill());
         PopLayer();

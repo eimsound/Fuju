@@ -49,7 +49,7 @@ public sealed class BrushFillTests
     }
 
     [TestMethod]
-    public void AGradientOnGlyphsIsDrawnThroughTheirWhiteMaskInALayer()
+    public void AGradientOnGlyphsIsDrawnThroughTheirMaskInALayer()
     {
         using var ui = OpenText((c, glyphs) => c.DrawGlyphs(glyphs, new Point(10, 30), 20,
             PaintBrush.LinearGradient(new Point(10, 0), new Point(70, 0), RedToBlue)));
@@ -58,8 +58,29 @@ public sealed class BrushFillTests
         Assert.AreEqual(3, scene.Layers.Length, "the window's layer, the glyphs' and the gradient's inside it");
         Assert.AreEqual(1, scene.LayerEffects.Length, "the gradient is composited by an operator");
         Assert.AreEqual(2, scene.MonoSprites.Length);
-        foreach (MonoSprite glyph in scene.MonoSprites)
-            Assert.AreEqual(Color.White, glyph.Color, "the glyphs are the mask");
+        // The glyphs are the mask, each in the gradient's colour about its middle, which its coverage depends on.
+        MonoSprite[] mask = scene.MonoSprites.ToArray().OrderBy(s => s.Bounds.X).ToArray();
+        AssertNear(new Color(0.9f, 0, 0.1f, 1), mask[0].Color);
+        AssertNear(new Color(1 - 56 / 60f, 0, 56 / 60f, 1), mask[1].Color);
+        Assert.AreEqual(1, mask[0].Color.A);
+    }
+
+    [TestMethod]
+    public void AGradientBrushGivesTheColourAtAPoint()
+    {
+        GradientStop[] stops = [new(0, Red), new(0.5f, Blue), new(1, Color.White)];
+        AssertNear(Blue, PaintBrush.RadialGradient(new Point(10, 10), 20, stops).ColorAt(new Point(10, 20)), "half the radius from the centre");
+        AssertNear(Blue, PaintBrush.SweepGradient(new Point(10, 10), 0, 360, stops).ColorAt(new Point(0, 10)), "half a turn");
+        // On the axis, the circle of offset 0.5 has its centre half way from the focus to the centre and half the radius.
+        AssertNear(Blue, PaintBrush.FocalRadialGradient(new Point(0, 0), 20, new Point(10, 0), 0, stops).ColorAt(new Point(15, 0)));
+        AssertNear(Color.White, PaintBrush.LinearGradient(new Point(0, 0), new Point(5, 0), stops).ColorAt(new Point(9, 3)), "past the end");
+    }
+
+    private static void AssertNear(Color expected, Color actual, string? message = null)
+    {
+        Assert.AreEqual(expected.R, actual.R, 0.01f, message);
+        Assert.AreEqual(expected.G, actual.G, 0.01f, message);
+        Assert.AreEqual(expected.B, actual.B, 0.01f, message);
     }
 
     [TestMethod]

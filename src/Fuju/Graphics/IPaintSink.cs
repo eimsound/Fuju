@@ -868,6 +868,50 @@ public readonly ref struct PaintBrush
     public PaintBrush Stroked(float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, float miterLimit = 4) =>
         new(in this, isStroke: true, new StrokeStyle(float.IsFinite(width) ? width : 0, join, cap, MathF.Max(1, miterLimit), Dash, IsNonScaling), Blur);
 
+    /// <summary>A gradient's colour at a point in its units; the first stop's where the gradient does not reach.</summary>
+    internal Color ColorAt(Point point)
+    {
+        float t = 0;
+        if (_kind == PaintBrushKind.LinearGradient)
+        {
+            float dx = _map.M21 - _map.M11, dy = _map.M22 - _map.M12;
+            t = ((point.X - _map.M11) * dx + (point.Y - _map.M12) * dy) / (dx * dx + dy * dy);
+        }
+        else if (_map.TryInvert(out AffineTransform inverse))
+        {
+            Point p = inverse.Map(point);
+            if (_kind == PaintBrushKind.SweepGradient)
+            {
+                float angle = MathF.Atan2(p.Y, p.X) * (180 / MathF.PI);
+                t = ((angle < 0 ? angle + 360 : angle) - _values.X) / (_values.Y - _values.X);
+            }
+            else
+            {
+                // The largest t whose circle, of centre f (1 - t) and radius r + t (1 - r), passes through the point; a radial
+                // gradient is one with its focus at the centre and no focal radius.
+                float fx = 0, fy = 0, r = 0;
+                if (_kind == PaintBrushKind.FocalRadialGradient)
+                    (fx, fy, r) = (_values.X, _values.Y, _values.Z);
+                float x = p.X - fx, y = p.Y - fy;
+                float a = fx * fx + fy * fy - (1 - r) * (1 - r), b = x * fx + y * fy - r * (1 - r), c = x * x + y * y - r * r;
+                float root = MathF.Sqrt(MathF.Max(0, b * b - a * c));
+                t = a == 0 ? -c / (2 * b) : MathF.Max((-b - root) / a, (-b + root) / a);
+            }
+        }
+
+        ReadOnlySpan<GradientStop> stops = _stops;
+        if (!(t > stops[0].Offset))
+            return stops[0].Color;
+        for (int i = 1; i < stops.Length; i++)
+        {
+            GradientStop from = stops[i - 1], to = stops[i];
+            if (t < to.Offset)
+                return Theming.Theme.LerpColor(from.Color, to.Color, (t - from.Offset) / (to.Offset - from.Offset));
+        }
+
+        return stops[^1].Color;
+    }
+
     /// <summary>This brush's paint filling the shape, without its stroke.</summary>
     internal PaintBrush AsFill() => new(in this, isStroke: false, default, Blur);
 
