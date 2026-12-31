@@ -75,7 +75,11 @@ public sealed class PopupOptions
     /// </summary>
     public Func<Rect>? AnchorRect { get; init; }
 
-    /// <summary>The node to anchor to, if not the popup's parent (the nearest enclosing node that is not a fragment).</summary>
+    /// <summary>
+    /// The node to anchor to, if not the popup's parent (the nearest enclosing node that is not a fragment). A control that
+    /// shows a title, a description or a validation message outside its frame is anchored to by the frame
+    /// (<see cref="Node.FrameArea"/>).
+    /// </summary>
     public Node? Anchor { get; init; }
 
     /// <summary>
@@ -304,7 +308,8 @@ public sealed partial class PopupNode : Node
     {
         if (Options.AnchorRect is { } read)
             return read(); // Like Offset, this may depend on the placement just made by layout.
-        return AnchorNode() is { } anchor ? anchor.SettledBoundsInWindow : default; // Where it settles, not part of the way.
+        // The frame a control draws, without a title above it or a message below, where it settles, not part of the way.
+        return AnchorNode() is { } anchor ? anchor.MapTo(null, settled: true).MapBounds(anchor.FrameBounds) : default;
     }
 
     /// <summary>The direction start and end follow: the anchor's.</summary>

@@ -69,6 +69,24 @@ public sealed class SuggestionsTests
     }
 
     [TestMethod]
+    public void TheyOpenAgainstTheFrameAndNotUnderTheMessageBelowIt()
+    {
+        var text = new Signal<string>("");
+        TextEditorNode box = null!;
+        using Harness ui = Harness.Open(() => Column(
+            box = TextField(() => text.Value, v => text.Value = v).Header("Person").HelpText("As in the directory")
+                .Suggestions(() => People, p => p, p => p, _ => { }).Width(300)), 400, 500);
+        box.ValidationStatus = Validation.Error("Not in the directory");
+        ui.Pump();
+        box.Focus();
+        ui.Window.Type("A");
+        ui.Pump();
+        Rect frame = box.FrameArea;
+        Assert.IsTrue(frame.Y > 0 && frame.Bottom < box.Size.Height, "a title above and a message below");
+        Assert.AreEqual(new Rect(box.BoundsInWindow.X, box.BoundsInWindow.Y + frame.Y, frame.Width, frame.Height), ui.Window.Popups[0].Request.Anchor);
+    }
+
+    [TestMethod]
     public void EscapeHidesThemUntilTheTextChanges()
     {
         var draft = new Draft();
