@@ -123,6 +123,8 @@ public sealed class EveryPageTests
 
                             clicked++;
                             ui.AdvanceTime(TimeSpan.FromMilliseconds(350)); // As a user waits for what the click animates (Expand/Collapse up to 333 ms).
+                            // An example that hides the window shows it again by itself. Nothing in it is laid out or clicked before that.
+                            ui.RunUntil(() => ui.Window.IsVisible);
                             // Close whatever the click opened, and come back if it navigated.
                             ui.Press(Key.Escape);
                             if (state.CurrentPage != page.Id)
