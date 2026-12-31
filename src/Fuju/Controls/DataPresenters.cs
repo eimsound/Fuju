@@ -104,7 +104,7 @@ public class TableViewPresenter
         context.FillQuad(new Rect(0, 0, size.Width, size.Height), default, theme.Get(TableViewStyles.Divider), new Edges(1, 1, 1, 1),
             new CornerRadii(theme.Get(ThemeMetrics.CornerRadius)));
 
-    /// <summary>Paints what is behind the header's cells.</summary>
+    /// <summary>Paints what is behind the header's cells, which leave free the 1 px at the bottom that the line under the header takes.</summary>
     /// <param name="context">Where to paint.</param>
     /// <param name="theme">The table's theme.</param>
     /// <param name="size">The header row's size.</param>

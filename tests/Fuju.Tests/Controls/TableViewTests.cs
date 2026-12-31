@@ -188,6 +188,23 @@ public sealed class TableViewTests
         }
     }
 
+    [TestMethod]
+    public void TheLineUnderTheHeaderShowsUnderACellWithAFill()
+    {
+        List<Order> orders = Orders(3);
+        TableViewNode<Order, int> table = null!;
+        using Harness ui = Harness.Open(() => Column((table = TableView(() => orders, o => o.Id,
+            TableViewColumn("Name", (Order o) => Text(o.Name), 150).Sortable())).Grow()).AlignItems(Align.Stretch), 400, 300,
+            configure: p => p.Appearance = new SystemAppearance(IsDark: false, IsHighContrast: true));
+        Color line = ui.Host.Theme.Get(TableViewStyles.Divider);
+        Quad[] quads = ui.Scene.Quads.ToArray();
+        TableHeaderCell cell = All<TableHeaderCell>(table).Single();
+        float bottom = Window(table.HeaderLine, 0, table.HeaderLine.Size.Height).Y;
+        Assert.IsTrue(quads.Any(q => q.Background == line && q.Bounds.Height == 1 && q.Bounds.Bottom == bottom));
+        Color fill = ui.Host.Theme.Get(TableViewStyles.HeaderBackground.Rest);
+        Assert.AreEqual(bottom - 1, quads.Single(q => q.Background == fill && q.Bounds.Width == cell.Size.Width && q.Bounds.Height > 20).Bounds.Bottom, "the opaque fill ends above the line");
+    }
+
     // ---- Sorting ----
 
     [TestMethod]

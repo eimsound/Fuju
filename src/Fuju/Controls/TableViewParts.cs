@@ -55,6 +55,12 @@ internal abstract class TableLine : Node, ICrossScrollFollower
     /// <summary>Whether only the cells in view exist (rows), or every cell (the header).</summary>
     internal abstract bool Virtualized { get; }
 
+    /// <summary>
+    /// The height at the line's bottom that its cells leave free, for a line drawn there that a cell's own fill must not
+    /// cover (the header's).
+    /// </summary>
+    internal virtual float LineBelowCells => 0;
+
     /// <summary>Creates the node of a cell, inside a scope of its own.</summary>
     internal abstract Node CreateCellNode(int column);
 
@@ -143,12 +149,15 @@ internal abstract class TableLine : Node, ICrossScrollFollower
         float minHeight = constraints.MinHeight;
         float maxHeight = constraints.MaxHeight;
 
+        float line = LineBelowCells;
+        minHeight = MathF.Max(0, minHeight - line);
+        maxHeight = MathF.Max(0, maxHeight - line);
         _frozen.SetRange(0, frozen);
         _scrolling.SetRange(frozen, layout.Count);
         Size frozenSize = _frozen.Measure(pass, new Constraints(frozenWidth, frozenWidth, minHeight, maxHeight));
         _clip.Prepare(_offset, pass.RightToLeft);
         Size clipSize = _clip.Measure(pass, new Constraints(clipWidth, clipWidth, minHeight, maxHeight));
-        float height = fixedHeight ? maxHeight : MathF.Max(minHeight, MathF.Max(frozenSize.Height, clipSize.Height));
+        float height = line + (fixedHeight ? maxHeight : MathF.Max(minHeight, MathF.Max(frozenSize.Height, clipSize.Height)));
 
         bool rtl = pass.RightToLeft;
         _frozen.SetPosition(new Point(padding.Left + (rtl ? width - frozenWidth : 0), padding.Top));
@@ -536,12 +545,15 @@ internal partial class TableCell : Node
 
         // Clipped only when the content does not fit: a clip per cell would cost a clip entry per cell in every frame.
         ClipsContent = size.Width > inner + 0.01f || size.Height > height + 0.01f;
-        _content.SetPosition(new Point(x, (height - size.Height) / 2));
+        _content.SetPosition(new Point(x, (height + LineBelow - size.Height) / 2));
         return new Size(width, height);
     }
 
     /// <summary>Space kept free at the end for something the cell draws there itself (the header's sort indicator).</summary>
     private protected virtual float ExtraEnd => 0;
+
+    /// <summary>The height of the line below the cell that it is centred with (<see cref="TableLine.LineBelowCells"/>).</summary>
+    private protected virtual float LineBelow => 0;
 
     /// <summary>Whether the cell draws the vertical grid line at its end edge (body cells; WinUI's header never shows its <c>PART_GridLine</c>).</summary>
     private protected virtual bool DrawsGridLine => true;
@@ -852,6 +864,9 @@ internal sealed partial class TableHeaderRow : TableLine, ISlottedAnimator
     // Source: ListViewBase's drag timing, which TableView_ColumnReorder.cpp uses: 200 ms, cubic-bezier(0.1, 0.9, 0.2, 1).
     private static readonly Motion MakeRoom = Motion.Milliseconds(200, Easing.CubicBezier(0.1f, 0.9f, 0.2f, 1f));
 
+    /// <summary>The line under the header, which WinUI's <c>PART_HeaderGridLine</c> draws over its cells.</summary>
+    internal const float LineHeight = 1;
+
     private ResizeGrip?[] _grips = [];
 
     // A header being moved: its column, where its press was along the row, the place it would take, and how far each of the
@@ -1067,6 +1082,8 @@ internal sealed partial class TableHeaderRow : TableLine, ISlottedAnimator
 
     internal override bool Virtualized => false;
 
+    internal override float LineBelowCells => LineHeight;
+
     internal override Node CreateCellNode(int column) => new TableHeaderCell(_table, OwnerScope, column);
 
     /// <inheritdoc/>
@@ -1149,6 +1166,8 @@ internal sealed class TableHeaderCell : TableCell
 
     private protected override bool DrawsGridLine => false;
 
+    private protected override float LineBelow => TableHeaderRow.LineHeight;
+
     private protected override float ExtraEnd =>
         _state < 0 ? 0 : GlyphGap + GlyphSize + (_priority.IsVisible ? _priority.Size.Width + 2 : 0);
 
@@ -1176,13 +1195,13 @@ internal sealed class TableHeaderCell : TableCell
         if (_glyph.IsVisible)
         {
             _glyph.Measure(pass, Constraints.Tight(new Size(GlyphSize, GlyphSize)));
-            _glyph.SetPosition(new Point(rtl ? at - GlyphSize : own.Width - at, (own.Height - GlyphSize) / 2));
+            _glyph.SetPosition(new Point(rtl ? at - GlyphSize : own.Width - at, (own.Height + LineBelow - GlyphSize) / 2));
         }
 
         if (_priority.IsVisible)
         {
             float end = at + 2 + priority.Width; // Ours: 2 px before the indicator.
-            _priority.SetPosition(new Point(rtl ? end - priority.Width : own.Width - end, (own.Height - priority.Height) / 2));
+            _priority.SetPosition(new Point(rtl ? end - priority.Width : own.Width - end, (own.Height + LineBelow - priority.Height) / 2));
         }
 
         return own;
