@@ -38,8 +38,8 @@ public sealed class TextDocumentTests
         ui.Window.Type("2");
         Assert.AreEqual("one\n2two\nthree", document.Text);
         Assert.AreEqual(1, changes.Count);
-        Assert.AreEqual((4, 0, 1, 1, 1, 1, false), (changes[0].Start, changes[0].RemovedLength, changes[0].InsertedLength,
-            changes[0].FirstLine, changes[0].RemovedLines, changes[0].InsertedLines, changes[0].IsComposition));
+        Assert.AreEqual((4, 0, 1, 1, 1, 1), (changes[0].Start, changes[0].RemovedLength, changes[0].InsertedLength,
+            changes[0].FirstLine, changes[0].RemovedLines, changes[0].InsertedLines));
         ui.Window.KeyDown(Key.Enter);
         Frames(ui);
         Assert.AreEqual("4 lines", count.Content, "a computation reading the document ran again");

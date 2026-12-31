@@ -314,7 +314,7 @@ public sealed class TextDocument : Observable
         History.Clear();
         for (int i = 0; i < _editors.Count; i++)
             _editors[i].AfterDocumentReset(oldLines);
-        ReportChange(new TextChange(0, oldLength, Buffer.Length, 0, oldLines, Buffer.ParagraphCount, isComposition: false));
+        ReportChange(new TextChange(0, oldLength, Buffer.Length, 0, oldLines, Buffer.ParagraphCount));
     }
 
     /// <summary>Replaces a range from code, as one undo step.</summary>
@@ -380,7 +380,7 @@ public sealed class TextDocument : Observable
         using EditScope edit = BeginEdit();
         int length = Buffer.Replace(start, end, text, out int first, out int removed, out int inserted);
         Inlines?.OnReplaced(start, end - start, length, inlines);
-        var change = new TextChange(start, end - start, length, first, removed, inserted, isComposition: false);
+        var change = new TextChange(start, end - start, length, first, removed, inserted);
         for (int i = 0; i < _editors.Count; i++)
             _editors[i].OnReplaced(change);
         for (int i = 0; i < _editors.Count; i++)
@@ -448,7 +448,7 @@ public sealed class TextDocument : Observable
 public readonly struct TextChange
 {
     /// <summary>Creates a change report.</summary>
-    public TextChange(int start, int removedLength, int insertedLength, int firstLine, int removedLines, int insertedLines, bool isComposition)
+    public TextChange(int start, int removedLength, int insertedLength, int firstLine, int removedLines, int insertedLines)
     {
         Start = start;
         RemovedLength = removedLength;
@@ -456,7 +456,6 @@ public readonly struct TextChange
         FirstLine = firstLine;
         RemovedLines = removedLines;
         InsertedLines = insertedLines;
-        IsComposition = isComposition;
     }
 
     /// <summary>Where the change starts, in UTF-16 code units.</summary>
@@ -476,12 +475,6 @@ public readonly struct TextChange
 
     /// <summary>How many lines are there now in their place (at least one).</summary>
     public int InsertedLines { get; }
-
-    /// <summary>
-    /// Whether this is an input method's provisional text, which a later change replaces when it ends. Never in what a
-    /// <see cref="TextDocument"/> reports: it holds accepted text only.
-    /// </summary>
-    public bool IsComposition { get; }
 
     /// <summary>
     /// Where a position in the text before the change is after it. One inside what was removed goes to the end of what
