@@ -63,6 +63,19 @@ public sealed class BrushFillTests
     }
 
     [TestMethod]
+    public void AStrokedGradientOnGlyphsFillsThemAsTheGradientDoes()
+    {
+        using var stroked = OpenText((c, glyphs) => c.DrawGlyphs(glyphs, new Point(10, 30), 20,
+            PaintBrush.LinearGradient(new Point(10, 0), new Point(70, 0), RedToBlue).Stroked(2)));
+        using var filled = OpenText((c, glyphs) => c.DrawGlyphs(glyphs, new Point(10, 30), 20,
+            PaintBrush.LinearGradient(new Point(10, 0), new Point(70, 0), RedToBlue)));
+
+        Assert.AreEqual(1, filled.Scene.PathFills.Length, "the gradient's rectangle");
+        CollectionAssert.AreEqual(filled.Scene.PathFills.ToArray(), stroked.Scene.PathFills.ToArray());
+        CollectionAssert.AreEqual(filled.Scene.PathVertices.ToArray(), stroked.Scene.PathVertices.ToArray(), "the rectangle is filled, not outlined");
+    }
+
+    [TestMethod]
     public void WhereTheRendererHasNoOperatorsTheGlyphsTakeTheFirstStopsColour()
     {
         using var ui = OpenText((c, glyphs) => c.DrawGlyphs(glyphs, new Point(10, 30), 20,

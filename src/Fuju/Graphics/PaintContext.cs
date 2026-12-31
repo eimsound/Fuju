@@ -319,7 +319,7 @@ public sealed class PaintContext
         PushLayer(bounds, default(CornerRadii), 1);
         DrawGlyphs(glyphs, baselineOrigin, fontSize, Color.White);
         PushLayer(bounds, LayerOperator.SourceIn);
-        FillRect(bounds, in brush);
+        FillRect(bounds, brush.AsFill());
         PopLayer();
         PopLayer();
     }

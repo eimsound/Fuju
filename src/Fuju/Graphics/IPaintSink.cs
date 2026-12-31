@@ -858,6 +858,9 @@ public readonly ref struct PaintBrush
     public PaintBrush Stroked(float width, StrokeJoin join = StrokeJoin.Miter, StrokeCap cap = StrokeCap.Butt, float miterLimit = 4) =>
         new(in this, isStroke: true, new StrokeStyle(float.IsFinite(width) ? width : 0, join, cap, MathF.Max(1, miterLimit), Dash, IsNonScaling), Blur);
 
+    /// <summary>This brush's paint filling the shape, without its stroke.</summary>
+    internal PaintBrush AsFill() => new(in this, isStroke: false, default, Blur);
+
     /// <summary>This brush with its stroke cut into dashes; it has no effect on a fill.</summary>
     /// <param name="dash">The dashes, in the stroke width's units, or <see langword="null"/> for a solid stroke.</param>
     public PaintBrush Dashed(DashPattern? dash) =>
